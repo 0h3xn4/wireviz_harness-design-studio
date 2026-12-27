@@ -71,4 +71,68 @@ def test_the_system_tab_freezes_a_big_project_and_thaws_it_when_it_closes(
     assert tab.editor is not None and len(tab.editor.views or ()) == 3
     qtbot.waitUntil(lambda: gq.frozen() > 0, timeout=gq.QUIET_MS * 10)
     tab.set_folder(None)
-    assert gq.frozen() == 0
+    _gone_now(qtbot)  # the editor goes (`deleteLater`): then its objects are collected
+    qtbot.waitUntil(lambda: gq.frozen() == 0, timeout=5000)
+
+
+class _Node:
+    """An object of a closed project: it is held only by a reference cycle."""
+
+    def __init__(self) -> None:
+        self.me = self
+
+
+def _gone_now(qtbot: Any) -> None:
+    """Run the `deleteLater` of the editor (processEvents alone does not)."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+
+
+def test_a_closed_project_is_collected_once_its_editor_went(qtbot: Any) -> None:
+    """R-CHKI-02: the objects of a closed project that are held only by reference cycles are
+    collected once its editor is gone, before the next project's objects leave the passes;
+    thawed while the editor still waited, they were frozen with the next project and stayed in
+    memory for good (20 switches between two projects of 150 harnesses: 266 MB to 1.5 GB)."""
+    import weakref
+
+    from PySide6.QtCore import QObject
+
+    automatic = gc.isenabled()
+    gc.disable()  # only the collections of `gc_quiet` (a full pass is rare in a session)
+    try:
+        editor = QObject()
+        node = _Node()
+        gc.freeze()  # the open project is out of the passes
+        alive = weakref.ref(node)
+        gq.thaw_when_gone(editor)  # the project closes
+        assert gq.frozen() > 0  # its editor still waits for `deleteLater`
+        del node  # its objects are garbage once the editor is gone
+        editor.deleteLater()
+        del editor
+        _gone_now(qtbot)
+        qtbot.waitUntil(lambda: gq.frozen() == 0 and alive() is None, timeout=5000)
+        again = _Node()
+        held = weakref.ref(again)
+        del again
+        gq.freeze_soon(gq.FROM_HARNESSES + 1)  # the next project: no pass of its own
+        qtbot.waitUntil(lambda: gq.frozen() > 0, timeout=gq.QUIET_MS * 10)
+        assert held() is not None
+    finally:
+        if automatic:
+            gc.enable()
+
+
+def test_a_project_frozen_before_its_editor_went_is_collected_first(qtbot: Any) -> None:
+    """R-CHKI-02: when the next project freezes before the closed editor went, the closed
+    project is put back and collected first, not frozen with it for good."""
+    from PySide6.QtCore import QObject
+
+    editor = QObject()
+    gc.freeze()
+    gq.thaw_when_gone(editor)
+    gq.freeze_soon(gq.FROM_HARNESSES + 1)
+    qtbot.waitUntil(lambda: not gq._closing[0], timeout=gq.QUIET_MS * 10)
+    assert gq.frozen() > 0
+    editor.deleteLater()
+    _gone_now(qtbot)

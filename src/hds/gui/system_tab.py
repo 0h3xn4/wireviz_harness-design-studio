@@ -164,7 +164,7 @@ class SystemTab(QWidget):
             return
         editor.properties.commit_pending()  # what is typed is not lost without a word (HF4-07)
         self.editor = None
-        gc_quiet.thaw()  # the objects of the project are collected as before (LAG2-05)
+        gc_quiet.thaw_when_gone(editor)  # collected once the editor went (LAG2-05, CHKI-02)
         editor.close_editor()
         self.pages.removeWidget(editor)
         editor.hide()
