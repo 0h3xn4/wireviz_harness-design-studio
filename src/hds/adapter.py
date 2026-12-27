@@ -10,10 +10,8 @@ objects (`Connector`, `Cable`, `Connection`) or from the sidecar."""
 from __future__ import annotations
 
 import copy
-import io
 import re
 from collections.abc import Iterator, Sequence
-from contextlib import redirect_stdout
 from dataclasses import dataclass, fields
 from functools import cached_property
 from pathlib import Path
@@ -37,6 +35,7 @@ from hds.meta import (
     read_utf8,
     yaml_error,
 )
+from hds.thread_output import captured
 from hds.yaml_words import MisreadWord, harness_words, sidecar_words
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
 from wireviz.Harness import Harness
@@ -165,9 +164,8 @@ def _parse_warnings(
     """`parse_harness_warnings` of `data` whose size is checked already."""
     inp = copy.deepcopy(data) if isinstance(data, dict) else data
     images: list[Any] = [base_dir] if base_dir is not None else []  # a new list: parse() appends
-    text = io.StringIO()
     try:
-        with redirect_stdout(text):  # WireViz prints its warnings; they are kept below
+        with captured() as text:  # WireViz prints its warnings; they are kept below
             harness = wireviz.parse(inp, return_types="harness", image_paths=images)
     except Exception as exc:  # WireViz raises plain Exception for every input problem
         raise HarnessError(str(exc) or type(exc).__name__) from exc
@@ -185,7 +183,7 @@ def drawing_png(data: dict[str, Any], base_dir: Path) -> tuple[bytes, str]:
     check_expanded_size(data)
     dot_limit.install()  # a dot that never answers is stopped (R200)
     try:
-        with redirect_stdout(io.StringIO()):
+        with captured():
             png, harness = wireviz.parse(
                 copy.deepcopy(data), return_types=("png", "harness"), image_paths=[base_dir]
             )
@@ -267,8 +265,7 @@ def wireviz_colour_warnings(harness: Harness) -> list[str]:
     for c in harness.cables.values():
         codes += [str(c.color)] if c.color else []
         codes += [str(x) for x in c.colors if x]
-    text = io.StringIO()
-    with redirect_stdout(text):
+    with captured() as text:
         for code in dict.fromkeys(codes):
             get_color_hex(code)
     return _warning_lines(text.getvalue())
