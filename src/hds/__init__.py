@@ -6,7 +6,7 @@
 harness object. Engineering data that WireViz does not hold lives in an optional sidecar file
 `<harness>.meta.yaml` and a small `config/` folder (see `hds.meta` and `hds.config`)."""
 
-__version__ = "6.40.1"
+__version__ = "6.41.0"
 
 #: The line at the foot of every PDF that hds draws (the harness print sheet, the connection
 #: overview, the block diagram): the short disclaimer of DISCLAIMER.md, so that it stays with the
