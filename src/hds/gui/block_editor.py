@@ -303,6 +303,8 @@ class BlockEditor(EditorActions):
         self.canvas.ground_link_requested.connect(self.link_to_ground)
         self.canvas.name_requested.connect(self.activate)
         self.canvas.message.connect(self.show_message)
+        # the drawing of a big diagram came from the worker: the head no longer says it follows
+        self.canvas.drawn.connect(self._head_line)
         # the keyboard (R86): arrows move, Enter goes to the Properties, Esc there comes back
         self.canvas.nudge_requested.connect(self.nudge)
         self.canvas.nudge_ended.connect(self.end_nudge)

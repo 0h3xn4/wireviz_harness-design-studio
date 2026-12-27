@@ -5,9 +5,11 @@ buttons it builds for a selection, on `hds.gui.inspector_base.InspectorBase`."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QModelIndex, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QAbstractScrollArea,
@@ -58,6 +60,9 @@ from hds.yaml_writer import (
     DocError,
     HarnessDoc,
 )
+
+if TYPE_CHECKING:
+    from hds.gui.pin_table import PinTablePanel
 
 
 class InspectorSections(InspectorBase):
@@ -280,6 +285,12 @@ class InspectorSections(InspectorBase):
         heading = QLabel(S.PINS_HEADING)
         heading.setFont(current_theme().font("base", weight=600))
         form.addRow(heading)
+        spare = self._spare_pins_of(cid, self.words or built_in_words)
+        if spare is not None:
+            form.addRow(spare)
+            self.pin_panel = spare
+            self._add_pin_buttons(form, cid)
+            return
         panel = PinTablePanel(
             self.store,
             cid,
@@ -304,6 +315,35 @@ class InspectorSections(InspectorBase):
         panel.setSizePolicy(policy)
         form.addRow(panel)
         self.pin_panel = panel
+        self._add_pin_buttons(form, cid)
+
+    def _spare_pins_of(self, cid: str, words: Callable[[], Any]) -> PinTablePanel | None:
+        """The pin table of the fields before (`_spare_pins`) when it is the table of `cid`, as
+        a new one shows it: no current cell, no selection, no outcome, the columns fitted (R232:
+        a new table of 1,244 pins took 0.1 s at each Enter in the name of its connector)."""
+        spare = self._spare_pins
+        self._spare_pins = None
+        if (
+            spare is None
+            or spare.cid != cid
+            or spare.roles is not self.roles
+            or spare.words is not words
+            or spare.table.state() != QAbstractItemView.State.NoState  # a cell is edited
+        ):
+            return None
+        table = spare.table
+        table.setAccessibleName(S.PIN_PANEL_NAME.format(cid=cid))
+        table.selectionModel().clear()
+        table.setCurrentIndex(QModelIndex())
+        table.horizontalScrollBar().setValue(0)
+        spare.became = []
+        spare.outcome.setText("")
+        spare.fit_columns()
+        return spare
+
+    def _add_pin_buttons(self, form: QFormLayout, cid: str) -> None:
+        """The button that opens the pin table of `cid` in a larger window, and the buttons of
+        the pins of a solder joint."""
         self.pin_button = QPushButton(S.PIN_TABLE)
         self.pin_button.setObjectName("inspector_pin_table")
         self.pin_button.setToolTip(S.PIN_TABLE_TIP)

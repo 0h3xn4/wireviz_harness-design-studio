@@ -133,6 +133,7 @@ class Inspector(InspectorSections):
         self.cable_button = None
         self.pin_button = None
         self.joint_buttons = {}
+        self._spare_pins = self.pin_panel  # shown again when it is of the same connector
         self.pin_panel = None
         self.face_panel = None
         self.accessories = None
@@ -158,6 +159,7 @@ class Inspector(InspectorSections):
         if self._kind == "harness":
             self._add_harness_tables(form)
         _wrap_labels(form)
+        self._spare_pins = None  # not shown again: it goes with the old fields
         old = self.scroll_area.takeWidget()
         if old is not None:
             old.deleteLater()

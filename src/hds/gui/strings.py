@@ -3682,6 +3682,8 @@ BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {err
 # the harnesses of a big project are read beside the window when it opens (R225): the status
 # of the lines follows
 BLK_STATUS_READING: Final = "Status: reading the harnesses"
+# a big diagram is drawn in a worker: the lines and colours on the canvas are of before (CHKI-06)
+BLK_DRAWING_FOLLOWS: Final = "Drawing: the lines and colours follow"
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
 # harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
 BLK_STATUS_COUNTS_STARTED: Final = (

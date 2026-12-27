@@ -135,6 +135,7 @@ class CanvasBase(QGraphicsView):
         self._tag_keys: dict[str, tuple[object, ...]] = {}
         self._tag_spans: dict[str, QRectF] = {}  # cable -> the area its tag search looked at
         self._extents: dict[str, QRectF] = {}  # connector -> the area its block covers
+        self._renamed: dict[str, str] = {}  # old -> new name of a block kept by the last sync
         self._tag_dirty: list[QRectF] = []  # where blocks went or left since the last full pass
         self._tag_detail: bool | None = None  # the pin rows shown at the last full pass
         self._grid: dict[tuple[int, int], list[QRectF]] = {}  # the blocks, for the tag search
@@ -261,7 +262,10 @@ class CanvasBase(QGraphicsView):
     def _sync_dots(self, wired: set[End], made: set[str]) -> None:
         """Draw the dots of the pins that got their first wire or lost their last one as
         wired or not (a new block made its dots so)."""
-        for end in self._wired ^ wired:
+        before = self._wired
+        if self._renamed:  # a block kept by `_rename_block` has its dots drawn already
+            before = {(self._renamed.get(cid, cid), pin) for cid, pin in before}
+        for end in before ^ wired:
             block = self.blocks.get(end[0])
             if block is None or end[0] in made:
                 continue

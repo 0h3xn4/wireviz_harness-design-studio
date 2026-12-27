@@ -248,6 +248,10 @@ def _move_auto(d: HarnessDoc) -> None:
     d.meta.layout["J3"] = Point(900, 300)
 
 
+def _rename_splice(d: HarnessDoc) -> None:
+    d.rename_connector(next(c for c, a in d.connectors.items() if a.get("style") == "simple"), "S9")
+
+
 STEPS: list[Step] = [
     ("rename a signal", _apply("s", lambda d: d.set_signal("J1", "2", "SIG_EXAMPLE"))),
     ("wire colour", _apply("c", lambda d: d.set_wire("C1", 1, colour="VT"))),
@@ -303,6 +307,15 @@ STEPS: list[Step] = [
     ("select nothing", lambda s: s.select([])),
     ("undo to the start", lambda s: s.undo_stack.setIndex(0)),
     ("redo to the end", lambda s: s.undo_stack.setIndex(s.undo_stack.count())),
+    # R232: a rename keeps the block when its width stays (`BlockItem.rename`)
+    ("select a pin", lambda s: s.select([pin_id("J1", "2")])),
+    (
+        "rename a connector with a pin selected",
+        _apply("n2", lambda d: d.rename_connector("J1", "J7")),
+    ),
+    ("rename a splice", _apply("n3", _rename_splice)),
+    ("rename to a wider title", _apply("n4", lambda d: d.rename_connector("J7", "J7_" + "X" * 40))),
+    ("undo", lambda s: s.undo_stack.undo()),
 ]
 
 
@@ -417,6 +430,29 @@ def test_an_edit_changes_only_its_items(
     store.undo_stack.redo()
     assert resets == []  # the table never reset for these
     assert all(quick.wires[k] is wires[k] for k in wires)
+
+
+def test_a_rename_keeps_the_block_and_routes_no_wire(
+    store: DocStore,
+    pair: tuple[HarnessCanvas, HarnessCanvas, WiresTable],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R232: a rename of a connector of 1,244 pins made its block and routed its wires again
+    (0.3 s of each Enter in the Inspector). The block stays and shows the new name; no wire is
+    routed; the canvas is the one of a full build (`test_each_change_...`)."""
+    quick, full, _ = pair  # J2 has a place of its own: it stays where it is
+    block = quick.block("J2")
+    routed: list[object] = []
+    route = quick._route
+    monkeypatch.setattr(quick, "_route", lambda key: (routed.append(key), route(key)))
+    store.apply("n", lambda d: d.rename_connector("J2", "J8"))
+    assert quick.block("J8") is block and block.cid == "J8"
+    assert routed == []
+    assert canvas_state(quick) == canvas_state(full)
+    store.apply("n", lambda d: d.rename_connector("J8", "J8_" + "X" * 40))  # a wider title
+    assert quick.block("J8_" + "X" * 40) is not block
+    assert routed != []
+    assert canvas_state(quick) == canvas_state(full)
 
 
 def test_store_keeps_snapshots_that_give_back_the_document(store: DocStore) -> None:
