@@ -2,6 +2,16 @@
 
 This page lists the documents of this repository. The repository holds WireViz (the core engine) and Harness Design Studio, a thin layer over it.
 
+## Start here
+
+| You are | Read first | Then |
+| --- | --- | --- |
+| New to the tool | [Install](../README.md#install), [Your first harness](../README.md#your-first-harness) | [Quick start](QUICK_START.md), [Words used in this manual](QUICK_START.md#words-used-in-this-manual) |
+| A systems engineer | [Plan the system](QUICK_START.md#plan-the-system) | [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers), [Block diagram format](BLOCKS_FORMAT.md) |
+| A harness designer or AIT engineer | [Build a harness](QUICK_START.md#build-a-harness) | [Part A of Getting started](GETTING_STARTED.md#part-a-the-workbench), [ECSS rules](ECSS_RULES.md) |
+| Writing scripts or CI jobs | [Part B of Getting started](GETTING_STARTED.md#part-b-the-command-line) | [Command line reference](CLI.md) |
+| Changing the code | [Contributing](../CONTRIBUTING.md) | [Components](COMPONENTS.md), [WireViz in this repository](WIREVIZ_IN_THIS_REPOSITORY.md) |
+
 ## Harness Design Studio
 
 | Page | What it gives you |
@@ -33,7 +43,7 @@ These pages belong to [WireViz](https://github.com/wireviz/WireViz). They are ke
 
 | Page | What it is |
 | --- | --- |
-| [Original README](README.md) | The WireViz README, unchanged. An identical copy is [`upstream/README.upstream.md`](upstream/README.upstream.md). The text is also in the [repository README](../README.md#original-wireviz-readme). |
+| [Original README](upstream/README.upstream.md) | The WireViz README, unchanged. The text is also in the [repository README](../README.md#original-wireviz-readme). |
 | [Syntax](syntax.md) | The WireViz input file syntax |
 | [Advanced image usage](advanced_image_usage.md) | Images in connectors and cables |
 | [Build script](buildscript.md) | How to rebuild the examples and the tutorial |
