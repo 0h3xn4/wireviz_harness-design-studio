@@ -63,7 +63,6 @@ the warning says that it was changed by hand."""
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import sys
@@ -71,7 +70,7 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import TYPE_CHECKING, Any
 
 from hds.files import atomic_write, is_disk_error, output_message
 from hds.print_sheet import (
@@ -80,6 +79,7 @@ from hds.print_sheet import (
     one_wait_per_drawing,
     with_revision_label,
 )
+from hds.thread_output import capture
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -261,39 +261,6 @@ def old_drawing_warning(before: dict[Path, int | None]) -> str:
 
 
 # ---- WireViz ------------------------------------------------------------------------------------
-class _ThreadOutput(io.TextIOBase):
-    """`sys.stdout` that keeps what one thread prints (WireViz prints its warnings) and passes
-    everything else on. `contextlib.redirect_stdout` is not safe in a thread: the Workbench
-    exports in a thread while its Preview draws in another one."""
-
-    def __init__(self, base: TextIO) -> None:
-        super().__init__()
-        self.base = base
-        self.buffers: dict[int, io.StringIO] = {}
-
-    def write(self, s: str) -> int:
-        buf = self.buffers.get(threading.get_ident())
-        if buf is not None:
-            return buf.write(s)
-        return self.base.write(s)
-
-    def flush(self) -> None:
-        self.base.flush()
-
-
-_lock = threading.Lock()
-
-
-def _capture() -> tuple[_ThreadOutput, io.StringIO]:
-    with _lock:
-        out = sys.stdout
-        if not isinstance(out, _ThreadOutput):
-            out = _ThreadOutput(out)
-            sys.stdout = out
-        buf = out.buffers[threading.get_ident()] = io.StringIO()
-        return out, buf
-
-
 @dataclass
 class PdfRequest:
     """The PDF for print that `render_files` writes too (roadmap R91): the title frame
@@ -350,7 +317,7 @@ def render_files(
             inp = with_revision_label(data, line)
     out_dir.mkdir(parents=True, exist_ok=True)
     strays = _stray_files(out_dir, yml.stem)
-    out, buf = _capture()
+    out, buf = capture()  # what WireViz prints for this harness, also in a thread
     got: Any = None
     try:
         got = wireviz.parse(
