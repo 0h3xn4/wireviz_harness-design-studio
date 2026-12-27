@@ -255,6 +255,7 @@ class CanvasSync(CanvasBase):
         `rebuild` does. Returns the connectors whose block is new, and those whose block is new
         or moved."""
         labels = self.labels(doc, wired)
+        self._renamed = self._rename_block(doc, pins, labels)
         stale = [
             cid
             for cid, block in self.blocks.items()
@@ -308,6 +309,25 @@ class CanvasSync(CanvasBase):
         finally:
             self._placing = False
         return made, moved
+
+    def _rename_block(
+        self, doc: HarnessDoc, pins: dict[str, list[str]], labels: dict[str, str]
+    ) -> dict[str, str]:
+        """After a rename of one connector, keep its block and show the new name on it
+        (`BlockItem.rename`) when the block shows the same otherwise. Returns old -> new name of
+        the block kept, else nothing."""
+        gone = [cid for cid in self.blocks if cid not in pins]
+        fresh = [cid for cid in doc.connectors if cid not in self.blocks]
+        if len(gone) != 1 or len(fresh) != 1:
+            return {}
+        old, new = gone[0], fresh[0]
+        block = self.blocks[old]
+        if block.key != block_key(doc, new, pins[new], labels[new]) or not block.rename(new):
+            return {}
+        self.blocks = {new if cid == old else cid: b for cid, b in self.blocks.items()}
+        if old in self._extents:  # the block covers the same area: no tag moves for it
+            self._extents[new] = self._extents.pop(old)
+        return {old: new}
 
     def arrange(self) -> bool:
         """View > Arrange blocks: put every block in its column (`arranged`) and save the places
@@ -399,15 +419,25 @@ class CanvasSync(CanvasBase):
             self._items[key] = item
         elif item.look is not None and item.look[2:] != look[2:]:
             item.set_look(wire_colours(colour), tip)
-        route = True
+        near = any(end is not None and end[0] in moved for end in (a, b))
         if item.look is None or item.look[:2] != look[:2]:
+            # ends that only moved to the new name of a block kept by `_rename_block` are at
+            # the same dots: no other route
+            renamed = item.look is not None and bool(self._renamed)
+            if renamed and item.look is not None:
+                was = tuple(
+                    None if e is None else (self._renamed.get(e[0], e[0]), e[1])
+                    for e in item.look[:2]
+                )
+                renamed = was == look[:2]
             self._forget_ends(key)
             self._ends[key] = (a, b)
             for end in (a, b):
                 if end is not None:
                     self._at_block.setdefault(end[0], set()).add(key)
+            route = near or not renamed
         else:
-            route = any(end is not None and end[0] in moved for end in (a, b))
+            route = near
         item.look = look
         return route
 
