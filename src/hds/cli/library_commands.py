@@ -42,6 +42,9 @@ def library_line(item: LibraryItem) -> str:
         what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
         data = ", pin data" if e.pin_meta else ""
         parts = [what, _count_of(len(e.pins), "pin") + data]
+        names = interface_text(e.connector_meta.interface)
+        if names:  # the links that the connector carries (PRW-23)
+            parts.append(f"interface {names}")
         numbers = e.part_numbers()
     elif isinstance(e, CableEntry):
         parts = [e.type or "no type", _count_of(e.wirecount, "wire")]

@@ -26,7 +26,7 @@ from hds.drc import (
     side_hash,
 )
 from hds.file_names import device_name_message, windows_device
-from hds.meta import ConnectorMeta, PinMeta, WireMeta
+from hds.meta import ConnectorMeta, PinMeta, WireMeta, interface_names
 from hds.yaml_words import MisreadWord
 from hds.yaml_writer import HarnessDoc, normalise
 
@@ -75,8 +75,8 @@ class LibraryEntry:
 
     def matches(self, text: str) -> bool:
         """True when each word of `text` is in the name, type, subtype, part number (WireViz
-        `pn`, `mpn`, sidecar `part_id`), manufacturer, a pin or a pin label of the entry (case is
-        ignored)."""
+        `pn`, `mpn`, sidecar `part_id`), manufacturer, interface names (PRW-23), a pin or a pin
+        label of the entry (case is ignored)."""
         return _has_words(
             text,
             (
@@ -85,6 +85,7 @@ class LibraryEntry:
                 self.subtype,
                 self.connector_meta.part_id,
                 self.connector_meta.manufacturer,
+                *interface_names(self.connector_meta.interface),
                 *part_numbers(self.attrs),
                 *self.pins,
                 *self.signals.values(),

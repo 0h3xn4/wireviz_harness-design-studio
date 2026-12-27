@@ -62,6 +62,36 @@ def category_pairs(config_dir: Path | None) -> tuple[tuple[tuple[str, str], ...]
     return tuple((str(a), str(b)) for a, b in value), ""
 
 
+def kept_categories(config_dir: Path | None) -> tuple[tuple[str, ...] | None, str]:
+    """The categories that `config/segregation.json` keeps apart, in their order (None: none is
+    kept apart yet; the text says why)."""
+    pairs, why = category_pairs(config_dir)
+    if pairs is None:
+        return None, why
+    return tuple(dict.fromkeys(x.strip() for pair in pairs for x in pair if x.strip())), ""
+
+
+def category_note(config_dir: Path | None, category: str | None) -> str:
+    """What to know about the category `category` of a link type (decision D5) in the project
+    of `config_dir`: "" when config/segregation.json keeps it apart from another, else why
+    Propose harnesses may put its links with any link (a typo such as `sgnal`, PRW-14)."""
+    name = (category or "").strip()
+    if not name:
+        return ""
+    kept, why = kept_categories(config_dir)
+    if kept is None:
+        return (
+            f"No category is kept apart yet ({why}), so Propose harnesses does not use the "
+            f"category {name}."
+        )
+    if name.casefold() in {k.casefold() for k in kept}:
+        return ""
+    return (
+        f"{name} is not a category that config/segregation.json keeps apart "
+        f"({', '.join(kept)}), so Propose harnesses may put these links with any link."
+    )
+
+
 def read_facts(
     folder: Path,
     diagram: Diagram,

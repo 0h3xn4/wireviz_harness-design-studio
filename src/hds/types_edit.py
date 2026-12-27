@@ -352,7 +352,7 @@ def _leaves(value: object, path: str, out: dict[str, object]) -> None:
     if isinstance(value, dict) and value:
         for k, v in value.items():
             _leaves(v, f"{path}.{k}" if path else str(k), out)
-    else:
+    elif path:  # a file with nothing in it yet (no types.json) is no entry (PRW-24)
         out[path] = value
 
 

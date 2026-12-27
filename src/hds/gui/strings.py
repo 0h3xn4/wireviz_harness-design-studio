@@ -2486,6 +2486,19 @@ PASTE_TOO_WIDE: Final = (
 )
 GIVE_DEVICE_NAME: Final = "Give the device a name."
 CANNOT_SAVE_DEVICE: Final = "Not saved: {error}"
+# the interface names of a connector (decision D4: several names, commas between them; PRW-15)
+INTERFACE_FIELD_TIP: Final = (
+    "The name of the link that this connector carries, as the block diagram names it. A "
+    "connector that carries several links: their names with commas between them (28 V power "
+    "OBC, 28 V power TRX). Propose harnesses and Check find the box connector of a link by it."
+)
+INTERFACE_NAME_TWICE: Final = (
+    "Connector {connector}: the interface name {name} is in the list twice."
+)
+INTERFACE_NAME_SPLIT: Final = (
+    "Commas separate interface names, so '{name}' is now {n} names: {names}. Undo (Ctrl+Z) keeps "
+    "it one name."
+)
 SAVED_DEVICE: Final = "Saved the device {name} to the library ({file})."
 # Ctrl+Z in a device window; a cleared connector ID; the harnesses a device change concerns
 # (HF2-11)
@@ -3809,7 +3822,19 @@ PROP_SAVE_TEAM_TIP: Final = (
     "window and blocks propose start from them, for everyone who uses this config folder or a "
     "team standard made from it"
 )
-PROP_TEAM_FROM: Final = "The goals of the team (config/proposal.json): {goals}."
+PROP_TEAM_FROM: Final = "These are the goals of the team (config/proposal.json)."
+PROP_TEAM_DIFFERS: Final = (
+    "Not the goals of the team (config/proposal.json: {goals}); Save for team replaces them."
+)
+PROP_TEAM_REPLACE: Final = (
+    "Replace the goals of the team in config/proposal.json ({old}) with these: {new}?\n\n"
+    "Everyone who uses this config folder, or a team standard made from it, starts from them. "
+    "The old file stays as proposal.json.bak."
+)
+PROP_SAVE_TEAM_OFF: Final = (
+    "config/proposal.json cannot be read (see the line under the goals): correct or delete the "
+    "file first, so that Save for team does not write over the goals of the team"
+)
 PROP_TEAM_SAVED: Final = "Saved for the team in {path}: {goals}."
 PROP_TEAM_NONE: Final = "no goal"
 PROP_TEAM_PROBLEM: Final = "The goals of the team are not used: {problem}"
@@ -4010,11 +4035,13 @@ TYPES_LINES_TIP: Final = (
 )
 # the column of an interface type shows its lines, the shield it must have (R145) and the
 # category of its links (D5)
-TYPES_LINES_COLUMN: Final = "Lines, shield, category"
+TYPES_LINES_COLUMN: Final = "Category, lines, shield"
 # the category of the links of an interface type (decision D5 of the harness proposer)
 TYPES_CATEGORY: Final = "Category"
 TYPES_CATEGORY_PLACEHOLDER: Final = "such as power or signal; empty: not said"
 TYPES_CATEGORY_CELL: Final = "category {name}"
+# the placeholder of the Category field when config/segregation.json keeps categories apart
+TYPES_CATEGORY_KEPT: Final = "{names}; empty: not said"
 TYPES_CATEGORY_TIP: Final = (
     "The category of the links of this type, as config/segregation.json names it (power, "
     "signal). Propose harnesses keeps the categories that the file keeps apart in separate "

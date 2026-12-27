@@ -71,7 +71,7 @@ def test_the_types_window_shows_and_writes_the_lines(folder: Path, qtbot: object
     # the flatsat data type asks for shielded pairs too (R145): the column names it after them
     assert (
         dialog.table.item(rows["data"], 2).text()
-        == "TX+, TX-, RX+, RX-, GND; shielded pairs; category signal"
+        == "category signal; TX+, TX-, RX+, RX-, GND; shielded pairs"
     )  # D5
     assert dialog.table.item(rows["rf"], 2).text() == ""
     dialog.select("rf")
