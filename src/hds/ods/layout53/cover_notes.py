@@ -479,3 +479,19 @@ def front_sheets(
         notes(view),
         *((con.sheet, con.open) for con in cons.values()),
     ]
+
+
+def front_open_count(view: HarnessView) -> int:
+    """The number of open values of the sheets of `front_sheets`, without making the harness
+    sheet itself (its conditions, wrapped texts and widths only serve the plan file, R231)."""
+    name = harness_sheet_name(view)
+    found = boxes(view)
+    firsts = {b.sheet: b for b in found.values()}
+    cons = {s: con_sheet(view, b) for s, b in firsts.items()}
+    harness = _HarnessSheet(view, name, cons, None).open_count()
+    others = (cover(view), change_register(view, name), notes(view))
+    return (
+        harness
+        + sum(len(opened) for _, opened in others)
+        + sum(len(con.open) for con in cons.values())
+    )

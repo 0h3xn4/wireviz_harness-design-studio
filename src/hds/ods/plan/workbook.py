@@ -5,9 +5,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -393,11 +392,40 @@ _Sheets = tuple[tuple[Sheet, Sequence[str]], ...]
 _Opened = tuple[str, str, str]  # an open value of a sheet of the 5.3 layout: (sheet, cell, what)
 
 
+def plan_value_count(view: HarnessView) -> int:
+    """`len(plan_values(view))`, made faster for the count of the System tab (R231: 30 to 45 s
+    after a project of 400 harnesses opened): only the sheets whose cells count are made, the
+    harness sheet without what only the plan file needs, and no item is named for a cell."""
+    from hds.ods.layout53 import front_open_count  # it uses this module
+
+    view = snapshot(view)
+    count = front_open_count(view)
+    _front, middle, own = _work_sheets(view, layout=False, front=False, only=_own_sheets(view))
+    for sh, _head in middle:
+        if sh.name in own:
+            first = (sh.repeat_rows or (0, 0))[1] + 1
+            count += sum(
+                1
+                for row in sh.rows[first:]
+                for cell in row
+                if cell is not None and cell.value == TO_FILL
+            )
+    return count
+
+
+def _own_sheets(view: HarnessView) -> tuple[str, ...]:
+    """The names of the work sheets of the plan of `view` whose `to fill in` cells count on
+    *Start here*."""
+    return (*OPEN_VALUE_SHEETS, *((WORKMANSHIP,) if workmanship_body(view) else ()))
+
+
 def _work_sheets(
     view: HarnessView,
     overview: str | None = None,
     carried: Carried | None = None,
     layout: bool = True,
+    front: bool = True,
+    only: Sequence[str] | None = None,
 ) -> tuple[Sequence[tuple[Sheet, Sequence[_Opened]]], _Sheets, tuple[str, ...]]:
     """The sheets of the plan of `view` (a snapshot) that hold values: the sheets of the 5.3
     layout with their open values, the work sheets with their column headings, and the names
@@ -406,72 +434,84 @@ def _work_sheets(
     the column widths, page breaks and row heights that only paper needs (PERF-03)."""
     from hds.ods.layout53 import front_sheets  # it uses this module
 
-    build_sheet = partial(_sheet, layout=layout)
-    front = front_sheets(view, overview, layout)
-    head, bom_rows = bom_table(view)
-    bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
-    bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
-    pin_row = (PIN_ROW,) if has_rows(view) else ()
-    pin_row_width = (PIN_ROW_WIDTH,) if pin_row else ()
-    pinout_head = (*PINOUT_HEAD, *pin_row)
+    front_part = front_sheets(view, overview, layout) if front else []
+    middle: list[tuple[Sheet, Sequence[str]]] = []
+
+    def add(
+        name: str,
+        head: Sequence[str],
+        widths: Sequence[float],
+        search: Sequence[int],
+        body: Callable[[], Body],
+        note: str = "",
+        breaks: bool = False,
+    ) -> None:
+        """The sheet `name`, unless `only` leaves it out (then its body is not made either)."""
+        if only is None or name in only:
+            sheet = _sheet(view, name, head, widths, search, body(), note, breaks, layout=layout)
+            middle.append((sheet, head))
+
     emc = (EMC_CLASS,) if has_emc_class(view) else ()
     emc_width = (EMC_CLASS_WIDTH,) if emc else ()
     production_head = with_lead((*PRODUCTION_HEAD, *emc), view)
     production_widths = with_lead((*PRODUCTION_WIDTHS, *emc_width), view, PRODUCTION_HEAD)
+    add(
+        PRODUCTION, production_head, production_widths,
+        searched(production_head, PRODUCTION_SEARCHED), lambda: production_body(view),
+        LENGTH_NOTE, breaks=True,
+    )  # fmt: skip
+    if only is None or PIN_MATRIX in only:
+        matrix, matrix_widths = matrix_head(view)
+        add(
+            PIN_MATRIX, matrix, matrix_widths, MATRIX_SEARCH, lambda: pin_matrix_body(view),
+            LENGTH_NOTE, breaks=True,
+        )  # fmt: skip
     cut_head = with_lead(CUT_HEAD, view)
     cut_widths = with_lead(CUT_WIDTHS, view, CUT_HEAD)
+    add(
+        CUT_LIST, cut_head, cut_widths, searched(cut_head, CUT_SEARCHED),
+        lambda: cut_list_body(view), CUT_NOTE,
+    )  # fmt: skip
+    if only is None or BOM in only:
+        head, bom_rows = bom_table(view)
+        bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
+        bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
+        add(
+            BOM, head, bom_widths, bom_search,
+            lambda: [_cells(row) for row in bom_rows] + bom_extra(view, head),
+        )  # fmt: skip
+    add(BUDGET, BUDGET_HEAD, BUDGET_WIDTHS, BUDGET_SEARCH, lambda: budget_body(view), BUDGET_NOTE)
+    pin_row = (PIN_ROW,) if has_rows(view) else ()
+    pin_row_width = (PIN_ROW_WIDTH,) if pin_row else ()
+    pinout_head = (*PINOUT_HEAD, *pin_row)
+    add(
+        PINOUT, pinout_head, (*PINOUT_WIDTHS, *pin_row_width), PINOUT_SEARCH,
+        lambda: pinout_body(view), breaks=True,
+    )  # fmt: skip
     labels_head = (*LABELS_HEAD, *emc)
-    matrix, matrix_widths = matrix_head(view)
-    middle: tuple[tuple[Sheet, Sequence[str]], ...] = (
-        (build_sheet(
-            view, PRODUCTION, production_head, production_widths,
-            searched(production_head, PRODUCTION_SEARCHED), production_body(view), LENGTH_NOTE,
-            breaks=True,
-        ), production_head),
-        (build_sheet(
-            view, PIN_MATRIX, matrix, matrix_widths, MATRIX_SEARCH, pin_matrix_body(view),
-            LENGTH_NOTE, breaks=True,
-        ), matrix),
-        (build_sheet(
-            view, CUT_LIST, cut_head, cut_widths, searched(cut_head, CUT_SEARCHED),
-            cut_list_body(view), CUT_NOTE,
-        ), cut_head),
-        (build_sheet(
-            view, BOM, head, bom_widths, bom_search,
-            [_cells(row) for row in bom_rows] + bom_extra(view, head),
-        ), head),
-        (build_sheet(
-            view, BUDGET, BUDGET_HEAD, BUDGET_WIDTHS, BUDGET_SEARCH, budget_body(view),
-            BUDGET_NOTE,
-        ), BUDGET_HEAD),
-        (build_sheet(
-            view, PINOUT, pinout_head, (*PINOUT_WIDTHS, *pin_row_width), PINOUT_SEARCH,
-            pinout_body(view), breaks=True,
-        ), pinout_head),
-        (build_sheet(
-            view, LABELS, labels_head, (*LABELS_WIDTHS, *emc_width), LABELS_SEARCH,
-            labels_body(view),
-        ), labels_head),
-        (build_sheet(
-            view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH,
-            with_results(continuity_body(view), carried),
-        ), TEST_HEAD),
+    add(
+        LABELS, labels_head, (*LABELS_WIDTHS, *emc_width), LABELS_SEARCH,
+        lambda: labels_body(view),
+    )  # fmt: skip
+    add(
+        TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH,
+        lambda: with_results(continuity_body(view), carried),
     )  # fmt: skip
     work = workmanship_body(view)
     if work:  # only with references: the plan of a harness without them keeps its sheets
-        sheet = build_sheet(
-            view, WORKMANSHIP, WORKMANSHIP_HEAD, WORKMANSHIP_WIDTHS, WORKMANSHIP_SEARCH, work,
+        add(
+            WORKMANSHIP, WORKMANSHIP_HEAD, WORKMANSHIP_WIDTHS, WORKMANSHIP_SEARCH, lambda: work,
             WORKMANSHIP_NOTE, breaks=True,
         )  # fmt: skip
-        middle = (*middle, (sheet, WORKMANSHIP_HEAD))
-    reqs = requirements_body(view)
-    if reqs:  # only then: the plan of a harness without requirement IDs keeps its sheets
-        sheet = build_sheet(
-            view, REQUIREMENTS, REQUIREMENTS_HEAD, REQUIREMENTS_WIDTHS, REQUIREMENTS_SEARCH, reqs
-        )
-        middle = (*middle, (sheet, REQUIREMENTS_HEAD))
+    if only is None or REQUIREMENTS in only:
+        reqs = requirements_body(view)
+        if reqs:  # only then: the plan of a harness without requirement IDs keeps its sheets
+            add(
+                REQUIREMENTS, REQUIREMENTS_HEAD, REQUIREMENTS_WIDTHS, REQUIREMENTS_SEARCH,
+                lambda: reqs,
+            )  # fmt: skip
     own = (*OPEN_VALUE_SHEETS, *((WORKMANSHIP,) if work else ()))
-    return front, middle, own
+    return front_part, tuple(middle), own
 
 
 def plan_workbook(
