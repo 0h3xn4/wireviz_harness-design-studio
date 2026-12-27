@@ -4286,6 +4286,9 @@ LINKPINS_NOT_CHECKED: Final = (
 )
 LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
 LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows below may be old."
+LINKPINS_EXPORT_WAIT: Final = (
+    "Not exported: the pins are being read again after a change. Export once the rows are new."
+)
 LINKPINS_EXPORT_TITLE: Final = "Export the pins of {iid}"
 # the free pins of each box connector of the block's library device (R154)
 BLK_FREE_PINS: Final = "Free pins"
