@@ -75,7 +75,7 @@ from hds.block_verify import (
     short,
 )
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
-from hds.config import Config, load_config
+from hds.config import KINDS_DIR, Config, load_config
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
 from hds.gui import block_editor_head as head
@@ -132,7 +132,8 @@ def selected_words(keys: Sequence[str]) -> str:
 # the files whose change makes the System tab read the harnesses again: the harnesses and their
 # sidecars, the plans, for the written test results, also in the folder of the last export
 # (HF3-19), and the config files (the team's words for a test result, plan.json, R143); by
-# (folder, name pattern), "*" for each folder in the project folder
+# (folder, name pattern), "*" for each folder in the project folder. The config files of each
+# kind of harness, config/kinds/<KIND>/*.json, count too (`folder_key`, CHKI-04)
 KEY_FILES = (
     ("", "*.yml"),
     ("", "*.meta.yaml"),
@@ -177,7 +178,27 @@ def folder_key(folder: Path) -> tuple[tuple[str, int, int], ...]:
             with contextlib.suppress(OSError):
                 st = entry.stat()
                 out.append(("/".join(parts), st.st_mtime_ns, st.st_size))
+    out += _kinds_key(folder)
     return tuple(out)
+
+
+def _kinds_key(folder: Path) -> list[tuple[str, int, int]]:
+    """The config files of each kind of harness (`config/kinds/<KIND>/*.json`, read for the
+    harnesses of that kind: the plan, the team's words for a test result): a change of the team
+    standard of a kind changes the values to fill in and the test results of the head (CHKI-04:
+    the head kept the old count). Only when the folder `config/kinds` is there."""
+    kinds = folder / "config" / KINDS_DIR
+    out: list[tuple[str, int, int]] = []
+    if not kinds.is_dir():
+        return out
+    for kind in sorted(_listing(kinds), key=lambda e: os.path.normcase(e.name)):
+        found = [e for e in _listing(Path(kind.path)) if fnmatch.fnmatch(e.name, "*.json")]
+        for entry in sorted(found, key=lambda e: os.path.normcase(e.name)):
+            with contextlib.suppress(OSError):
+                st = entry.stat()
+                name = f"config/{KINDS_DIR}/{kind.name}/{entry.name}"
+                out.append((name, st.st_mtime_ns, st.st_size))
+    return out
 
 
 class DiagramStep(QUndoCommand):
