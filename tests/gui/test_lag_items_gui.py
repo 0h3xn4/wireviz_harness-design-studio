@@ -24,6 +24,7 @@ from hds.gui.block_highlight import TYPES, Highlight
 from hds.gui.main_window import MainWindow
 from hds.gui.theme import apply_theme
 
+OLD = 0x7A11  # an item data key of this test only: set on the items before a change
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
 
 
@@ -91,13 +92,15 @@ def test_a_moved_block_keeps_the_items_of_the_rest(flatsat: BlockEditor) -> None
     origin = request.draw().origin
     (frame,) = canvas.items_of(f"block:{far}")[:1]
     moved = canvas.items_of(f"block:{name}")[0]
+    moved.setData(OLD, True)  # an item made again may get the freed address, and with it the
+    # same Python wrapper, so "is not" alone cannot tell it (CI run 52067038038)
     canvas.select([f"block:{name}"])
     canvas.move_selection(10, 10)  # a block inside: the origin of the drawing stays
     QApplication.processEvents()
     request = canvas._request
     assert request is not None and request.draw().origin == origin
     assert canvas.items_of(f"block:{far}")[0] is frame  # kept, not made again
-    assert canvas.items_of(f"block:{name}")[0] is not moved  # made again where it went
+    assert not canvas.items_of(f"block:{name}")[0].data(OLD)  # made again where it went
     _check(flatsat)
 
 
@@ -108,13 +111,15 @@ def test_a_moved_block_keeps_the_port_tabs_of_the_rest(flatsat: BlockEditor) -> 
     assert len(blocks) >= 2
     name = blocks[len(blocks) // 2].name
     tabs = {key: entry[0] for key, entry in canvas.port_items.items()}
+    for tab in tabs.values():
+        tab.setData(OLD, True)
     canvas.select([f"block:{name}"])
     canvas.move_selection(10, 10)
     QApplication.processEvents()
     kept = [key for key, entry in canvas.port_items.items() if entry[0] is tabs.get(key)]
     assert kept and all(key[0] != name for key in kept)
     assert any(key[0] != name for key in kept)
-    assert all(canvas.port_items[key][0] is not tabs[key] for key in tabs if key[0] == name)
+    assert all(not canvas.port_items[key][0].data(OLD) for key in tabs if key[0] == name)
     _check(flatsat)
 
 
