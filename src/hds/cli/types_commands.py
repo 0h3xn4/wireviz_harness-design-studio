@@ -22,6 +22,8 @@ def _types_folders(args: argparse.Namespace) -> tuple[Path, Path]:
 
 
 def _types_list(config_dir: Path, as_json: bool) -> int:
+    from dataclasses import replace
+
     from hds.block_icons import SHIPPED_PICTURES, PictureError, load_picture
     from hds.vocabulary import FieldDef, load_types, own_entries
 
@@ -77,8 +79,13 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
         _out(json.dumps(data, indent=2, ensure_ascii=False))
         return OK
 
-    def mark(shipped: bool, hidden: bool) -> str:
-        return " (shipped)" * shipped + " (hidden)" * hidden
+    # the shipped interface types, to mark those the project changed beyond hiding them
+    plain = [replace(i, hidden=False) for i in load_types(None).interface_types]
+
+    def mark(shipped: bool, hidden: bool, changed: bool = False) -> str:
+        """`(shipped)`, `(shipped, changed in config/types.json)` (PRW-22), `(hidden)`."""
+        own = " (shipped, changed in config/types.json)" if shipped and changed else ""
+        return (own or " (shipped)" * shipped) + " (hidden)" * hidden
 
     def fields(defs: tuple[FieldDef, ...]) -> str:
         """`; fields Part number, Power [W] (number, sum)`."""
@@ -103,7 +110,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
         f"  {i.key}: {i.name}{fields(i.fields)}"
         f"{'; lines ' + ', '.join(i.lines) if i.lines else ''}"
         f"{'; shield ' + i.shield if i.shield else ''}"
-        f"{'; category ' + i.category if i.category else ''}{mark(i.shipped, i.hidden)}"
+        f"{'; category ' + i.category if i.category else ''}"
+        f"{mark(i.shipped, i.hidden, replace(i, hidden=False) not in plain)}"
         for i in t.interface_types
     ]
     lines.append("Harness kinds:")
@@ -234,6 +242,11 @@ def _types_category(config_dir: Path, args: argparse.Namespace) -> Any:
         changed = with_category(types, args.key, name)
     except TypesError as exc:
         raise UsageError(str(exc)) from None
+    from hds.proposal import category_note
+
+    note = category_note(config_dir if config_dir.is_dir() else None, name)
+    if note:  # a typo (`sgnal`) or a name the team's segregation.json lacks (PRW-14)
+        _err(f"{PROG} types category: warning: {note}")
     return types_edit.plan_change(config_dir, changed)
 
 

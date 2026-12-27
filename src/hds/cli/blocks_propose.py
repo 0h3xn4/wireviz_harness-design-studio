@@ -95,6 +95,20 @@ def settings_of(args: argparse.Namespace, diagram: Any, team: Any = None) -> Any
     )
 
 
+def _replaced(old: Any, new: Any, path: Path) -> str:
+    """What `--save-goals` replaced: `` (before: apart, fewest; the old file is
+    proposal.json.bak)``, and a most plugs that the new goals drop (PRW-16)."""
+    if old is None:
+        return ""
+    words = ", ".join(old.goals) or "no goal"
+    if old.max_plugs is not None:
+        words += f"; max_plugs {old.max_plugs}"
+    dropped = ""
+    if old.max_plugs is not None and new.max_plugs is None:
+        dropped = f"; max_plugs {old.max_plugs} is not kept (give --max-plugs to keep it)"
+    return f" (before: {words}; the old file is {path.name}.bak{dropped})"
+
+
 def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model M] [--create]`: the
     proposal as text (or JSON); --create writes its ticked harnesses."""
@@ -124,22 +138,18 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
     config = Path(args.config) if args.config is not None else None
     config_dir = config if config is not None else folder / "config"
     stream = _err if args.json else _out
+    given = args.goals is not None
     try:
         team = read_team_goals(config_dir if config_dir.is_dir() else None)
     except ValueError as exc:
-        _err(str(exc))
-        return FAIL
-    given = args.goals is not None
+        if not given:  # the goals of the team are what this run would use
+            _err(f"{exc} Give --goals to work with other goals (with --save-goals to replace it).")
+            return FAIL
+        team = None  # --goals gives the goals: the file is not needed (PRW-17)
+        _err(f"{PROG} blocks propose: warning: {exc} Not used: --goals gives the goals.")
     settings = settings_of(args, diagram, team)
     if team is not None and not given:
         stream(f"The goals of config/{TEAM_GOALS_FILE} (the team's order); --goals for others.")
-    if args.save_goals:
-        try:
-            path = write_team_goals(config_dir, TeamGoals(settings.goals, settings.max_plugs))
-        except (OSError, ValueError) as exc:
-            _err(f"--save-goals: {exc}")
-            return FAIL
-        stream(f"wrote {path}: the goals of the team")
     views = load_views(folder) if any(folder.glob("*.yml")) else []
     facts = read_facts(folder, diagram, views, config)
     wrong = wrong_choices(diagram, facts.library, settings)
@@ -153,6 +163,14 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
             raise UsageError(f"--first-name: {exc}") from exc
         rows = tuple(replace(r, name=n) for r, n in zip(proposal.rows, names, strict=True))
         proposal = replace(proposal, rows=rows)
+    if args.save_goals:  # only once every option is known to be right (PRW-16)
+        new = TeamGoals(settings.goals, settings.max_plugs)
+        try:
+            path = write_team_goals(config_dir, new)
+        except (OSError, ValueError) as exc:
+            _err(f"--save-goals: {exc}")
+            return FAIL
+        stream(f"wrote {path}: the goals of the team{_replaced(team, new, path)}")
     if args.json:
         _out(json.dumps(proposal.to_dict(), indent=2, ensure_ascii=False))
     else:

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from hds import OUTPUT_NOTICE
 from hds.block_outputs.base import (
     FRAME_STROKE,
     MUTED,
@@ -40,6 +41,7 @@ PAPERS: dict[str, tuple[float, float]] = {"A3": (420.0, 297.0), "A4": (297.0, 21
 DEFAULT_PAPER = "A3"
 PDF_DPI = 300
 PAGE_MARGIN = 10.0  # mm, around the page
+_NOTICE_PT = 7.0  # the disclaimer line in the bottom margin (OUTPUT_NOTICE)
 HEADING_MM = 3.5  # mm, the height of the text of the title line
 HEADING_GAP = 4.0  # mm, between the title line and the drawing
 MAX_ENLARGE = 2.0  # a small drawing grows to at most twice its size on screen (96 units/inch)
@@ -251,6 +253,12 @@ def drawing_page(
         size = t.size * scale
         x = left + t.x * scale - (_text_length(t.text, size) / 2 if t.anchor == "middle" else 0)
         texts.append(_page_text(x, top + t.y * scale, t.text, size))
+    # the disclaimer in the bottom margin, under the drawing (DISCLAIMER.md, R-CREDIT-06)
+    draw = ImageDraw.Draw(page)
+    size = _NOTICE_PT / 72 * PDF_DPI
+    middle = page.height - margin / 2
+    draw.text((margin, middle), OUTPUT_NOTICE, fill=MUTED, font=_font(size), anchor="lm")
+    texts.append(_page_text(margin, middle, OUTPUT_NOTICE, size))
     page.info[TEXT_LAYER] = tuple(x for x in texts if x.text.strip())
     smallest = min((t.size for t in labels), default=SMALL_SIZE)
     return page, smallest * scale / PDF_DPI * 25.4

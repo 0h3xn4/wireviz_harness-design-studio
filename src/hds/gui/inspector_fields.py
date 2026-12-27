@@ -27,6 +27,7 @@ from hds.meta import (
     HarnessMeta,
     PinMeta,
     WireMeta,
+    interface_names,
 )
 from hds.yaml_writer import SHIELD_FIELDS, DocError, HarnessDoc
 
@@ -81,6 +82,25 @@ class Field:
                     S.NOT_A_NUMBER.format(label=label_of(self.key), text=text, kind=kind)
                 ) from None
         return text
+
+
+def split_name_note(old: object, new: object) -> str:
+    """When a typed interface splits a name that held a comma into several names (commas
+    separate the names of a connector, decision D4): what happened, in words; "" otherwise
+    (PRW-15)."""
+    was = interface_names(_names_value(old))
+    now = interface_names(_names_value(new))
+    for name in was:
+        if "," in name and name not in now:
+            parts = [t.strip() for t in name.split(",") if t.strip()]
+            return S.INTERFACE_NAME_SPLIT.format(name=name, n=len(parts), names="; ".join(parts))
+    return ""
+
+
+def _names_value(value: object) -> str | tuple[str, ...] | None:
+    if isinstance(value, list | tuple):
+        return tuple(str(v) for v in value)
+    return None if value is None else str(value)
 
 
 def _meta_fields(cls: type) -> list[Field]:
@@ -192,6 +212,7 @@ FIELD_TIPS = {
     "icd_order": S.ICD_ORDER_TIP,
     "icd_note": S.ICD_NOTE_TIP,
     "box_name": S.BOX_NAME_TIP,
+    "interface": S.INTERFACE_FIELD_TIP,
 }
 
 

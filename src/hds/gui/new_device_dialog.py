@@ -37,6 +37,7 @@ from hds.gui.device_window_base import (
     device_exists,
 )
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, undo_keys, widen
+from hds.gui.inspector_fields import split_name_note
 from hds.gui.theme import mark
 from hds.library import (
     DEVICE_FIELDS,
@@ -468,10 +469,13 @@ class NewDeviceDialog(Dialog):
                 else:
                     fields.pop(key, None)
             extras = {p.pin: p.extra for p in was.pins} if was is not None else {}
+            interface = interface_value(v["interface"])
+            if was is not None and v["interface"] == (interface_text(was.interface) or ""):
+                interface = was.interface  # a cell not edited keeps its value (PRW-15)
             out.append(
                 DeviceConnector(
                     v["id"],
-                    interface=interface_value(v["interface"]),
+                    interface=interface,
                     pins=tuple(self._pin(p, extras) for p in pins),
                     manufacturer=v["manufacturer"] or None,
                     fields=fields,
@@ -481,6 +485,16 @@ class NewDeviceDialog(Dialog):
                 )
             )
         return out
+
+    def _names_twice(self) -> str:
+        """The first interface cell that names one interface twice ("": none)."""
+        column = CONNECTOR_KEYS.index("interface")
+        for row in self.connector_rows:
+            names = [t.strip() for t in row[column].split(",") if t.strip()]
+            for name in names:
+                if names.count(name) > 1:
+                    return S.INTERFACE_NAME_TWICE.format(connector=row[0], name=name)
+        return ""
 
     @staticmethod
     def _pin(cells: list[str], extras: dict[str, Any]) -> DevicePin:
@@ -611,6 +625,10 @@ class NewDeviceDialog(Dialog):
             self.outcome.setText(S.GIVE_DEVICE_NAME)
             return None
         replace = device_exists(folder, name)
+        twice = self._names_twice()
+        if twice:  # refused as the Inspector refuses it, not dropped (PRW-15)
+            self.outcome.setText(S.CANNOT_SAVE_DEVICE.format(error=twice))
+            return None
         connectors = self.device()
         updated: list[str] = []
         overwritten = False  # Replace anyway over a change made on disk since (HF3-13)
@@ -658,6 +676,11 @@ class NewDeviceDialog(Dialog):
             text += " " + S.DEVICE_USED_BY.format(names=", ".join(users))
         if overwritten:
             text += " " + S.DEVICE_OTHER_CHANGE_KEPT.format(file=f"{written.name}.bak")
+        text += "".join(
+            " " + split_name_note(was.interface, c.interface)
+            for c, was in zip(connectors, self.loaded, strict=False)
+            if was is not None and split_name_note(was.interface, c.interface)
+        )
         self.outcome.setText(text)
         self.baseline = self._typed()  # in the library now: Close does not ask
         if self.editing == written.stem:

@@ -60,6 +60,7 @@ from hds.proposal import (
     GOAL_NAMES,
     GOAL_TIPS,
     GOALS,
+    PLUGS,
     ProjectFacts,
     Proposal,
     Row,
@@ -69,6 +70,7 @@ from hds.proposal import (
     batch_rows,
     first_names,
     gather,
+    goal_name,
     goals_sentence,
     propose,
     write_team_goals,
@@ -203,6 +205,8 @@ class ProposeDialog(QDialog):
         self.setWindowTitle(S.PROP_TITLE)
         self.setObjectName("block_propose_harnesses")
         self.folder, self.diagram, self.facts = folder, diagram, facts
+        self.team = facts.team  # the goals of config/proposal.json now (D7)
+        self.team_saved = False  # Save for team wrote the goals shown: the note says so
         self.show_links = show_links
         self.proposal: Proposal | None = None
         self.ports: dict[tuple[str, str], str] = {}
@@ -261,7 +265,7 @@ class ProposeDialog(QDialog):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
-        self.table.setMinimumHeight(self.table.verticalHeader().defaultSectionSize() * 5)
+        self.table.setMinimumHeight(self.table.verticalHeader().defaultSectionSize() * 3)
         box.addWidget(self.table, 1)
         self.working = note_label("")
         self.working.setObjectName("propose_working")
@@ -505,10 +509,12 @@ class ProposeDialog(QDialog):
 
     def _start_goals(self) -> None:
         """The goals of the team (config/proposal.json, D7) ticked in their order, with their
-        most plugs; without the file no goal is ticked, as on the command line (PRW-11)."""
-        team, problem = self.facts.team, self.facts.team_problem
+        most plugs; without the file no goal is ticked, as on the command line (PRW-11). A file
+        that cannot be read is not written over from here (PRW-16)."""
+        team, problem = self.team, self.facts.team_problem
         if problem:
-            self.team_note.setText(S.PROP_TEAM_PROBLEM.format(problem=problem))
+            self.save_team.setEnabled(False)
+            self.save_team.setToolTip(S.PROP_SAVE_TEAM_OFF)
         if team is None:
             self.set_goals(())
             return
@@ -516,30 +522,81 @@ class ProposeDialog(QDialog):
             self.max_plugs.blockSignals(True)
             self.max_plugs.setValue(min(team.max_plugs, MAX_PLUGS_TOP))
             self.max_plugs.blockSignals(False)
-        self.team_note.setText(S.PROP_TEAM_FROM.format(goals=self._goal_words(team)))
         self.set_goals(team.goals)
+
+    def _team_of(self, settings: Settings) -> TeamGoals:
+        """The goals that Save for team writes: those that count now, and the most plugs."""
+        return TeamGoals(tuple(settings.used_goals()), settings.max_plugs)
+
+    def _show_team(self, settings: Settings) -> None:
+        """The line under the goals: the goals of the team, whether those ticked differ from
+        them (PRW-21), or why the file is not used."""
+        same = self._same_as_team(settings)
+        if not (self.team_saved and same):  # else: "Saved for the team …" stays
+            self.team_saved = False
+            if self.facts.team_problem:
+                text = S.PROP_TEAM_PROBLEM.format(problem=self.facts.team_problem)
+            elif self.team is None:
+                text = ""
+            elif same:
+                text = S.PROP_TEAM_FROM
+            else:
+                text = S.PROP_TEAM_DIFFERS.format(goals=self._goal_words(self.team))
+            self.team_note.setText(text)
+        self.team_note.setVisible(bool(self.team_note.text()))
+
+    def _same_as_team(self, settings: Settings) -> bool:
+        team, now = self.team, self._team_of(settings)
+        if team is None:
+            return False
+        plugs = PLUGS in team.goals
+        return team.goals == now.goals and (not plugs or team.max_plugs == now.max_plugs)
 
     @staticmethod
     def _goal_words(team: TeamGoals) -> str:
-        names = [GOAL_NAMES[g] for g in team.goals]
+        names = [goal_name(g, team.max_plugs) for g in team.goals]
         return ", ".join(names) if names else S.PROP_TEAM_NONE
 
     def save_for_team(self) -> bool:
         """Save the goals that count now, in their order, and the most plugs in
-        config/proposal.json (D7)."""
+        config/proposal.json (D7); a file with other goals is replaced only when the person says
+        so (PRW-16)."""
+        if self.facts.team_problem:
+            return False
         settings = self.settings()
-        team = TeamGoals(tuple(settings.used_goals()), settings.max_plugs)
+        team = self._team_of(settings)
+        if self.team is not None and not self._same_as_team(settings):
+            ask = S.PROP_TEAM_REPLACE.format(
+                old=self._goal_words(self.team), new=self._goal_words(team)
+            )
+            if not self.confirm_team(ask):
+                return False
         config = self.facts.config_dir or self.folder / "config"
         try:
             path = write_team_goals(config, team)
         except (OSError, ValueError) as exc:
             self.team_note.setText(S.PROP_TEAM_FAILED.format(problem=exc))
+            self.team_note.setVisible(True)
             return False
+        self.team = team
+        self.team_saved = True
         shown = path.relative_to(self.folder) if path.is_relative_to(self.folder) else path
         self.team_note.setText(
             S.PROP_TEAM_SAVED.format(path=shown.as_posix(), goals=self._goal_words(team))
         )
+        self.team_note.setVisible(True)
         return True
+
+    def confirm_team(self, text: str) -> bool:
+        """Ask before other goals replace those of the team; No is the default (a test seam)."""
+        answer = QMessageBox.question(
+            self,
+            S.PROP_SAVE_TEAM_NAME,
+            text,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def set_goals(self, goals: Sequence[str]) -> None:
         """Tick `goals` in this order, first; the others follow unticked."""
@@ -596,6 +653,7 @@ class ProposeDialog(QDialog):
         """Ask for a new proposal for the settings of now (the newest request wins)."""
         settings = self.settings()
         self.sentence.setText(goals_sentence(settings))
+        self._show_team(settings)
         two = len(settings.used_goals()) >= 2
         self.compare.setEnabled(two)
         self.compare.setToolTip(S.PROP_COMPARE_TIP if two else S.PROP_COMPARE_ONE)
