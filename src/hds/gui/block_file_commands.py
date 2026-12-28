@@ -80,12 +80,20 @@ FIRST_BESIDE = 100
 
 class DiagramFileCommands(PortCommands):
     _fill: FillCount | None  # the values to fill in of the harnesses (R157), made when shown
+    _fill_shown: str | None = None  # what `fill_text` gave last, while the harnesses were read
 
     def fill_text(self) -> str | None:
         """While the head shows the status of the links, the values still to fill in of the
         harnesses of the folder once they are counted (R157): a plain count that blocks nothing
         (the tooltip says where the list is), and while they are counted how far the count is
-        (PERF-04); None: no count to show."""
+        (PERF-04); None: no count to show. While the worker reads the harnesses again after a
+        save, the count of before (PR919-02)."""
+        if self.views is None and self.reading_harnesses():
+            return self._fill_shown
+        self._fill_shown = self._fill_now()
+        return self._fill_shown
+
+    def _fill_now(self) -> str | None:
         if self.views_error is not None and self.model() is not None:  # said, not hidden (CHK-05)
             name = self.views_error.split(":", 1)[0]
             name = name if name.endswith(".yml") else S.BLK_TO_FILL_A_HARNESS

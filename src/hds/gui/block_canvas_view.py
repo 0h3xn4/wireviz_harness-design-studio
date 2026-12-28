@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
@@ -22,10 +23,26 @@ from PySide6.QtGui import (
     QShowEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QApplication, QGraphicsPathItem, QGraphicsRectItem, QMenu
+from PySide6.QtWidgets import (
+    QApplication,
+    QGraphicsItem,
+    QGraphicsPathItem,
+    QGraphicsRectItem,
+    QMenu,
+)
 
 from hds import block_edit
-from hds.block_outputs import FRAME_HEAD, ChangeMarks, Drawing, LinkStatus
+from hds.block_outputs import (
+    FRAME_HEAD,
+    ChangeMarks,
+    Drawing,
+    Line,
+    LinkStatus,
+    folded_view,
+    item_key,
+    layout,
+    quick_lines,
+)
 from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
 from hds.gui import strings as S
@@ -42,6 +59,7 @@ from hds.gui.block_canvas_items import (
     _target,
     kind_of,
     name_of,
+    shape_item,
 )
 from hds.gui.block_drawing_job import DrawingRequest
 from hds.gui.theme import current_theme
@@ -59,6 +77,12 @@ class BlockCanvasView(BlockCanvasBase):
     _shown: tuple[DrawingRequest, Drawing] | None = None  # the request and drawing on the scene
     _shown_look: tuple[object, ...] = ()  # the theme, font, ports and highlight it was built in
     _ask_on_show = False  # a drawing waits for the hidden tab to show (`_ask`)
+    # the lines of a moved block drawn before the drawing comes (`_show_quick`, LAG4-01): their
+    # points, their items, and the items of the drawing shown that they hide
+    # (these class values stay empty: `_drop_quick` gives each canvas its own)
+    _quick_points: dict[str, tuple[tuple[float, float], ...]] = {}
+    _quick_items: list[QGraphicsItem] = []
+    _quick_hidden: list[QGraphicsItem] = []
 
     # ---- a change that draws nothing new (LAG3-04) --------------------------------------------
     def show_diagram(
@@ -82,7 +106,10 @@ class BlockCanvasView(BlockCanvasBase):
         request = DrawingRequest(diagram, status, marks, boundary)
         on_scene = shown is not None and shown[0] is last
         if last is None or not (follows or on_scene) or not last.same(request):
+            before = self.diagram
             super().show_diagram(diagram, selected, status, ports, lit, marks, boundary)
+            if self.drawing_follows():
+                self._show_quick(before)
             return
         self.diagram, self.boundary, self.status, self.lit = diagram, boundary, status, lit
         self.marks, self.ports = marks, ports or {}
@@ -98,9 +125,93 @@ class BlockCanvasView(BlockCanvasBase):
         return (current_theme().name, font, dict(self.ports), self.lit)
 
     def _build(self, d: Drawing) -> None:
+        self._drop_quick()
         super()._build(d)
         self._shown = (self._request, d) if self._request is not None else None
         self._shown_look = self._look()
+
+    # ---- the lines of a moved block at once (LAG4-01) -----------------------------------------
+    def _show_quick(self, before: Diagram) -> None:
+        """While the drawing of a change follows from the worker: the lines of each block that
+        only moved (`_move_ahead` put its items in the new place) are routed at once around the
+        lines shown (`quick_lines`) and drawn in place of their old lines, with the look of the
+        drawing shown, until the drawing comes (`_build`). With 400 right-angle links the drawing
+        took 12 s on a Windows runner, while the lines of the dropped block stayed at its old
+        place. Only the scene shows them: what is saved, exported or printed is made from the
+        diagram (`drawing`), never from the scene. Labels and jumps of these lines come with
+        the drawing; folded subsystems draw what the canvas cannot route here: nothing then."""
+        shown = self._shown
+        diagram = self.diagram
+        quick = self._quick_points
+        if shown is None or folded_view(diagram)[2]:
+            self._drop_quick()
+            return
+        moved = set()
+        for b in diagram.blocks:
+            old = before.block(b.name)
+            if old is None or old.box is None or b.box is None:
+                continue
+            then, now = old.box, b.box
+            if (then.width, then.height) == (now.width, now.height) and (then.x, then.y) != (
+                now.x,
+                now.y,
+            ):
+                moved.add(b.name)
+        ids = {i.id for i in diagram.interfaces if moved & {i.from_block, i.to_block}}
+        if not ids and not quick:
+            return
+        d = shown[1]
+        ox, oy = d.origin
+        kept: dict[str, tuple[tuple[float, float], ...]] = {}
+        for s in d.shapes:  # the line of each link as shown (the band and the halo come first)
+            if isinstance(s, Line) and s.key is not None and kind_of(s.key) == "interface":
+                kept[name_of(s.key)] = tuple((x - ox, y - oy) for x, y in s.points)
+        kept.update(quick)
+        new = quick_lines(diagram, layout(diagram), kept, ids)
+        alive = {i.id for i in diagram.interfaces}
+        points = {k: tuple(v) for k, v in {**quick, **new}.items() if k in alive}
+        self._drop_quick()
+        self._quick_points = points
+        lines = {item_key("interface", iid) for iid in {*quick, *points}}
+        for iid, pts in points.items():
+            key = item_key("interface", iid)
+            for s in d.shapes:
+                if not isinstance(s, Line) or s.key != key:
+                    continue
+                was = self._kept.get(s)
+                item = shape_item(replace(s, points=pts), 0.0, 0.0)
+                item.setData(KEY, key)
+                if was:
+                    item.setZValue(was[0].zValue())
+                    item.setOpacity(was[0].opacity())
+                self.scene().addItem(item)
+                self._quick_items.append(item)
+            for item in self._items.get(key, []):
+                if item.isVisible():
+                    item.setVisible(False)
+                    self._quick_hidden.append(item)
+        if lines & set(self.selected):  # the selection of a link glows on its quick line
+            self.select(list(self.selected), emit=False)
+
+    def items_of(self, key: str) -> list[QGraphicsItem]:
+        """`BlockCanvasBase.items_of`, but the quick lines of `key` in place of the items that
+        they hide: the selection glows on the line that shows (PR919-03)."""
+        quick = [item for item in self._quick_items if item.data(KEY) == key]
+        return quick or super().items_of(key)
+
+    def _drop_quick(self) -> None:
+        """Take the lines of `_show_quick` off the scene and show the items they stood for."""
+        scene = self.scene()
+        for item in self._quick_items:
+            if item.scene() is scene:
+                scene.removeItem(item)
+        for item in self._quick_hidden:
+            item.setVisible(True)
+        self._quick_items, self._quick_hidden, self._quick_points = [], [], {}
+
+    def quick_lines_shown(self) -> dict[str, tuple[tuple[float, float], ...]]:
+        """The points of each line that `_show_quick` draws until the drawing comes."""
+        return dict(self._quick_points)
 
     def key_at(self, pos: QPointF) -> str | None:
         """The key of the topmost diagram item at the scene point `pos` (lines with a little
@@ -109,7 +220,7 @@ class BlockCanvasView(BlockCanvasBase):
         area = QRectF(pos.x() - room, pos.y() - room, 2 * room, 2 * room)
         for item in self.scene().items(area, Qt.ItemSelectionMode.IntersectsItemShape):
             key = item.data(KEY)
-            if not isinstance(key, str):
+            if not isinstance(key, str) or not item.isVisible():  # (hidden by a quick line)
                 continue
             if kind_of(key) == "interface" or item.contains(item.mapFromScene(pos)):
                 return key

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import shutil
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -258,3 +259,103 @@ def test_which_folders_are_read_beside_by_number_and_size() -> None:
     assert not hr.many_harnesses((("H001.yml", 0, 100), *others))
     many = tuple((f"H{n:03}.yml", 0, 10) for n in range(hr.IN_WINDOW + 1))
     assert hr.many_harnesses(many)
+
+
+def _changed(folder: Path) -> None:
+    """W001.yml saved again (its text, so it is read again) and W003 taken out of the folder
+    (the status of its links changes)."""
+    yml = folder / "W001.yml"
+    yml.write_text(yml.read_text(encoding="utf-8") + "\n# saved again\n", encoding="utf-8")
+    (folder / "W003.yml").unlink()
+    (folder / "W003.meta.yaml").unlink(missing_ok=True)
+
+
+def test_a_harness_saved_in_a_big_project_is_read_beside_the_window(
+    folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-127: after a harness of a big project is saved, the harnesses are read and
+    compared in the worker, as when the project opened (LAG4-04: the window held 0.65-1.1 s
+    after a save of one of 400 harnesses on a Windows runner); the window goes on, the old
+    status stays until the new one comes, and the new one is the status that the window thread
+    works out."""
+    monkeypatch.setattr(hr, "IN_WINDOW", 0)
+    held = Held(monkeypatch)
+    held.gate.set()
+    editor = _open(folder, qtbot)
+    qtbot.waitUntil(lambda: editor.status is not None and not editor.reading_harnesses())
+    before = editor.status
+    _changed(folder)
+    expected = _expected(folder)  # (read here, at once)
+    assert expected != before
+    held.gate.clear()
+    held.calls.clear()
+    editor.harnesses_changed()
+    assert editor.reading_harnesses() and editor.status == before
+    qtbot.waitUntil(lambda: bool(held.calls), timeout=5000)
+    fired: list[bool] = []
+    QTimer.singleShot(0, lambda: fired.append(True))
+    qtbot.waitUntil(lambda: bool(fired), timeout=2000)  # the window is not held by the reading
+    held.gate.set()
+    qtbot.waitUntil(lambda: not editor.reading_harnesses() and editor.status != before)
+    assert [name for name, _ in held.calls] == ["W001.yml"]  # only the changed one
+    assert all(thread is not threading.main_thread() for _, thread in held.calls)
+    assert editor.status == expected
+    editor.harnesses_changed()  # nothing changed since: nothing is read
+    assert not editor.reading_harnesses() and editor.status == expected
+
+
+def test_a_harness_saved_in_a_small_project_is_read_at_once_as_before(
+    folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-127: a project of few harnesses is read again at once after a save: the new status
+    is there when the save is done."""
+    held = Held(monkeypatch)
+    held.gate.set()
+    editor = _open(folder, qtbot)
+    assert not editor.reading_harnesses() and editor.status is not None
+    _changed(folder)
+    editor.harnesses_changed()
+    assert not editor.reading_harnesses()
+    assert editor.status == _expected(folder)
+
+
+def test_a_command_right_after_a_save_in_a_big_project_waits_for_the_new_reading(
+    folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-127 (PR919-01): right after New harnesses… wrote a harness in a big project, while
+    the worker reads the harnesses again, the head says that the status follows (without the
+    counts of before), and what needs the harnesses waits for the worker: New harnesses… offers
+    the link no more, a double-click opens the new harness and a delete warns about it. With the
+    comparison of before it offered the link again (a second file for it)."""
+    monkeypatch.setattr(hr, "IN_WINDOW", 0)
+    held = Held(monkeypatch)
+    held.gate.set()
+    editor = _open(folder, qtbot)
+    qtbot.waitUntil(lambda: editor.status is not None and not editor.reading_harnesses())
+    rows = editor.batch_rows_for(None, None)
+    one = next(r for r in rows if r.tick)
+    held.gate.clear()
+    real_waits = hr.window_waits
+
+    def waits() -> None:  # the window thread waits for the worker: the reading may go on
+        held.gate.set()
+        real_waits()
+
+    monkeypatch.setattr(hr, "window_waits", waits)
+    made = editor.new_harnesses(rows=[r if r is one else replace(r, tick=False) for r in rows])
+    assert [p.name for p in made] == [f"{one.name}.yml"]
+    assert editor.reading_harnesses()
+    assert S.BLK_STATUS_READING in editor.counts.text()
+    assert " done, " not in editor.counts.text()  # the counts of before are not shown
+    link = editor.diagram.interface(one.interface)
+    assert link is not None
+    block = [f"block:{link.from_block}"]
+    during = (editor.batch_rows_for(None, None), editor.harnesses_of(link.id))
+    assert not editor.reading_harnesses()  # it waited for the worker
+    built = editor.built_links(block)
+    again = {r.interface: r for r in during[0]}[link.id]
+    assert not again.tick and again.built  # built now: not offered again
+    qtbot.waitUntil(lambda: S.BLK_STATUS_READING not in editor.counts.text())
+    # the answers of the status that the worker read, as once the status shows
+    assert during == (editor.batch_rows_for(None, None), editor.harnesses_of(link.id))
+    assert built == editor.built_links(block)
