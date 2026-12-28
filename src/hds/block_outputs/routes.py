@@ -19,7 +19,9 @@ Each right-angle line is made in two steps, and each step looks only near the li
    run that lies on a run of a line placed before it (nearer than `NEAR`, along it), or a line
    end nearer than `SPREAD` to another end on the same side of a block, moved aside by the
    least step that keeps it off the blocks; each line has a track offset of its own (by its
-   id), so that lines that do not see each other mostly take other tracks. Where no way of the
+   id), so that lines that do not see each other mostly take other tracks; where the first way
+   that fits crosses a line placed at its blocks, the way with the least cost and crossings that
+   fits. A straight line may end `STRAIGHT_PAD` off the corners of its blocks. Where no way of the
    line fits, runs may lie half as near (`_LOOSE`); where that does not fit either, the line is
    routed as `_Router` routes it, with the lines placed before it in view, and where it then
    still lies on the track of another line (a full channel), once more on lanes every `NEAR`.
@@ -57,6 +59,7 @@ from hds.block_outputs.lanes import (
     ROUTE_CROSS,
     ROUTE_HIDDEN,
     SHARED_GAP,
+    STRAIGHT_PAD,
     _Grid,
 )
 from hds.block_outputs.router import (
@@ -339,6 +342,7 @@ class _Apart:
         self.signs = (1, -1)  # the way a run tries first when it moves aside
         self.gap = NEAR  # how near two runs along each other may lie (`_run_ok`)
         self.used: dict[tuple[tuple[float, float, float, float], str], list[float]] = {}
+        self.mine: dict[tuple[float, float, float, float], list[Any]] = {}  # runs by block
 
     def _hides(self, pts: Sequence[tuple[float, float]]) -> bool:
         for flat, at, lo, hi in _runs(pts):
@@ -350,8 +354,10 @@ class _Apart:
                 return True
         return False
 
-    def _end_ok(self, box: Box, side: str, at: float) -> bool:
-        lo, hi = _side_span(box, side)
+    def _end_ok(self, box: Box, side: str, at: float, pad: float = END_PAD) -> bool:
+        """True when a line end at `at` on `side` of `box` keeps `pad` off its corners (a
+        straight line `STRAIGHT_PAD`, as `_Router` places it) and `SPREAD` off the other ends."""
+        lo, hi = _side_span(box, side, pad)
         if not lo - 1e-9 <= at <= hi + 1e-9:
             return False
         return all(abs(at - t) >= SPREAD - 1e-9 for t in self.used.get((_key(box), side), ()))
@@ -380,15 +386,16 @@ class _Apart:
         another end; -1: none."""
         runs = _runs(pts)
         last = len(runs) - 1
+        pad = STRAIGHT_PAD if last == 0 else END_PAD
         for n, run in enumerate(runs):
             if n == 0:
                 box, side = ends[0]
                 at = run[1]
-                if not self._end_ok(box, side, at):
+                if not self._end_ok(box, side, at, pad):
                     return n
             if n == last:
                 box, side = ends[1]
-                if not self._end_ok(box, side, run[1]):
+                if not self._end_ok(box, side, run[1], pad):
                     return n
             if not self._run_ok(run):
                 return n
@@ -462,6 +469,16 @@ class _Apart:
                     break
         return pts
 
+    def _crossed(self, pts: Sequence[tuple[float, float]], pa: Box, pb: Box) -> int:
+        """How often `pts` crosses the lines placed before it at its blocks `pa` and `pb`."""
+        others = self.mine.get(_key(pa), []) + self.mine.get(_key(pb), [])
+        count = 0
+        for flat, at, lo, hi in _runs(pts):
+            for f2, at2, lo2, hi2 in others:
+                if flat != f2 and lo2 < at < hi2 and lo < at2 < hi:
+                    count += 1
+        return count
+
     def place(
         self,
         k: int,
@@ -470,6 +487,7 @@ class _Apart:
         pb: Box,
         d: float,
         slot: int,
+        costs: Sequence[float] = (),
     ) -> list[tuple[float, float]]:
         def ends_of(pts: list[tuple[float, float]]) -> tuple[tuple[Box, str], tuple[Box, str]]:
             return ((pa, _end_side(pa, pts[0], pts[1])), (pb, _end_side(pb, pts[-1], pts[-2])))
@@ -478,15 +496,26 @@ class _Apart:
         slot %= len(_SLOTS)
         first: list[tuple[float, float]] | None = None
         fits = False
-        for way in ways:
+        best: tuple[tuple[float, int], list[tuple[float, float]], Any] | None = None
+        for rank, way in enumerate(ways):
             pts = self._spread(_tidy(list(way)), slot)
             ends = ends_of(pts)
             pts = self._nudge(pts, ends)
             if first is None:
                 first = pts
             if self._first_bad(pts, ends) < 0:
+                # the first way that fits, unless it crosses lines of its own blocks: then the
+                # way that fits with the least cost and crossings (two blocks with four links:
+                # the fourth goes around, not across the other three)
                 fits = True
-                break
+                crossed = self._crossed(pts, pa, pb)
+                cost = (costs[rank] if rank < len(costs) else 0.0) + crossed * ROUTE_CROSS
+                if best is None or (cost, rank) < best[0]:
+                    best = ((cost, rank), pts, ends)
+                if best[0][1] == rank and crossed == 0:
+                    break
+        if best is not None:
+            pts, ends = best[1], best[2]
         else:
             pts = first if first is not None else []
             ends = ends_of(pts)
@@ -522,6 +551,8 @@ class _Apart:
                         pts, ends = found, ends_of(found)
         for run in _runs(pts):
             self.tracks.add(run)
+            self.mine.setdefault(_key(pa), []).append(run)
+            self.mine.setdefault(_key(pb), []).append(run)
         r = _runs(pts)
         self.used.setdefault((_key(ends[0][0]), ends[0][1]), []).append(r[0][1])
         self.used.setdefault((_key(ends[1][0]), ends[1][1]), []).append(r[-1][1])
@@ -545,9 +576,10 @@ class _Apart:
                         continue
                     run = _runs(moved)[n]
                     last = len(moved) - 2
-                    if n == 0 and not self._end_ok(*ends[0], run[1]):
+                    pad = STRAIGHT_PAD if last == 0 else END_PAD
+                    if n == 0 and not self._end_ok(*ends[0], run[1], pad):
                         continue
-                    if n == last and not self._end_ok(*ends[1], run[1]):
+                    if n == last and not self._end_ok(*ends[1], run[1], pad):
                         continue
                     if not self._run_ok(run):
                         continue
@@ -655,5 +687,9 @@ def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Poi
     for n, ways, pa, pb, d, slot in todo:
         stop_point()
         i, _, where = out[n]
-        out[n] = (i, apart.place(n, [w for _, w in ways], pa, pb, d, slot), where)
+        out[n] = (
+            i,
+            apart.place(n, [w for _, w in ways], pa, pb, d, slot, [c for c, _ in ways]),
+            where,
+        )
     return out

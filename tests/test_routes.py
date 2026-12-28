@@ -85,12 +85,52 @@ def test_lines_of_one_block_do_not_cross_where_a_way_around_crosses_nothing() ->
     the payload, not across the two data lines between them into their sides (each line is
     found without the others; the crossings with the lines of its blocks rank its ways)."""
     routes._MEMO.clear()
-    lines = list(_points(load_blocks(PROJECT)).values())
+    assert _crossings(list(_points(load_blocks(PROJECT)).values())) == 0
+
+
+def _crossings(lines: list[list[tuple[float, float]]]) -> int:
+    count = 0
     for n, a in enumerate(lines):
         for b in lines[n + 1 :]:
             for flat, at, lo, hi in _runs(a):
                 for f2, at2, lo2, hi2 in _runs(b):
-                    assert not (flat != f2 and lo2 < at < hi2 and lo < at2 < hi), (a, b)
+                    count += flat != f2 and lo2 < at < hi2 and lo < at2 < hi
+    return count
+
+
+def test_the_example_of_the_format_page_keeps_its_lines() -> None:
+    """The example of docs/BLOCKS_FORMAT.md (*The file*; the README picture) is drawn as 6.42
+    drew it: the two RS422 links between the payload and the OBC run as two straight parallel
+    lines (a straight line may end `STRAIGHT_PAD` off the corners, as `_Router` places it)."""
+    text = (ROOT / "docs" / "BLOCKS_FORMAT.md").read_text(encoding="utf-8")
+    start = text.index("```yaml", text.index("## The file")) + len("```yaml")
+    diagram = blocks_from_text(Path("system.blocks.yaml"), text[start : text.index("```", start)])
+    routes._MEMO.clear()
+    assert {k: [list(p) for p in v] for k, v in _points(diagram).items()} == {
+        "IF-1": [[596.0, 60.0], [468.0, 60.0]],
+        "IF-2": [[596.0, 74.0], [468.0, 74.0]],
+        "IF-3": [[393.0, 196.0], [393.0, 82.0]],
+        "IF-4": [[172.0, 54.0], [245.0, 54.0], [245.0, 224.0], [318.0, 224.0]],
+    }
+
+
+def test_a_line_that_does_not_fit_goes_around_the_lines_of_its_blocks() -> None:
+    """Four links between two blocks whose sides overlap a little: two run straight, the third
+    and fourth go around, not across the straight ones (the first way that fits crossed them)."""
+    text = """format: 1
+lines: right-angle
+blocks:
+  B1: {type: flight, x: 100, y: 84, width: 120, height: 70}
+  B2: {type: flight, x: 373, y: 119, width: 150, height: 70}
+interfaces:
+- {id: IF-1, from: B2, to: B1, type: data}
+- {id: IF-2, from: B2, to: B1, type: data}
+- {id: IF-3, from: B1, to: B2, type: data}
+- {id: IF-4, from: B2, to: B1, type: data}
+"""
+    routes._MEMO.clear()
+    lines = list(_points(blocks_from_text(Path("system.blocks.yaml"), text)).values())
+    assert _crossings(lines) == 0
 
 
 def test_the_same_file_gives_the_same_lines_whatever_was_drawn_before(
