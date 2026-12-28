@@ -16,6 +16,7 @@ from typing import Any
 
 from hds.block_icons import check_icon
 from hds.colours import COLOUR_HEX
+from hds.newer_files import newer, newer_if_nested
 from hds.vocabulary.base import (
     ALONE_ON_BOX,
     BLOCK_TYPE_KEYS,
@@ -85,7 +86,7 @@ def check_name(path: str, v: object, kind: bool = False) -> str:
     """A name of the files (`NAME_PATTERN`; a model or harness kind: `KIND_PATTERN`). Raises
     `TypesError` with `path`."""
     if not isinstance(v, str):
-        raise TypesError(f"{path}: give a name as a text, not {_what(v)}.")
+        raise TypesError(newer_if_nested(f"{path}: give a name as a text, not {_what(v)}.", v))
     if kind:
         if not re.fullmatch(KIND_PATTERN, v):
             raise TypesError(
@@ -106,7 +107,7 @@ def _object(path: str, v: object, keys: tuple[str, ...]) -> Mapping[str, Any]:
         raise TypesError(f"{path}: give an object, not {_what(v)}.")
     for k in v:
         if k not in keys:
-            raise TypesError(f"{path}.{k}: unknown key; the keys are {', '.join(keys)}.")
+            raise TypesError(newer(f"{path}.{k}: unknown key; the keys are {', '.join(keys)}."))
     return v
 
 

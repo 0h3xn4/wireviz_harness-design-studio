@@ -580,12 +580,12 @@ class ProposeDialog(QDialog):
             self.team_note.setText(S.PROP_TEAM_FAILED.format(problem=exc))
             self.team_note.setVisible(True)
             return False
+        first = self.team is None  # the first save: say what it does to an older seat (UPG-11)
         self.team = team
         self.team_saved = True
         shown = path.relative_to(self.folder) if path.is_relative_to(self.folder) else path
-        self.team_note.setText(
-            S.PROP_TEAM_SAVED.format(path=shown.as_posix(), goals=self._goal_words(team))
-        )
+        text = S.PROP_TEAM_SAVED.format(path=shown.as_posix(), goals=self._goal_words(team))
+        self.team_note.setText(f"{text} {S.PROP_TEAM_OLDER}" if first else text)
         self.team_note.setVisible(True)
         return True
 

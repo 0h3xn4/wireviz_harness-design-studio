@@ -15,6 +15,7 @@ from typing import Any
 
 from hds.config.base import SCHEMA_DIALECT, ConfigError, _json, _name
 from hds.config.value_checks import NAME_PATTERN
+from hds.newer_files import newer
 
 LIBRARY_FILE = "library.json"
 LIBRARY_KEYS = ("placeholder", "folder", "exclude", "kicad")
@@ -55,7 +56,7 @@ def _check_kicad(fname: str, value: object) -> None:
     for key, v in value.items():
         if key not in KICAD_KEYS:
             raise ConfigError(
-                f"{fname}: kicad.{key}: unknown key; the keys are {', '.join(KICAD_KEYS)}."
+                newer(f"{fname}: kicad.{key}: unknown key; the keys are {', '.join(KICAD_KEYS)}.")
             )
         if key in _KICAD_LISTS:
             if (
@@ -95,7 +96,7 @@ def check_library(fname: str, data: dict[str, Any]) -> None:
     unknown = sorted(k for k in data if k not in LIBRARY_KEYS)
     if unknown:
         raise ConfigError(
-            f"{fname}: {unknown[0]}: unknown key; the keys are {', '.join(LIBRARY_KEYS)}."
+            newer(f"{fname}: {unknown[0]}: unknown key; the keys are {', '.join(LIBRARY_KEYS)}.")
         )
     placeholder = data.get("placeholder", False)
     if not isinstance(placeholder, bool):

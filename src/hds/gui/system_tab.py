@@ -39,6 +39,7 @@ from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_base import ALL, CutStore
 from hds.gui.theme import mark
+from hds.newer_files import says_newer
 from hds.vocabulary import SHIPPED, Types
 
 READ_ONLY_LOOK_MS = 2000  # how often a read-only diagram looks at its file (CHKF-13)
@@ -190,7 +191,8 @@ class SystemTab(QWidget):
             editor.close_editor()
             editor.deleteLater()
             self.problem = str(exc)
-            self._show_note(S.SYS_UNREADABLE.format(error=exc), S.SYS_READ_AGAIN)
+            text = S.SYS_UNREADABLE_NEWER if says_newer(str(exc)) else S.SYS_UNREADABLE
+            self._show_note(text.format(error=exc), S.SYS_READ_AGAIN)
             return False
         if create and not editor.save():
             editor.close_editor()

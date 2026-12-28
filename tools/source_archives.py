@@ -71,9 +71,16 @@ QT_MASTER = "https://master.qt.io/official_releases"
 # package (`apt-get source` checks it against the signed archive).
 UBUNTU_POOL = "http://archive.ubuntu.com/ubuntu/pool/main"
 VCPKG_GIT = "https://github.com/microsoft/vcpkg"
+# the repository of this program: the build scripts of a release are at its tag (LIC-12)
+PROJECT_URL = "https://github.com/0h3xn4/wireviz_harness-design-studio"
 GITLAB_API = "https://gitlab.com/api/v4/projects"
 # A licence whose terms ask for the source code of a binary that is passed on
 COPYLEFT = re.compile(r"\b(A?GPL|LGPL|EPL|MPL)-", re.IGNORECASE)
+# The PyInstaller bootloader is GPL-2.0-or-later WITH Bootloader-exception: the exception gives
+# "unlimited permission to link or embed compiled bootloader and related files into combinations
+# with other programs, and to distribute those combinations without any restriction coming from
+# the use of those files", so a frozen program owes no source of it (SOURCES.txt still names it).
+EMBEDDED_FREELY = re.compile(r"\bWITH Bootloader-exception\b")
 # The Qt module of the Qt libraries and plug-ins that a package may hold, by the plug-in folder or
 # the library name (without `lib`, the extension and the version, in lower case). A Qt file that
 # none of these covers stops the fetch.
@@ -301,7 +308,7 @@ def windows_items(components: dict[str, Any], table: dict[str, Any]) -> list[Ite
     problems = []
     for c in comps:
         name, lic, ver = str(c.get("name")), str(c.get("licence", "")), str(c.get("version") or "")
-        if not COPYLEFT.search(lic) or name in not_needed:
+        if not COPYLEFT.search(lic) or EMBEDDED_FREELY.search(lic) or name in not_needed:
             continue
         entry = parts.get(name)
         if entry is None:
@@ -568,7 +575,9 @@ def readme(p: Plan) -> str:
         "from and how it was checked. The licence texts are in the folder LICENSES of the\n"
         "installed program, and LICENSES/SOURCES.txt names the source of every part, also of the\n"
         "parts under permissive licences that are not in this archive. The source code of\n"
-        "Harness Design Studio and WireViz is the source distribution of this release.\n"
+        "Harness Design Studio and WireViz is the source distribution of this release; the\n"
+        "scripts that build the release packages from it (tools/, packaging/) are in the\n"
+        f"repository at the tag v{p.version}: {PROJECT_URL}/tree/v{p.version}\n"
     )
 
 

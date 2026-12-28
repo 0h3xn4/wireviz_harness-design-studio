@@ -14,6 +14,7 @@ from typing import Any
 
 from hds.cli.base import FAIL, OK, PROG, UsageError, _err, _out
 from hds.cli.blocks_base import FOLDER_HELP, _lock_note
+from hds.newer_files import OLDER_GOALS
 
 GOALS_HELP = (
     "the goals, the first counting most, with commas between them: fewest (fewest harnesses), "
@@ -170,7 +171,8 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
         except (OSError, ValueError) as exc:
             _err(f"--save-goals: {exc}")
             return FAIL
-        stream(f"wrote {path}: the goals of the team{_replaced(team, new, path)}")
+        older = f". {OLDER_GOALS}" if team is None else ""  # the first save (UPG-11)
+        stream(f"wrote {path}: the goals of the team{_replaced(team, new, path)}{older}")
     if args.json:
         _out(json.dumps(proposal.to_dict(), indent=2, ensure_ascii=False))
     else:

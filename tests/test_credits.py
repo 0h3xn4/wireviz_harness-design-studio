@@ -72,7 +72,10 @@ def test_every_runtime_dependency_is_credited() -> None:
             continue
         word = WRITTEN.get(key, closure.dists[key].metadata["Name"]).lower()
         assert word in text, f"{key} is not named on CREDITS.md"
-    assert "colorama" in text  # the Windows closure adds it through click
+    # click 8.2 and later neither needs nor imports colorama, so no package holds it: credited, it
+    # did not match the packages (LIC-10)
+    assert "colorama" not in closure.names()
+    assert "colorama" not in text
 
 
 def test_every_bundled_work_and_windows_library_is_credited() -> None:
@@ -184,3 +187,17 @@ def test_qt_is_used_under_the_lgpl_and_the_commercial_qt_notice_is_not_shipped()
     assert "uses it under the LGPL-3.0-only and holds no" in freeze
     qt = _section(_credits(), "What the release packages also hold")
     assert "use them under the LGPL-3.0-only" in qt and "hold no commercial Qt licence" in qt
+
+
+def test_the_wheel_and_the_sdist_carry_the_credits_and_the_disclaimer() -> None:
+    """LIC-07: a pip user has neither the User Manual PDF nor the LICENSES folder of a package,
+    so the licence files of the distribution hold the credits and the disclaimer too (setuptools
+    puts them into .dist-info/licenses/ and the sdist; tools/release_check.py checks the
+    installed wheel)."""
+    import tomllib
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["license"] == "GPL-3.0-only"
+    assert {"LICENSE", "CREDITS.md", "DISCLAIMER.md"} <= set(project["license-files"])
+    check = (TOOLS / "release_check.py").read_text(encoding="utf-8")
+    assert "'CREDITS.md'" in check and "'DISCLAIMER.md'" in check

@@ -1446,3 +1446,121 @@ def test_the_qt_binding_is_pinned_to_one_version_everywhere() -> None:
         import shiboken6
 
         assert PySide6.__version__ == shiboken6.__version__ == QT_BINDING
+
+
+def test_the_common_licence_texts_that_ubuntu_copyrights_name_are_copied(tmp_path: Path) -> None:
+    """LIC-08: 37 Debian copyright files gave the GPL-2 and LGPL-2.1 texts only as a path of
+    Ubuntu's base-files; a LICENSES folder copied elsewhere lost them."""
+    fz = _tool("freeze")
+    source = tmp_path / "common-licenses"
+    source.mkdir()
+    for name in ("GPL-2", "LGPL-2.1"):
+        (source / name).write_text(f"the text of {name}\n", encoding="utf-8")
+    dest = tmp_path / "ubuntu"
+    dest.mkdir()
+    (dest / "libfoo.copyright").write_text(
+        "License: LGPL-2.1\n On Debian systems, see /usr/share/common-licenses/LGPL-2.1.\n"
+        "License: GPL-2\n see `/usr/share/common-licenses/GPL-2'\n",
+        encoding="utf-8",
+    )
+    assert fz.common_licences(dest, source) == ["GPL-2", "LGPL-2.1"]
+    assert (dest / "common-licenses" / "LGPL-2.1").read_text(encoding="utf-8").startswith("the")
+    (dest / "libbar.copyright").write_text("/usr/share/common-licenses/MPL-1.1\n", "utf-8")
+    with pytest.raises(SystemExit, match="MPL-1.1"):  # not on the build computer: no package
+        fz.common_licences(dest, source)
+
+
+def test_python_txt_gets_the_notices_of_the_code_compiled_into_python() -> None:
+    """LIC-04: libmpdec (BSD-2-Clause, in _decimal) asks for its notice with binaries; neither
+    Python.txt of the frozen programs held it, nor the MIT notice of HACL* (the hash modules)."""
+    fz = _tool("freeze")
+    added = fz.python_incorporated("PSF LICENSE AGREEMENT FOR PYTHON ...", (3, 14))
+    assert "Copyright (c) 2008-2020 Stefan Krah" in added  # libmpdec
+    assert "HACL* Contributors" in added and "expat" in added
+    assert fz.python_incorporated(f"PSF ...\n{added}", (3, 14)) == ""  # there already
+    with pytest.raises(SystemExit, match="incorporated-9.9.txt"):
+        fz.python_incorporated("PSF ...", (9, 9))
+
+
+def test_the_windows_components_list_each_part_once_with_a_real_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LIC-03 and LIC-05: OpenSSL was listed as 3.5.0 (the DLL is 3.5.10), Expat as
+    VER_FILEVERSION, GLib four times, cairo with no version although sources-windows.json pins
+    it, libcrypto without its folder, and the Microsoft run time of _internal/ not at all."""
+    fz = _tool("freeze")
+    app = tmp_path / "app"
+    gv = app / "graphviz" / "bin"
+    gv.mkdir(parents=True)
+    for name in ("dot.exe", "cdt.dll", "glib-2.0-0.dll", "gobject-2.0-0.dll", "gio-2.0-0.dll",
+                 "cairo-2.dll", "libexpat.dll", "vcruntime140.dll"):  # fmt: skip
+        (gv / name).write_bytes(b"MZ")
+    internal = app / "_internal"
+    (internal / "PySide6").mkdir(parents=True)
+    (internal / "libcrypto-3.dll").write_bytes(b"MZ\x00OpenSSL 3.5.10 1 Dec 2026\x00")
+    for name in ("ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll", "VCRUNTIME140.dll"):
+        (internal / name).write_bytes(b"MZ")
+    (internal / "PySide6" / "MSVCP140.dll").write_bytes(b"MZ")
+    versions = {"glib-2.0-0.dll": "2.78.4", "libexpat.dll": "VER_FILEVERSION"}
+    monkeypatch.setattr(fz, "_pe_version", lambda f: versions.get(f.name, ""))
+    monkeypatch.setattr(fz, "dot_version", lambda f: "16.1.2")
+    comps = {str(c["name"]): c for c in fz.windows_components(app)}
+    names = [str(c["name"]) for c in fz.windows_components(app)]
+    assert len(names) == len(set(names))  # one entry per part
+    assert comps["GLib"]["version"] == "2.78.4" and len(comps["GLib"]["files"]) == 3
+    assert comps["Expat"]["version"] == ""  # not the placeholder
+    assert comps["cairo"]["version"] == fz.pinned_windows_versions()["cairo"]
+    assert comps["OpenSSL"]["version"] == "3.5.10"
+    assert comps["OpenSSL"]["files"] == ["_internal/libcrypto-3.dll"]
+    ucrt = comps[fz.UCRT]["files"]
+    assert set(ucrt) == {"_internal/ucrtbase.dll", "_internal/api-ms-win-crt-runtime-l1-1-0.dll"}
+    assert set(comps[fz.MSVC]["files"]) == {
+        "graphviz/bin/vcruntime140.dll", "_internal/VCRUNTIME140.dll",
+        "_internal/PySide6/MSVCP140.dll",
+    }  # fmt: skip
+    text = fz.sources_text("9.1.0", "3.14.2", [], {"platform": "windows", "components": list(
+        comps.values())})  # fmt: skip
+    assert "- OpenSSL 3.5.10:" in text and f"- {fz.UCRT}" in text
+    assert text.count("- GLib ") == 1
+    assert fz.clean_version("VER_FILEVERSION") == "" and fz.clean_version("2, 78, 4") == "2.78.4"
+
+
+def test_the_lists_name_the_native_parts_of_the_wheels_and_the_freeze(tmp_path: Path) -> None:
+    """LIC-06: the SBOMs and SOURCES.txt left out ICU, Mesa with LLVM, the libraries of
+    pillow.libs and the PyInstaller bootloader, and the SBOM gave the Ubuntu parts no licence."""
+    fz = _tool("freeze")
+    linux = tmp_path / "linux"
+    (linux / "_internal" / "pillow.libs").mkdir(parents=True)
+    (linux / "_internal" / "PySide6" / "Qt" / "lib").mkdir(parents=True)
+    (linux / "harness-design-studio").write_bytes(b"\x7fELF")
+    (linux / "_internal" / "pillow.libs" / "libwebp-1a2b.so.7").write_bytes(b"\x7fELF")
+    lib = linux / "_internal" / "PySide6" / "Qt" / "lib"
+    (lib / "libicuuc.so.73").write_bytes(b"\x7fELF\x0073.2\x00")
+    (lib / "libicudata.so.73").write_bytes(b"\x7fELF")
+    comps = {c["name"]: c for c in fz.extra_components(linux, False, "6.22.3")}
+    assert comps[fz.PYINSTALLER_BOOTLOADER]["version"] == "6.22.3"
+    assert comps[fz.PYINSTALLER_BOOTLOADER]["files"] == ["harness-design-studio"]
+    assert comps[fz.PILLOW_LIBS]["files"] == ["_internal/pillow.libs/libwebp-1a2b.so.7"]
+    assert comps[fz.ICU]["version"] == "73.2" and len(comps[fz.ICU]["files"]) == 2
+    windows = tmp_path / "windows"
+    (windows / "_internal" / "PySide6").mkdir(parents=True)
+    (windows / "harness-design-studio.exe").write_bytes(b"MZ")
+    (windows / "_internal" / "PySide6" / "opengl32sw.dll").write_bytes(b"MZ")
+    names = [c["name"] for c in fz.extra_components(windows, True, "6.22.3")]
+    assert names == [fz.PYINSTALLER_BOOTLOADER, fz.MESA]
+    text = fz.sources_text("9.1.0", "3.14.2", [], {"platform": "linux", "components": list(
+        comps.values())}, "6.22.3")  # fmt: skip
+    assert f"- {fz.ICU} 73.2: https://github.com/unicode-org/icu" in text
+    assert f"- {fz.PILLOW_LIBS}:" in text
+    doc = tmp_path / "doc"
+    (doc / "libfoo1").mkdir(parents=True)
+    (doc / "libfoo1" / "copyright").write_text(
+        "Format: ...\n\nFiles: *\nCopyright: someone\nLicense: LGPL-2.1+\n", encoding="utf-8"
+    )
+    assert fz._deb_licence("libfoo1", doc) == "LGPL-2.1+"
+    assert fz._deb_licence("libbar1", doc) == ""
+    sbom = _tool("gen_sbom")
+    boot = sbom.native_component(comps[fz.PYINSTALLER_BOOTLOADER], "ubuntu-24.04")
+    assert boot["licenses"] == [{"expression": "GPL-2.0-or-later WITH Bootloader-exception"}]
+    deb = {"kind": "deb", "name": "libfoo1", "version": "1", "licence": "LGPL-2.1+", "files": []}
+    assert sbom.native_component(deb, "ubuntu-24.04")["licenses"]
