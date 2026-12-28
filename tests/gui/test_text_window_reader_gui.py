@@ -36,7 +36,10 @@ def test_the_about_text_is_a_text_field_with_the_focus_and_a_caret(
     assert view.textCursor().blockNumber() == 2  # the caret moves line by line
     QTest.keyClick(view, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
     assert view.textCursor().atEnd()
-    assert view.toPlainText().endswith(about_text().rstrip().splitlines()[-1])
+    last = about_text().rstrip().splitlines()[-1]
+    assert view.text().endswith(last)
+    # on Windows the shown text breaks the last line into screen lines (W422-02)
+    assert " ".join(view.toPlainText().split()).endswith(" ".join(last.split()))
     about.close()
 
 
