@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from hds.block_outputs import drawing, layout, quick_lines
-from hds.block_outputs.router import _lines
+from hds.block_outputs.routes import _lines
 from hds.blocks import blocks_from_text
 
 PLAN = """\

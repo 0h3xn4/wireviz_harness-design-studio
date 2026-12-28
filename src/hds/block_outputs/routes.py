@@ -1,31 +1,39 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""TRIAL (R248, not used by HDS): a steadier router for right-angle lines.
+"""The lines of the block diagram between their blocks (`_lines`): straight, or at right angles
+around the blocks (`lines: right-angle`, R254), made so that a moved block leaves the lines away
+from it where they were.
 
-Today's router (`router._lines`) routes the lines one after the other, each one keeping off all
-lines routed before it, on a grid of lanes made from the edges of every block. One moved block
-changes that grid for every line, so a move re-routes many lines far from it.
+Each right-angle line is made in two steps, and each step looks only near the line:
 
-This router makes each line in two steps, and each step looks only near the line:
-
-1. **Its way** (`_way`): the line from block to block among the blocks, frame names and borders
-   near the two blocks only (the box around the two blocks, `_CORRIDOR` wider), with no other
-   line in view: the shapes and the grid of `_Router`, the grid's lanes only inside that box.
-   So the way of a line depends only on its two blocks and on what lies near them, and it is
-   kept (`_MEMO`) by exactly that: a move routes again only the lines near the moved block.
-2. **Apart** (`_apart`): the lines in the order of the file, each run that lies on a run of a
-   line before it (nearer than `NEAR` and along it), or a line end nearer than `SPREAD` to
-   another end on the same side of a block, moved aside by the least step (`SPREAD` / 2 at a
-   time) that keeps it off the blocks. Only lines that meet move.
+1. **Its way** (`_way`): from block to block with the shapes and the lane search of
+   `router._Router`, among the blocks, frame names and borders near its two blocks only (the box
+   around the two blocks, `_CORRIDOR` wider; the lanes one `LEG` beside each block, inside that
+   box), with no other line in view. Ties of the lane search go by the place of a node, not its
+   number (`_search`). So the way of a line depends only on its two blocks and what lies near
+   them, and it is kept (`_MEMO`) by exactly that: after a move only the lines near the moved
+   block are routed again.
+   Then the ways of each line are ranked by their cost and their crossings with the first ways
+   of the other lines of its two blocks, near those blocks (`_ranked`).
+2. **Apart** (`_Apart`): the lines, the shortest first (then in the order of the file), each
+   run that lies on a run of a line placed before it (nearer than `NEAR`, along it), or a line
+   end nearer than `SPREAD` to another end on the same side of a block, moved aside by the
+   least step that keeps it off the blocks; each line has a track offset of its own (by its
+   id), so that lines that do not see each other mostly take other tracks. Where no way of the
+   line fits, runs may lie half as near (`_LOOSE`); where that does not fit either, the line is
+   routed as `_Router` routes it, with the lines placed before it in view. Only lines that meet
+   move.
 
 The same file always gives the same lines: nothing depends on the order of edits or on what was
-drawn before (`_MEMO` holds only what the inputs of a way decide).
-"""
+drawn before (`_MEMO` holds only what the inputs of a way decide). The router of 6.42 and before
+kept each line off every line routed before it, on a grid made from the edges of every
+block, so one moved block re-routed lines anywhere in a crowded diagram (LAG4-01, R248)."""
 
 from __future__ import annotations
 
 import heapq
 import math
+import threading
 import zlib
 from collections.abc import Sequence
 from typing import Any
@@ -37,9 +45,19 @@ from hds.block_outputs.base import (
     SPREAD,
     Point,
     Points,
+    stop_point,
     text_width,
 )
-from hds.block_outputs.lanes import END_PAD, LEG, NEAR, ROUTE_BEND, ROUTE_HIDDEN, SHARED_GAP, _Grid
+from hds.block_outputs.lanes import (
+    END_PAD,
+    LEG,
+    NEAR,
+    ROUTE_BEND,
+    ROUTE_CROSS,
+    ROUTE_HIDDEN,
+    SHARED_GAP,
+    _Grid,
+)
 from hds.block_outputs.router import (
     _clip,
     _edge_point,
@@ -56,14 +74,15 @@ from hds.blocks import RIGHT_ANGLE, Box, Diagram, Interface
 
 _CORRIDOR = 150.0  # how far beside the box around its two blocks a line may run
 _KNOWN = END_PAD + 6.0  # the blocks this much further out still count (lanes keep END_PAD off)
-_MEMO: dict[Any, tuple[tuple[tuple[float, float], ...], ...]] = {}
-_ORDER = "short"  # the order of step 2: "long" (longest first) or "file"
-_RASTER = 0.0  # the pitch of the lanes of the grid; 0: lanes beside the blocks (_LANES)
-_LANES = (1,)  # the lanes beside each side of a block, in LEG
 _WAYS = 16  # the ways of a line that step 2 may take
 _SLOTS = (0.0, 7.0, -7.0, 14.0, -14.0, 21.0, -21.0, 28.0, -28.0)  # a line's own track offset
+_LOOSE = NEAR / 2  # how near two runs may lie where no way of a line fits at `NEAR`
+_STEPS = 12  # how many steps aside a run tries
+_CELL = 128.0  # the size of a cell of `_Index`
+_Ways = tuple[tuple[float, tuple[tuple[float, float], ...]], ...]  # (cost, points), best first
+_MEMO: dict[tuple[object, ...], _Ways] = {}  # the ways of the lines, by what decides them
 _MEMO_MAX = 50_000
-_CELL = 128.0
+_MEMO_LOCK = threading.Lock()
 
 
 def _key(box: Box) -> tuple[float, float, float, float]:
@@ -113,16 +132,9 @@ class _LocalRouter(_Router):
             return []
         x0, y0, x1, y1 = self.bounds
         values: tuple[set[float], set[float]] = (set(), set())
-        if _RASTER:  # lanes on a fixed raster: a moved block takes no lane away from a line
-            for k in range(math.ceil(x0 / _RASTER), math.floor(x1 / _RASTER) + 1):
-                values[0].add(k * _RASTER)
-            for k in range(math.ceil(y0 / _RASTER), math.floor(y1 / _RASTER) + 1):
-                values[1].add(k * _RASTER)
-        else:
-            for box in self.blocks:  # one lane beside each side: step 2 spreads the lines
-                for k in _LANES:
-                    values[0].update((box.x - k * LEG, box.x + box.width + k * LEG))
-                    values[1].update((box.y - k * LEG, box.y + box.height + k * LEG))
+        for box in self.blocks:  # one lane beside each side: step 2 spreads the lines
+            values[0].update((box.x - LEG, box.x + box.width + LEG))
+            values[1].update((box.y - LEG, box.y + box.height + LEG))
         xs_all = {v for v in values[0] if x0 <= v <= x1}
         ys_all = {v for v in values[1] if y0 <= v <= y1}
         for *_, q, _ in (*starts, *goals):
@@ -145,9 +157,11 @@ class _LocalRouter(_Router):
         s, g = starts[first], goals[last]
         return [([s[2], *trail, g[2]], [(a, s[0], s[1]), (b, g[0], g[1])])]
 
-    def ways(self, a: Box, b: Box, d: float, most: int) -> list[list[tuple[float, float]]]:
-        """Up to `most` ways from `a` to `b`, the best first: the shapes that pass behind no
-        block (by their cost, then their order), else the way along the grid."""
+    def ways(
+        self, a: Box, b: Box, d: float, most: int
+    ) -> list[tuple[float, list[tuple[float, float]]]]:
+        """Up to `most` ways from `a` to `b` with their cost, the best first: the shapes that
+        pass behind no block (by their cost, then their order), else the way along the grid."""
         scored = []
         shapes = self._shapes(a, b, d)
         if not shapes:
@@ -160,17 +174,16 @@ class _LocalRouter(_Router):
                 continue
             scored.append((self._score(points), n, points))
         scored.sort(key=lambda t: (t[0], t[1]))
-        good = [pts for score, _, pts in scored if score < ROUTE_HIDDEN]
-        if good:
-            out: list[list[tuple[float, float]]] = []
-            for pts in good:
-                if pts not in out:
-                    out.append(pts)
+        out: list[tuple[float, list[tuple[float, float]]]] = []
+        for score, _, pts in scored:
+            if score < ROUTE_HIDDEN and all(pts != q for _, q in out):
+                out.append((score, pts))
+        if out:
             return out[:most]
         grid = [_tidy(pts) for pts, _ in self._grid(a, b, d)]
         if grid:
-            return grid
-        return [scored[0][2]] if scored else []
+            return [(self._score(pts), pts) for pts in grid]
+        return [(scored[0][0], scored[0][2])] if scored else []
 
 
 def _search(
@@ -268,7 +281,7 @@ def _way(
     heads: _Index,
     frames: _Index,
     margin: float,
-) -> tuple[tuple[tuple[float, float], ...], ...]:
+) -> _Ways:
     """Step 1: the way of the line from `pa` to `pb` (`d` from the middle) among what lies near
     the two blocks only, kept by exactly what decides it."""
     x0 = min(pa.x, pb.x) - margin
@@ -288,13 +301,16 @@ def _way(
         tuple(_key(b) for b in near_heads),
         tuple(_key(b) for b in near_frames),
     )
-    if key in _MEMO:
-        return _MEMO[key]
+    with _MEMO_LOCK:
+        kept = _MEMO.get(key)
+    if kept is not None:
+        return kept
     router = _LocalRouter(near_blocks, near_heads, near_frames, (x0, y0, x1, y1))
-    found = tuple(tuple(w) for w in router.ways(pa, pb, d, _WAYS))
-    if len(_MEMO) >= _MEMO_MAX:
-        _MEMO.clear()
-    _MEMO[key] = found
+    found = tuple((score, tuple(w)) for score, w in router.ways(pa, pb, d, _WAYS))
+    with _MEMO_LOCK:
+        if len(_MEMO) >= _MEMO_MAX:
+            _MEMO.clear()
+        _MEMO[key] = found
     return found
 
 
@@ -312,13 +328,9 @@ class _Apart:
     def __init__(self, blocks: _Index, heads: _Index, frames: _Index, margin: float) -> None:
         self.blocks, self.heads, self.frames, self.margin = blocks, heads, frames, margin
         self.tracks = _Tracks()
-        self.rerouted = 0
-        self.loose = 0
         self.signs = (1, -1)  # the way a run tries first when it moves aside
         self.gap = NEAR  # how near two runs along each other may lie (`_run_ok`)
-        self.owner: list[int] = []
         self.used: dict[tuple[tuple[float, float, float, float], str], list[float]] = {}
-        self.given_up = 0
 
     def _hides(self, pts: Sequence[tuple[float, float]]) -> bool:
         for flat, at, lo, hi in _runs(pts):
@@ -460,12 +472,11 @@ class _Apart:
             pts = first if first is not None else []
             ends = ends_of(pts)
             # no way of the line fits at `NEAR`: half as near, along the runs of others
-            self.gap = NEAR / 2
+            self.gap = _LOOSE
             for way in ways:
                 again = self._nudge(self._spread(_tidy(list(way)), slot), ends_of(list(way)))
                 if self._first_bad(again, ends_of(again)) < 0:
                     pts, ends = again, ends_of(again)
-                    self.loose += 1
                     fits = True
                     break
             self.gap = NEAR
@@ -474,17 +485,15 @@ class _Apart:
             # that unless it passes behind a block where the first way does not
             other = self._reroute(pa, pb, d)
             if other is not None and len(other) >= 2:
-                self.rerouted += 1
                 found = self._nudge(other, ends_of(other))
                 if self._first_bad(found, ends_of(found)) >= 0:
-                    self.gap = NEAR / 2
+                    self.gap = _LOOSE
                     found = self._nudge(found, ends_of(found))
                     self.gap = NEAR
                 if not self._hides(found) or self._hides(pts):
                     pts, ends = found, ends_of(found)
         for run in _runs(pts):
             self.tracks.add(run)
-            self.owner.append(k)
         r = _runs(pts)
         self.used.setdefault((_key(ends[0][0]), ends[0][1]), []).append(r[0][1])
         self.used.setdefault((_key(ends[1][0]), ends[1][1]), []).append(r[-1][1])
@@ -501,7 +510,7 @@ class _Apart:
             if n < 0 or n in skip:
                 break
             found = None
-            for step in range(1, 13):
+            for step in range(1, _STEPS + 1):
                 for sign in self.signs:
                     moved = self._shift(pts, n, sign * step * self.gap)
                     if not self._same_turns(pts, moved) or self._hides(moved):
@@ -520,20 +529,54 @@ class _Apart:
                     break
             if found is None:
                 skip.add(n)
-                self.given_up += 1
                 break
             pts = found
         return pts
+
+
+def _ranked(todo: list[Any]) -> None:
+    """Between the steps: the ways of each line by their cost and by how often they cross the
+    first way of another line of one of its two blocks (`ROUTE_CROSS` each, as `_Router` counts
+    a crossing). Step 1 finds a way without the other lines, so without this two lines of one
+    block would cross where a way around crosses nothing (the small example project: two power
+    lines across the data lines of OBC and Payload). Only the lines of the same blocks count,
+    and their first ways depend only on their own blocks: a move changes the choice of the lines
+    of the blocks that the moved block is linked with, no more."""
+    at_block: dict[Any, list[int]] = {}
+    firsts = []
+    for n, t in enumerate(todo):
+        firsts.append(_runs(list(t[1][0][1])))
+        for box in (t[2], t[3]):
+            at_block.setdefault(_key(box), []).append(n)
+    for n, t in enumerate(todo):
+        ways = t[1]
+        if len(ways) < 2:
+            continue
+        near = sorted({m for box in (t[2], t[3]) for m in at_block[_key(box)]} - {n})
+        if not near:
+            continue
+        costs = []
+        for rank, (score, pts) in enumerate(ways):
+            crossed = 0
+            for flat, at, lo, hi in _runs(list(pts)):
+                for m in near:
+                    for f2, at2, lo2, hi2 in firsts[m]:
+                        if flat != f2 and lo2 < at < hi2 and lo < at2 < hi:
+                            crossed += 1
+            costs.append((score + crossed * ROUTE_CROSS, rank))
+        order = sorted(range(len(ways)), key=lambda r: costs[r])
+        todo[n] = (t[0], tuple(ways[r] for r in order), *t[2:])
 
 
 def _length(pts: Sequence[tuple[float, float]]) -> float:
     return sum(abs(q[0] - p[0]) + abs(q[1] - p[1]) for p, q in zip(pts, pts[1:], strict=False))
 
 
-def _steady_lines(
-    diagram: Diagram, boxes: dict[str, Box], margin: float = _CORRIDOR
-) -> list[tuple[Interface, Points, float]]:
-    """The lines of `router._lines`, with right-angle lines made by the steadier router."""
+def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Points, float]]:
+    """The points of the line of each interface whose two blocks are placed, and where along it
+    its label goes (0 to 1). The lines of one pair of blocks are spread apart, and their labels
+    staggered; a route of the file is used as it is; right-angle lines as the module says."""
+    margin = _CORRIDOR
     out: list[tuple[Interface, Points, float]] = []
     pairs: dict[frozenset[str], list[Interface]] = {}
     for i in diagram.interfaces:
@@ -552,6 +595,7 @@ def _steady_lines(
     todo: list[Any] = []
     for group in pairs.values():
         for k, i in enumerate(group):
+            stop_point()  # a drawing in the Workbench worker that a newer change replaced
             where = (k + 1) / (len(group) + 1)
             a, b = boxes.get(i.from_block), boxes.get(i.to_block)
             if a is None or b is None:
@@ -576,13 +620,12 @@ def _steady_lines(
             pts = _offset([pa.centre, pb.centre], d)
             pts = [_clip(pa, pts[0], pts[1]), _clip(pb, pts[1], pts[0])]
             out.append((i, pts, where))
-    # step 2 in the order of the file, or (`_ORDER` "long", tried: not steadier) the longest
-    # lines first
-    if _ORDER == "long":
-        todo.sort(key=lambda t: (-_length(t[1][0]), t[0]))
-    elif _ORDER == "short":
-        todo.sort(key=lambda t: (_length(t[1][0]), t[0]))
+    # step 2, the shortest lines first: a changed long line then moves fewer lines aside (R248:
+    # the worst move at 400 links kept 86 % of the other lines, against 73 % in file order)
+    todo.sort(key=lambda t: (_length(t[1][0][1]), t[0]))
+    _ranked(todo)
     for n, ways, pa, pb, d, slot in todo:
+        stop_point()
         i, _, where = out[n]
-        out[n] = (i, apart.place(n, ways, pa, pb, d, slot), where)
+        out[n] = (i, apart.place(n, [w for _, w in ways], pa, pb, d, slot), where)
     return out

@@ -780,7 +780,7 @@ SPLIT_PACKAGES = {
         "placement",
         "lanes",
         "router",
-        "steady",  # R248 trial: not used by HDS
+        "routes",
         "jumps",
         "labels",
         "picture",

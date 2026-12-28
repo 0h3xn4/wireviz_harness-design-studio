@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The lines of the block diagram between their blocks: straight, or routed at right angles
-around the blocks (`_Router`, `lines: right-angle`)."""
+"""The shapes and the lane search of a right-angle line around the blocks (`_Router`), which
+`routes._lines` uses for each line, and the quick lines of a moved block (`quick_lines`)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from hds.block_outputs.base import (
     SPREAD,
     Point,
     Points,
-    stop_point,
     text_width,
 )
 from hds.block_outputs.lanes import (
@@ -60,60 +59,14 @@ def _offset(points: list[tuple[float, float]], d: float) -> list[tuple[float, fl
     return [(x + nx, y + ny) for x, y in points]
 
 
-def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Points, float]]:
-    """The points of the line of each interface whose two blocks are placed, and where along it
-    its label goes (0 to 1). The lines of one pair of blocks are spread apart, and their labels
-    staggered; a route of the file is used as it is."""
-    out: list[tuple[Interface, Points, float]] = []
-    pairs: dict[frozenset[str], list[Interface]] = {}
-    for i in diagram.interfaces:
-        if i.from_block != i.to_block and diagram.block(i.from_block) and diagram.block(i.to_block):
-            pairs.setdefault(frozenset(i.ends), []).append(i)
-    square = diagram.lines == RIGHT_ANGLE
-    router = _Router(
-        [boxes[b.name] for b in diagram.blocks if b.name in boxes],
-        [
-            Box(b.x, b.y, text_width(s.name, FRAME_SIZE) + 2 * FRAME_PAD, FRAME_HEAD)
-            for s in diagram.subsystems
-            if (b := boxes.get(s.name)) is not None
-        ],
-        [boxes[s.name] for s in diagram.subsystems if s.name in boxes],
-    )
-    for group in pairs.values():
-        for k, i in enumerate(group):
-            stop_point()  # a drawing in the Workbench worker that a newer change replaced
-            where = (k + 1) / (len(group) + 1)
-            a, b = boxes.get(i.from_block), boxes.get(i.to_block)
-            if a is None or b is None:
-                continue
-            if i.route and diagram.has_layout():
-                if square:
-                    pts = _right_angle_route(a, b, i.route)
-                else:
-                    pts = [_edge_point(a, i.route[0]), *i.route, _edge_point(b, i.route[-1])]
-                out.append((i, pts, 0.5))
-                continue
-            # one side of the pair for every line, whatever its direction
-            first, second = sorted((i.from_block, i.to_block))
-            pa, pb = boxes[first], boxes[second]
-            d = (k - (len(group) - 1) / 2) * SPREAD
-            if square and (routed := router.route(pa, pb, d)) is not None:
-                out.append((i, routed, where))
-                continue
-            pts = _offset([pa.centre, pb.centre], d)
-            pts = [_clip(pa, pts[0], pts[1]), _clip(pb, pts[1], pts[0])]
-            out.append((i, pts, where))
-    return out
-
-
 def quick_lines(
     diagram: Diagram,
     boxes: dict[str, Box],
     kept: Mapping[str, Sequence[Point]],
     ids: Collection[str],
 ) -> dict[str, Points]:
-    """The lines of the interfaces `ids` (whose two blocks are placed), made as `_lines` makes
-    them, but with the other lines as they were drawn before (`kept`: interface id -> its
+    """The lines of the interfaces `ids` (whose two blocks are placed), routed by `_Router`
+    among the other lines as they were drawn before (`kept`: interface id -> its
     points, jumps and all) in place of routing every line again: the System tab shows the lines
     of a moved block at once while the whole drawing follows from its worker (LAG4-01: 12 s for
     400 right-angle links on a Windows runner). These are not the lines of a fresh drawing; they

@@ -15,9 +15,10 @@ from hds.block_outputs.base import SPREAD, Point
 # ---- right-angle lines (`Diagram.lines` right-angle) -------------------------------------------
 # Each line is made of horizontal and vertical runs. For each interface the router tries a few
 # shapes (one straight run, an L, a Z through the gap between the blocks, a U around both) and
-# takes the one that passes behind the fewest blocks, then runs along the fewest lines drawn
-# before it, crosses the fewest of them, has the fewest bends and is the shortest. The ends of
-# the lines on one side of a block are kept `SPREAD` apart. The same diagram gives the same lines.
+# ranks them: the fewest blocks passed behind, then the fewest lines run along and crossed, the
+# fewest bends, the shortest (`routes` does this among the blocks near the two blocks of the line
+# and then moves the lines apart, R254). The ends of the lines on one side of a block are kept
+# `SPREAD` apart. The same diagram gives the same lines.
 # Two lines never share a track (a run on the same line as a run of another line): the shared
 # run would read as one link with T-junctions, a link that the diagram does not have (HF3-09).
 # A shape that shares costs as much as one behind a block, and a run that still shares is moved

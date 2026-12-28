@@ -279,12 +279,12 @@ IO: dict[str, tuple[str, str]] = {
         "The cheapest way along the lanes for a right-angle line",
     ),
     "hds.block_outputs.router": (
-        "The block diagram and its places",
-        "The points of each line (straight or right-angle)",
+        "The blocks, frame names and lines near a right-angle line",
+        "The shapes and lane search of one right-angle line; quick lines of a moved block",
     ),
-    "hds.block_outputs.steady": (
-        "The block diagram and its places (R248 trial, not used by HDS)",
-        "The points of each right-angle line, steadier when a block moves",
+    "hds.block_outputs.routes": (
+        "The block diagram and its places",
+        "The points of each line (straight or right-angle), steady when a block moves",
     ),
     "hds.block_outputs.jumps": (
         "The points of the lines",
