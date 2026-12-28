@@ -359,6 +359,8 @@ In the Workbench: **Diagram > Types of the project…**, choose *Interface types
 
 **On a seat that refuses a file, update HDS: do not change the file.** Each message about an unknown key or field, or a list where the version reads one text, in a sidecar, a library device, `config/types.json`, another config file, `system.blocks.yaml`, `config/proposal.json` or a team standard's `standard.json` ends with *If a newer Harness Design Studio wrote this file, update HDS on this PC instead of changing the file.* The System tab then says to read the diagram again after the update, and the status line says that the block diagram cannot be read. While `config/types.json` cannot be read, the Harness tab still opens and edits a harness, but **Add splice**, **Split wire at a splice**, **Add solder joint**, **Apply pigtail colours** and the Inspector choices of kind, termination and pigtail code are refused with *config/types.json cannot be read, so new splices and joints, kinds, terminations and pigtail codes wait until it can: …*, so that no default name (a splice `S1` where the team writes `SP1`) gets into a harness.
 
+The first change that puts such a key into a project says so: the first `category` of a link type (in the Types window or with `types category`) adds the line *From now on, HDS 6.40 and older cannot open this project (the category of a link type).*; the first save of the team goals (**Save for team**, `blocks propose --save-goals`) adds *HDS 6.40 and older do not read the team goals.*; a connector that gets several interface names (the Inspector, **Edit device…**, **Update from library**) adds *With several interface names on a connector, HDS 6.40 and older cannot open this harness.* (in the device window: *cannot read this device, nor a harness that takes them from it*).
+
 ## The check
 
 `harness-design-studio blocks check` reads the file and checks what the values mean together. An error gives code `1`; `blocks export` draws nothing while the diagram has an error.
@@ -372,7 +374,7 @@ In the Workbench: **Diagram > Types of the project…**, choose *Interface types
 | `id-twice` | error | Two interfaces have the same `id`. |
 | `unknown-block` | error | The `from` or `to` of an interface names no block (or names a subsystem). |
 | `self-link` | error | The `from` and `to` of an interface are the same block. |
-| `unknown-device` | error | The `library` of a block names no device of the connector library. Checked only when the config folder gives a library folder; otherwise the summary says *library links not checked*. |
+| `unknown-device` | error | The `library` of a block names no device of the connector library. Checked only when the config folder gives a library folder; otherwise the summary says *library links not checked*. When the library holds a file of that device that cannot be read (for example a key of a newer HDS), the error says so with the reason: *the file of its library device PCDU cannot be read: PCDU.meta.yaml, line 5, column 5: …*. |
 | `no-models` | warning | A block whose type has models (a flight unit) lists no models. |
 | `no-interface` | warning | A block has no interface. |
 | `no-name` | warning | An interface has no name. |

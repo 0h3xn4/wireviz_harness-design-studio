@@ -54,6 +54,7 @@ from hds.config import (
 )
 from hds.files import atomic_write
 from hds.meta import meta_path_for, version_number
+from hds.newer_files import is_newer
 from hds.reqs import requirements_path
 
 if TYPE_CHECKING:
@@ -564,6 +565,9 @@ class OutputCheck:
     modified: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     old: list[str] = field(default_factory=list)
+    # the version of HDS that made the outputs when it is newer than this one (UPG-14): an export
+    # here would replace them with older ones, so the check does not say "Export again"
+    newer: str = ""
 
     @property
     def ok(self) -> bool:
@@ -595,6 +599,12 @@ class OutputCheck:
             out.append(
                 f"{total} output(s) are as the export made them, but its plan check failed. "
                 "Fix the harness and export again."
+            )
+        elif self.newer:
+            out.append(
+                f"{len(self.current)} of {total} output(s) are current. They were made by a "
+                f"newer version ({self.newer}): export with that version, or update HDS on this "
+                "PC."
             )
         else:
             out.append(f"{len(self.current)} of {total} output(s) are current. Export again.")
@@ -644,6 +654,8 @@ def check_outputs(path: Path, inputs_now: Sequence[InputFile]) -> OutputCheck:
     result = OutputCheck()
     made = (doc.get("tool_version"), doc.get("wireviz_version"))
     now = (hds.__version__, wireviz_version())
+    if is_newer(made[0], now[0]):
+        result.newer = str(made[0])
     if made != now:
         result.reasons.append(
             f"made by {TOOL_NAME} {made[0]} with WireViz {made[1]}; "

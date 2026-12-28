@@ -44,6 +44,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import field_help, name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label, place_new
+from hds.gui.inspector_fields import became_list
 from hds.gui.library_offer import ask_use_library, offer_library
 from hds.gui.library_users import ProjectUpdateDialog, open_docs, users_text
 from hds.gui.theme import mark
@@ -719,6 +720,7 @@ class LibraryWindow(Dialog):
             what_undo = S.UNDO_UPDATE_ENTRY.format(cid=plan[0][0], entry=plan[0][1].name)
         else:
             what_undo = S.UNDO_UPDATE_ENTRIES.format(n=len(plan))
+        before = {c: self._interface_of(c) for c, _, _, _ in plan}
         taken = self.store.apply(what_undo, edit)
         if taken is None:
             self.outcome.setText(S.UPDATE_FAILED.format(cid=plan[0][0]))
@@ -743,5 +745,12 @@ class LibraryWindow(Dialog):
         if any(own.values()):
             n = sum(len(lines) for lines in own.values())
             text += " " + S.UPDATE_KEPT_OWN.format(n=n, cids=", ".join(c for c in own if own[c]))
+        if any(became_list(was, self._interface_of(c)) for c, was in before.items()):
+            text += " " + S.INTERFACE_LIST_OLDER  # a colleague on 6.40 cannot open it (UPG-11)
         self.outcome.setText(text)
         return result
+
+    def _interface_of(self, cid: str) -> object:
+        """The interface of the connector `cid` of the open harness (one name, several, None)."""
+        doc = self.store.doc
+        return doc.meta.connector(cid).interface if cid in doc.connectors else None

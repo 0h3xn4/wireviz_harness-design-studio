@@ -198,6 +198,7 @@ class MainWindow(WindowActions):
         self.store.types = lambda: self.types  # the pigtail colour codes of new wires (R94)
         # why config/types.json cannot be read (UPG-09): the edits that name things from it wait
         self.types_problem: str | None = None
+        self.session_ending = False  # True while the questions of a session end are up (UPG-16)
         self.store.types_problem = lambda: self.types_problem
         self.roles = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
         # the direction words and pin table headings of naming.json (R104 TPL-05)
@@ -667,7 +668,11 @@ class MainWindow(WindowActions):
             self.showNormal()
         self.raise_()
         self.activateWindow()
-        go = self.confirm_close_project() and self.confirm_drafts() and self.confirm_discard()
+        self.session_ending = True  # the questions say why they come now (UPG-16)
+        try:
+            go = self.confirm_close_project() and self.confirm_drafts() and self.confirm_discard()
+        finally:
+            self.session_ending = False
         if manager is not None:
             if not go:
                 manager.cancel()

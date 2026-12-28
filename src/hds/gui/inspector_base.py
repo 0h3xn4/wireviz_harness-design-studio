@@ -44,6 +44,7 @@ from hds.gui.inspector_fields import (
     TRUE_WORDS,
     Field,
     _text,
+    became_list,
     implements_text,
     label_of,
     split_name_note,
@@ -746,8 +747,10 @@ class InspectorBase(QWidget):
         the status line says so (PRW-15)."""
         typed = interface_value(text)
         split = next((n for n in (split_name_note(b, typed) for b in names_before) if n), "")
-        if split:
-            self.store.message.emit(split)
+        # the first list on a connector: a colleague on 6.40 can no longer open it (UPG-11/13)
+        older = S.INTERFACE_LIST_OLDER if any(became_list(b, typed) for b in names_before) else ""
+        if split or older:
+            self.store.message.emit(" ".join(t for t in (split, older) if t))
 
     def _apply_value(
         self, key: str, text: str, what: str, edit: Callable[[HarnessDoc], object]

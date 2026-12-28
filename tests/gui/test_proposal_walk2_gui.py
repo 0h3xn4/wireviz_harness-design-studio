@@ -100,9 +100,8 @@ def test_the_inspector_says_when_a_name_with_a_comma_becomes_several(store: DocS
     store.apply("one name", lambda doc: _one_name(doc, COMMA))
     store.select([conn_id("J1")])
     assert inspector.set_value("interface", COMMA + " ")
-    assert messages[-1] == S.INTERFACE_NAME_SPLIT.format(
-        name=COMMA, n=2, names="RS422 TM/TC; 2 Mbit/s"
-    )
+    split = S.INTERFACE_NAME_SPLIT.format(name=COMMA, n=2, names="RS422 TM/TC; 2 Mbit/s")
+    assert messages[-1] == f"{split} {S.INTERFACE_LIST_OLDER}"  # and what 6.40 does (UPG-13)
 
 
 def _one_name(doc: Any, name: str) -> None:

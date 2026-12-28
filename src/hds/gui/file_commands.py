@@ -8,6 +8,7 @@ folder of the open harness and its parts (a layer of `hds.gui.main_window.MainWi
 from __future__ import annotations
 
 import contextlib
+import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -242,7 +243,8 @@ class FileCommands(WindowBase):
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.UNSAVED_TITLE)
-        box.setText(S.UNSAVED_TEXT.format(name=self.store.title().rstrip(" *")))
+        text = S.UNSAVED_TEXT.format(name=self.store.title().rstrip(" *"))
+        box.setText(f"{session_end_lead()} {text}" if self.session_ending else text)
         steps = self._unsaved_renames()
         if steps:  # Discard would leave a chain with two names (CHKG-02)
             box.setInformativeText("\n".join(S.SIGREN_UNSAVED_NOTE.format(step=t) for t in steps))
@@ -969,6 +971,12 @@ class FileCommands(WindowBase):
             self.inspector.rebuild()
         self.add_connector_parts()
         return len(self.parts)
+
+
+def session_end_lead() -> str:
+    """The sentence before the close question at a session end, which says why the question
+    comes now: a setup may wait on the answer (UPG-16)."""
+    return S.SESSION_END_WINDOWS if sys.platform == "win32" else S.SESSION_END_DESKTOP
 
 
 def types_or_problem(config_dir: Path | None) -> tuple[Types, str | None]:

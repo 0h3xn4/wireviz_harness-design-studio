@@ -37,7 +37,7 @@ from hds.gui.device_window_base import (
     device_exists,
 )
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, undo_keys, widen
-from hds.gui.inspector_fields import split_name_note
+from hds.gui.inspector_fields import became_list, split_name_note
 from hds.gui.theme import mark
 from hds.library import (
     DEVICE_FIELDS,
@@ -50,6 +50,23 @@ from hds.library import (
     snapshot,
 )
 from hds.meta import interface_text, interface_value
+
+
+def _interface_notes(
+    connectors: Sequence[DeviceConnector], loaded: Sequence[DeviceConnector | None]
+) -> str:
+    """What a save did to the interface names of the connectors: a name with a comma split into
+    several (PRW-15), and the first list in the device, which HDS 6.40 and older cannot read
+    (UPG-11); each note with a space before it, or ""."""
+    pairs = list(zip(connectors, loaded, strict=False))
+    text = "".join(
+        " " + note
+        for c, was in pairs
+        if was is not None and (note := split_name_note(was.interface, c.interface))
+    )
+    if any(became_list(was.interface if was else None, c.interface) for c, was in pairs):
+        text += " " + S.INTERFACE_LIST_OLDER_DEVICE
+    return text
 
 
 @dataclass(frozen=True)
@@ -676,11 +693,7 @@ class NewDeviceDialog(Dialog):
             text += " " + S.DEVICE_USED_BY.format(names=", ".join(users))
         if overwritten:
             text += " " + S.DEVICE_OTHER_CHANGE_KEPT.format(file=f"{written.name}.bak")
-        text += "".join(
-            " " + split_name_note(was.interface, c.interface)
-            for c, was in zip(connectors, self.loaded, strict=False)
-            if was is not None and split_name_note(was.interface, c.interface)
-        )
+        text += _interface_notes(connectors, self.loaded)
         self.outcome.setText(text)
         self.baseline = self._typed()  # in the library now: Close does not ask
         if self.editing == written.stem:

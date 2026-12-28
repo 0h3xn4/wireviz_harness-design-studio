@@ -21,6 +21,35 @@ NEWER_HDS = (
 )
 
 
+#: the line of the first change that gives a link type a category (UPG-11)
+OLDER_CATEGORY = (
+    "From now on, HDS 6.40 and older cannot open this project (the category of a link type)."
+)
+#: the line of the first save of the team goals (UPG-11)
+OLDER_GOALS = "HDS 6.40 and older do not read the team goals."
+
+
+def version_numbers(text: str) -> tuple[int, ...]:
+    """The release numbers of a version such as 6.41.0 or 6.42.0rc1: (6, 41, 0), (6, 42, 0)."""
+    out: list[int] = []
+    for part in text.strip().split(".")[:3]:
+        digits = ""
+        for ch in part:
+            if not ch.isdigit():
+                break
+            digits += ch
+        if not digits:
+            break
+        out.append(int(digits))
+    return tuple(out)
+
+
+def is_newer(version: object, than: str) -> bool:
+    """Whether the version text `version` is a later release than `than` (a text that is no
+    version is not newer)."""
+    return isinstance(version, str) and version_numbers(version) > version_numbers(than)
+
+
 def newer(message: str) -> str:
     """`message` with `NEWER_HDS` after it, once (a message that already ends with it stays)."""
     text = message.rstrip()

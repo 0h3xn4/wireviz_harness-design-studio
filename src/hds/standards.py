@@ -59,7 +59,7 @@ from hds.config import (
 )
 from hds.file_names import device_name_message, windows_device
 from hds.files import atomic_write_bytes
-from hds.newer_files import newer
+from hds.newer_files import is_newer, newer, version_numbers
 from hds.vocabulary import TYPES_FILE, TypesError, check_name
 
 STANDARD_FILE = "standard.json"
@@ -358,24 +358,9 @@ def _saved_with(folder: Path) -> str:
         return ""
 
 
-def _version(text: str) -> tuple[int, ...]:
-    """The numbers of a version such as 6.41.0 or 6.42.0rc1 (only the release numbers)."""
-    out: list[int] = []
-    for part in text.strip().split(".")[:3]:
-        digits = ""
-        for ch in part:
-            if not ch.isdigit():
-                break
-            digits += ch
-        if not digits:
-            break
-        out.append(int(digits))
-    return tuple(out)
-
-
 def _newer_note(saved_with: str) -> str:
     """A note when the standard was saved with a newer HDS than this one, else ""."""
-    if saved_with and _version(saved_with) > _version(__version__):
+    if saved_with and is_newer(saved_with, __version__):
         return (
             f"Note: the standard was saved with HDS {saved_with}, which is newer than this "
             f"{__version__}: update HDS on this PC so that nothing of it is left out."
@@ -440,7 +425,7 @@ def apply_plan(
         plan.lines.append(newer_note)
     elif (
         std.saved_with
-        and _version(std.saved_with) < GOALS_SINCE
+        and version_numbers(std.saved_with) < GOALS_SINCE
         and not (std.folder / "proposal.json").is_file()
     ):
         plan.lines.append(

@@ -93,3 +93,63 @@ def test_the_system_tab_says_to_update_before_it_says_to_fix(
     assert any(NEWER_HDS in t and "Read it again after the update" in t for t in texts), texts
     status = window.statusBar().currentMessage()
     assert status.endswith("cannot be read: the System tab says why."), status
+
+
+def _asked(monkeypatch: Any) -> list[str]:
+    """The texts of the close questions; each answered with Cancel."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from hds.gui import file_commands
+
+    texts: list[str] = []
+
+    def fake_exec(box: QMessageBox) -> int:
+        texts.append(box.text())
+        return int(QMessageBox.StandardButton.Cancel.value)
+
+    monkeypatch.setattr(file_commands.MessageBox, "exec", fake_exec)
+    return texts
+
+
+def test_the_question_at_a_session_end_says_why_it_comes_now(
+    window: MainWindow, monkeypatch: Any
+) -> None:
+    """UPG-16: a person who comes back to the box after a setup started knows an update waits."""
+    from hds.gui import file_commands
+    from hds.gui import strings as S
+
+    texts = _asked(monkeypatch)
+    window.store.apply("edit", lambda d: d.add_connector("J1", "1"))
+    assert not window.session_end(None)  # Cancel calls the session end off
+    lead = file_commands.session_end_lead()
+    assert lead in (S.SESSION_END_WINDOWS, S.SESSION_END_DESKTOP)
+    assert texts and texts[-1].startswith(lead) and "has changes that are not saved" in texts[-1]
+    assert not window.session_ending
+    assert not window.confirm_discard()  # an ordinary close asks as before
+    assert not texts[-1].startswith(lead)
+
+
+def test_a_connector_that_gets_several_interface_names_says_what_older_seats_do(
+    tmp_path: Path,
+) -> None:
+    """UPG-11 and UPG-13: the first list on a connector, in the device window too."""
+    import shutil
+    from dataclasses import replace
+
+    from hds.gui import strings as S
+    from hds.gui.inspector_fields import became_list
+    from hds.gui.new_device_dialog import _interface_notes
+    from hds.library import read_device
+
+    assert became_list("A", ("A", "B")) and became_list(None, ("A", "B"))
+    assert not became_list(("A", "B"), ("A", "C")) and not became_list("A", "B")
+    library = tmp_path / "library"
+    flatsat = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
+    shutil.copytree(flatsat / "library", library)
+    connectors = read_device(library, "PCDU")
+    was = replace(connectors[0], interface="RS422 TM/TC, 2 Mbit/s")
+    now = replace(connectors[0], interface=("RS422 TM/TC", "2 Mbit/s"))
+    notes = _interface_notes([now], [was])
+    assert "Commas separate interface names" in notes
+    assert notes.endswith(S.INTERFACE_LIST_OLDER_DEVICE)
+    assert _interface_notes([was], [was]) == ""

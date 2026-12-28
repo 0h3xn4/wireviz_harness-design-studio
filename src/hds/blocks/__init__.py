@@ -126,10 +126,12 @@ from hds.blocks.model import (
     Diagram,
 )
 from hds.blocks.problems import (
+    DeviceNames,
     no_common_model_text,
 )
 
 __all__ = [
+    "DeviceNames",
     "BLOCK_KEYS",
     "BLOCK_TYPES",
     "BOX_KEYS",
