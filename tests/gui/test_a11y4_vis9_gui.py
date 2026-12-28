@@ -255,12 +255,17 @@ def test_a_small_window_keeps_its_parts_apart(qtbot: Any, plan: Path) -> None:
         column = [dialog.up, dialog.down, dialog.save_team]
         for a, b in zip(column, column[1:], strict=False):
             assert span(a)[1] <= span(b)[0]
-        order = [dialog.goals, dialog.sentence, dialog.split, dialog.score]
+        # the settings scroll above the proposal, the score lines below it out of the scroll
+        # (PROP6-02); Create stays in sight below them (HF10-13)
+        order = [dialog.goals, dialog.sentence]
         for a, b in zip(order, order[1:], strict=False):
             assert span(a)[1] <= span(b)[0], (a.objectName(), b.objectName())
-        # the parts scroll in the panel beside the canvas; Create stays in sight below them
-        # (HF10-13)
-        assert span(dialog.body)[1] <= span(dialog.ok)[0] <= dialog.height()
+        order = [dialog.body, dialog.table, dialog.notes, dialog.ok]
+        for a, b in zip(order, order[1:], strict=False):
+            assert span(a)[1] <= span(b)[0], (a.objectName(), b.objectName())
+        # the score begins in sight; a long one scrolls in its lines
+        assert span(dialog.notes)[0] <= span(dialog.score)[0] < span(dialog.notes)[1]
+        assert span(dialog.ok)[1] <= dialog.height()
         assert dialog.sentence.height() >= dialog.sentence.heightForWidth(dialog.sentence.width())
 
 

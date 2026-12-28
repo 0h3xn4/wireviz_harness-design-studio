@@ -30,8 +30,18 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtGui import QAction, QGuiApplication, QKeyEvent, QShowEvent
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPoint,
+    QRunnable,
+    QSize,
+    Qt,
+    QThreadPool,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import QAction, QGuiApplication, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -51,6 +61,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QTableWidget,
@@ -103,6 +114,9 @@ from hds.proposal import (
 
 MAX_PLUGS_TOP = 99  # the spin box of the most plugs; 0 shows "not set"
 PROPOSAL_ROWS_LEAST = 4  # the proposal table keeps room for this many rows (VIS9-01)
+PROPOSAL_ROWS_SHOWN = 4  # rows of their own height in sight before the settings scroll (PROP6-02)
+NOTE_LINES_MOST = 8  # the lines under the proposal scroll beyond this many (PROP6-02)
+NOTE_LINES_LEAST = 3  # and keep this many in sight in a small panel
 ASK_ROWS_MOST = 3  # the table of box connectors to choose grows with its rows up to this
 
 
@@ -253,6 +267,45 @@ def export_path(name: str, chosen: str) -> Path:
     return path
 
 
+class _Lines(QScrollArea):
+    """The lines under the proposal (the score, the harnesses created, where Export… wrote, an
+    error): as high as their text, up to `NOTE_LINES_MOST` lines (`NOTE_LINES_LEAST` in a small
+    panel), then they scroll."""
+
+    def __init__(self, inner: QWidget) -> None:
+        super().__init__()
+        self.setWidget(inner)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        inner.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt)
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()  # a line came or went: the area follows
+        return super().eventFilter(watched, event)
+
+    def _need(self) -> int:
+        inner = self.widget()
+        lay = None if inner is None else inner.layout()
+        if lay is None:
+            return 0
+        width = self.viewport().width() or self.width()
+        return (
+            lay.totalHeightForWidth(width) if lay.hasHeightForWidth() else lay.sizeHint().height()
+        )
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        most = self.fontMetrics().lineSpacing() * NOTE_LINES_MOST
+        return QSize(super().sizeHint().width(), min(self._need(), most))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        least = self.fontMetrics().lineSpacing() * NOTE_LINES_LEAST
+        return QSize(0, min(self.sizeHint().height(), least))
+
+
 class _Parts(QWidget):
     """The parts of the panel in its scroll area: only as high as they need at the least, so
     that the scroll area gives the room of a low screen to the table of the proposal (its
@@ -325,7 +378,6 @@ class ProposePanel(QWidget):
         self.jobs.done.connect(self._answer)
         self._asked = 0
         self._compare = 0
-        self._ask_rows = 0  # the questions shown: the line above the proposal moves on a change
         # the parts scroll on a low screen (a laptop beside the canvas); Create, Export… and
         # Close stay in sight under them
         outer = QVBoxLayout(self)
@@ -343,7 +395,6 @@ class ProposePanel(QWidget):
         self.body.setFrameShape(QFrame.Shape.NoFrame)
         # no Tab stop of its own: a screen reader said only "Side panel" there (PROP6-07)
         self.body.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        outer.addWidget(self.body, 1)
         # the heading names the folder; what the panel does is its tooltip and the description
         # of the panel, so that a laptop screen keeps room for the proposal (HF10-13)
         intro = S.PROP_INTRO.format(folder=folder.name or folder)
@@ -376,7 +427,8 @@ class ProposePanel(QWidget):
         else:
             self.first.setVisible(False)
         self.first.editingFinished.connect(self.renumber)
-        box.addLayout(self._goals_area(form))
+        self._goals_row = self._goals_area(form)
+        box.addLayout(self._goals_row)
         self.sentence = note_label("")
         self.sentence.setObjectName("propose_sentence")
         box.addWidget(self.sentence)
@@ -396,35 +448,62 @@ class ProposePanel(QWidget):
         self.table.customContextMenuRequested.connect(self._menu_at)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setStretchLastSection(True)
+        # Plugs and Why and notes share the width left and wrap, rather than running off to the
+        # right behind a scroll bar (PROP6-02)
+        header.setSectionResizeMode(self.COL_PLUGS, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(self.COL_WHY, QHeaderView.ResizeMode.Stretch)
+        header.sectionResized.connect(self._why_resized)
         rows = self.table.verticalHeader().defaultSectionSize() * PROPOSAL_ROWS_LEAST
         self.table.setMinimumHeight(rows + header.sizeHint().height())
-        # the box connectors to choose above the proposal, the line between them movable: a
-        # person with many questions or many harnesses gives the room to the one they work on
+        # the box connectors to choose scroll with the settings above the proposal; the rows
+        # of the proposal stay out of the scroll, below a line that moves, so that a laptop
+        # screen shows several of them beside the canvas, not about one (PROP6-02)
+        box.addWidget(self._asks_area(), 10)  # room to spare goes to the questions first
+        box.addStretch(1)
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setObjectName("propose_split")
         self.split.setChildrenCollapsible(False)
-        self.split.addWidget(self._asks_area())
+        self.split.addWidget(self.body)
         self.split.addWidget(self.table)
         self.split.setStretchFactor(0, 0)
         self.split.setStretchFactor(1, 1)
-        box.addWidget(self.split, 1)
+        self._split_moved = False  # the person moved the line: the panel keeps it there
+        self.split.splitterMoved.connect(self._moved_split)
+        outer.addWidget(self.split, 1)
+        # the lines under the proposal: the score, the harnesses created, where Export… wrote,
+        # an error; out of the scroll, so that they are in sight on a laptop (PROP6-02)
+        notes = QWidget()
+        notes.setObjectName("propose_notes")
+        lines = QVBoxLayout(notes)
+        lines.setContentsMargins(theme.space(8), theme.space(4), theme.space(8), 0)
+        lines.setSpacing(theme.space(4))
         self.working = note_label("")
         self.working.setObjectName("propose_working")
-        box.addWidget(self.working)
+        lines.addWidget(self.working)
         self.score = note_label("")
         self.score.setObjectName("propose_score")
-        box.addWidget(self.score)
+        lines.addWidget(self.score)
         self.others = note_label("")
         self.others.setObjectName("propose_others")
-        box.addWidget(self.others)
+        lines.addWidget(self.others)
         self.error = note_label("")
         self.error.setObjectName("propose_error")
-        box.addWidget(self.error)
+        lines.addWidget(self.error)
         # the harnesses created from the proposal shown, and that it stays (HF10-20)
         self.kept = note_label("")
         self.kept.setObjectName("propose_kept")
-        box.addWidget(self.kept)
+        lines.addWidget(self.kept)
+        for line in (self.others, self.error, self.kept):
+            line.setVisible(False)  # an empty line takes no room under the proposal
+        self.notes = _Lines(notes)
+        self.notes.setObjectName("propose_notes_area")
+        outer.addWidget(self.notes)
+        # the line above the proposal follows the size of the panel and the rows shown, until
+        # the person moves it
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.setInterval(0)
+        self._fit_timer.timeout.connect(self.fit_split)
         buttons = self._buttons()
         buttons.setContentsMargins(theme.space(8), theme.space(4), theme.space(8), theme.space(8))
         outer.addWidget(buttons)
@@ -579,6 +658,67 @@ class ProposePanel(QWidget):
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt)
         super().showEvent(event)
         self.ok.setDefault(False)  # the button box makes its first accept button the default
+        self._fit_timer.start()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt)
+        super().resizeEvent(event)
+        self._fit_timer.start()
+
+    def _why_resized(self, index: int, _old: int, _new: int) -> None:
+        if index in (self.COL_PLUGS, self.COL_WHY):  # the rows follow the wrapped text
+            self.table.resizeRowsToContents()
+
+    def _moved_split(self, *_args: int) -> None:
+        self._split_moved = True
+
+    def fit_split(self) -> None:
+        """The line between the settings and the proposal: the settings and the questions as
+        high as they need, but never so high that fewer than `PROPOSAL_ROWS_SHOWN` rows of the
+        proposal are in sight; they scroll then, with the heading and the goals always in sight.
+        On a laptop the settings scrolled with the proposal, which showed about one row
+        (PROP6-02). Not after the person moved the line."""
+        if self._split_moved:
+            return
+        total = sum(self.split.sizes())
+        if total <= 0:
+            return
+        table = self.table
+        heights = [table.rowHeight(n) for n in range(table.rowCount())][:PROPOSAL_ROWS_SHOWN]
+        heights += [table.verticalHeader().defaultSectionSize()] * (
+            PROPOSAL_ROWS_SHOWN - len(heights)
+        )
+        frame = table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+        want = max(table.minimumHeight(), frame + sum(heights))
+        inner = self.body.widget()
+        width = self.body.viewport().width() or self.body.width()
+        lay = inner.layout() if inner is not None else None
+        if lay is None:
+            need = 0
+        elif lay.hasHeightForWidth():  # all of the settings and every question, as preferred
+            need = lay.totalHeightForWidth(width)
+        else:
+            need = lay.totalSizeHint().height()
+        if self.asks_box.isVisibleTo(self):  # every question in sight when there is room
+            asks = self.asks
+            need += max(0, asks.maximumHeight() - max(asks.height(), asks.minimumHeight()))
+        # the heading and the band of the goals stay in sight, the rest scrolls: the goals are
+        # where the focus starts
+        box = inner.layout() if inner is not None else None
+        top_m, bottom_m = (
+            (0, 0) if box is None else (box.contentsMargins().top(), box.contentsMargins().bottom())
+        )
+        spacing = 0 if box is None else max(0, box.spacing())
+        least = (
+            top_m
+            + self.heading.sizeHint().height()
+            + spacing
+            + self._goals_row.sizeHint().height()
+            + bottom_m
+        )
+        self.body.setMinimumHeight(min(least, max(1, total - want)))
+        top = max(least, min(need, total - want))
+        if self.split.sizes()[0] != top:
+            self.split.setSizes([top, max(1, total - top)])
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt)
         """Enter does not create (Create is a click or Alt+C, PRW-04, HF10-14); Esc goes back
@@ -948,6 +1088,7 @@ class ProposePanel(QWidget):
         for x, y in zip(chain, chain[1:], strict=False):
             QWidget.setTabOrder(x, y)
         self.table.resizeRowsToContents()
+        self._fit_timer.start()
         lines = [p.summary(), *(r.cost for r in p.results if r.cost), *p.notes]
         if not p.rows:
             lines.insert(0, S.PROP_NONE)
@@ -1055,13 +1196,7 @@ class ProposePanel(QWidget):
         self.asks.resizeColumnsToContents()
         self.asks.resizeRowsToContents()
         self._fit_asks()
-        shown = self.asks_box.isVisibleTo(self)
         self.asks_box.setVisible(bool(p.asks))
-        if p.asks and (not shown or len(p.asks) != self._ask_rows):
-            # the questions at their least height, all other room to the proposal
-            least = self.asks_box.minimumSizeHint().height()
-            self.split.setSizes([least, max(1, self.split.height() - least)])
-        self._ask_rows = len(p.asks)
 
     def _fit_asks(self) -> None:
         """The questions table as high as its rows, up to `ASK_ROWS_MOST` (the line above the

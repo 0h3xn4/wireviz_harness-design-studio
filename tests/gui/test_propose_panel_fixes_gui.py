@@ -250,3 +250,38 @@ def test_the_json_filter_writes_a_json_file() -> None:
     assert export_path("/p/a.json", "JSON (*.json)") == Path("/p/a.json")
     assert export_path("/p/a.txt", "Text (*.txt)") == Path("/p/a.txt")
     assert export_path("/p/a.json", "Text (*.txt)") == Path("/p/a.json")  # typed: stays JSON
+
+
+def test_a_laptop_shows_rows_of_the_proposal_and_the_lines_under_it(
+    window: MainWindow, qtbot: Any, plan: Path
+) -> None:
+    """PROP6-02: on a 1366 x 768 laptop with the team goals and four box connectors to choose,
+    the settings and the questions scrolled with the proposal: about one row showed, and the
+    score, Created … and Wrote the proposal … were below the fold."""
+    shutil.copy(FLATSAT / "config" / "proposal.json", plan / "config")  # the team goals
+    window.resize(1366, 728)  # maximised, under a task bar
+    QApplication.processEvents()
+    blocks, panel = _open(window, qtbot, plan)
+    p = _settled(qtbot, panel)
+    assert len(p.asks) >= 4 and len(p.rows) >= 8
+    qtbot.wait(20)  # the line above the proposal settles after the rows
+    table = panel.table
+    port = table.viewport().rect()
+    seen = [
+        n
+        for n in range(table.rowCount())
+        if port.intersects(table.visualItemRect(table.item(n, panel.COL_NAME)))
+    ]
+    assert len(seen) >= 4, seen
+    assert not table.visibleRegion().isEmpty()
+    assert not panel.goals.visibleRegion().isEmpty()  # the goals stay in sight too
+    assert not panel.score.visibleRegion().isEmpty()
+    panel.confirm = lambda _t: True  # type: ignore[method-assign]
+    assert panel.create_ticked()
+    assert panel.export(plan / "proposal.txt") is not None
+    QApplication.processEvents()
+    qtbot.wait(20)
+    for line in (panel.score, panel.kept, panel.others):
+        assert line.isVisible() and not line.visibleRegion().isEmpty(), line.objectName()
+    bottom = panel.ok.mapTo(window, panel.ok.rect().bottomLeft()).y()
+    assert bottom <= window.height()
