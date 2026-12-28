@@ -141,6 +141,14 @@ def test_w422_01_a_step_by_paragraph_goes_over_a_whole_table(
     assert c.currentTable() is None and c.block().text().startswith("Below the list")
 
 
+def link_text(page: Any, link: tuple[int, int, str]) -> str:
+    """The text of a link of the page (the help pages are made again in each release)."""
+    cursor = QTextCursor(page.document())
+    cursor.setPosition(link[0])
+    cursor.setPosition(link[1], QTextCursor.MoveMode.KeepAnchor)
+    return cursor.selectedText()
+
+
 def test_w422_01_tab_selects_the_links_and_enter_follows_one(
     book: ManualWindow, qtbot: Any
 ) -> None:
@@ -153,14 +161,15 @@ def test_w422_01_tab_selects_the_links_and_enter_follows_one(
     assert QApplication.focusWidget() is page
     c = page.textCursor()
     assert (c.selectionStart(), c.selectionEnd()) == links[0][:2]
-    assert c.selectedText() == "Plan the system" and page.link_at_cursor() == links[0][2]
+    assert c.selectedText() == link_text(page, links[0]) and page.link_at_cursor() == links[0][2]
     QTest.keyClick(page, Qt.Key.Key_Tab)
     assert page.link_at_cursor() == links[1][2]
     QTest.keyClick(page, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
     assert page.link_at_cursor() == links[0][2]
-    QTest.keyClick(page, Qt.Key.Key_Tab)
-    QTest.keyClick(page, Qt.Key.Key_Tab)  # Part D of Getting started, on another page
-    assert page.link_at_cursor() == "GETTING_STARTED.md#part-d-make-the-tool-fit-your-team"
+    part_d = "GETTING_STARTED.md#part-d-make-the-tool-fit-your-team"  # on another page
+    for _ in range([link[2] for link in links].index(part_d)):
+        QTest.keyClick(page, Qt.Key.Key_Tab)
+    assert page.link_at_cursor() == part_d
     QTest.keyClick(page, Qt.Key.Key_Return)
     assert book.current == ("GETTING_STARTED.md", "part-d-make-the-tool-fit-your-team")
     assert page.textCursor().block().text().startswith("Part D")
@@ -220,9 +229,11 @@ def test_w422_01_enter_on_a_link_says_where_it_went_on_linux(
     page = book.page
     make_active(qtbot, page)
     page.setFocus(Qt.FocusReason.TabFocusReason)
-    QTest.keyClick(page, Qt.Key.Key_Tab)  # Plan the system
+    QTest.keyClick(page, Qt.Key.Key_Tab)  # the first link of the page
+    first = link_text(page, page._links()[0])
+    assert first
     QTest.keyClick(page, Qt.Key.Key_Return)
-    assert said == ["Plan the system"]
+    assert said == [first]
 
 
 # ---- W422-02 and W422-03: the lines of About on Windows and on Linux ----------------------------

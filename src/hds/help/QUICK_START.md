@@ -1,6 +1,6 @@
 # Quick start
 
-Harness Design Studio has two ways in. Choose the one that fits the work in front of you. Both end in the same project folder, so a systems engineer and an AIT engineer can work on one project.
+Harness Design Studio has two ways in. Choose the one that fits the work in front of you. Both end in the same project folder, so a systems engineer and an AIT engineer can work on one project. The installer packages also hold this manual as PDF documents (see [Help in every window](#help-in-every-window)).
 
 - **I plan the system.** You draw the devices and the links between them, for example "the OBC talks RS422 to the payload, the PCDU feeds the payload with 28 V". See [Plan the system](#plan-the-system).
 - **I build a harness.** You make the harness of a link, with the connectors of the connector library, check it and export it. See [Build a harness](#build-a-harness).
@@ -65,7 +65,7 @@ Next: [Part A of Getting started](GETTING_STARTED.md#part-a-the-workbench).
 
 ## Help in every window
 
-Press `F1` in any window or tab: this manual opens at the part about it. **Help > User manual** opens it too, and its search box finds the sections with all the words you type (at the start of a word; the sections with the whole phrase first). The manual is a window of its own: it can be read and searched while another window asks something. **Help > Find command…** (`Ctrl+Shift+P`) finds any command by a part of its name.
+Press `F1` in any window or tab: this manual opens at the part about it. **Help > User manual** opens it too, and its search box finds the sections with all the words you type (at the start of a word; the sections with the whole phrase first). The manual is a window of its own: it can be read and searched while another window asks something. Its page is a read-only text field: the arrow keys move a caret through it, and a screen reader reads the line at the caret; Tab and Shift+Tab select the next and the previous link of the page, and Enter follows it (Tab after the last link goes on to the buttons). **Help > Find command…** (`Ctrl+Shift+P`) finds any command by a part of its name.
 
 Every window works by keyboard alone and with a screen reader: see [Work by keyboard and with a screen reader](GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader).
 
