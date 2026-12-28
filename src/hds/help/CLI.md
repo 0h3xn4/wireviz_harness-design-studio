@@ -405,7 +405,7 @@ The command prints `wrote <path>` for each file and then, with a config folder, 
 
 ### When Graphviz dot does not finish
 
-Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in time (30 seconds for a usual harness; more for a large one, up to 600 seconds for 20,000 wires), the command stops that `dot` process and tries the harness once more. When the second try finishes, the export goes on and the warning says that it tried again:
+Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in time (30 seconds for a usual harness; more for a large one, up to 600 seconds for 20,000 wires), the command stops that `dot` process and tries the harness once more. A `dot` that has written its whole picture (and no error) and then does not end, as happens now and then on Windows, is ended after 2 quiet seconds, and its picture is used as it is. When the second try finishes, the export goes on and the warning says that it tried again:
 
 ```
 Graphviz dot did not finish in 30 s and was stopped. Trying W101.yml once more.
