@@ -282,6 +282,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram and its places",
         "The points of each line (straight or right-angle)",
     ),
+    "hds.block_outputs.steady": (
+        "The block diagram and its places (R248 trial, not used by HDS)",
+        "The points of each right-angle line, steadier when a block moves",
+    ),
     "hds.block_outputs.jumps": (
         "The points of the lines",
         "The jumps of crossing lines; shared tracks",

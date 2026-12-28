@@ -9,7 +9,7 @@ changes that grid for every line, so a move re-routes many lines far from it.
 This router makes each line in two steps, and each step looks only near the line:
 
 1. **Its way** (`_way`): the line from block to block among the blocks, frame names and borders
-   near the two blocks only (the box around the two blocks, `CORRIDOR` wider), with no other
+   near the two blocks only (the box around the two blocks, `_CORRIDOR` wider), with no other
    line in view: the shapes and the grid of `_Router`, the grid's lanes only inside that box.
    So the way of a line depends only on its two blocks and on what lies near them, and it is
    kept (`_MEMO`) by exactly that: a move routes again only the lines near the moved block.
@@ -54,13 +54,13 @@ from hds.block_outputs.router import (
 )
 from hds.blocks import RIGHT_ANGLE, Box, Diagram, Interface
 
-CORRIDOR = 150.0  # how far beside the box around its two blocks a line may run
+_CORRIDOR = 150.0  # how far beside the box around its two blocks a line may run
 _KNOWN = END_PAD + 6.0  # the blocks this much further out still count (lanes keep END_PAD off)
 _MEMO: dict[Any, tuple[tuple[tuple[float, float], ...], ...]] = {}
-ORDER = "file"  # the order of step 2: "long" (longest first) or "file"
-LANES = (1,)  # the lanes beside each side of a block, in LEG
-WAYS = 16  # the ways of a line that step 2 may take
-SLOTS = (0.0, 7.0, -7.0, 14.0, -14.0, 21.0, -21.0, 28.0, -28.0)  # a line's own track offset
+_ORDER = "file"  # the order of step 2: "long" (longest first) or "file"
+_LANES = (1,)  # the lanes beside each side of a block, in LEG
+_WAYS = 16  # the ways of a line that step 2 may take
+_SLOTS = (0.0, 7.0, -7.0, 14.0, -14.0, 21.0, -21.0, 28.0, -28.0)  # a line's own track offset
 _MEMO_MAX = 50_000
 _CELL = 128.0
 
@@ -113,7 +113,7 @@ class _LocalRouter(_Router):
         x0, y0, x1, y1 = self.bounds
         values: tuple[set[float], set[float]] = (set(), set())
         for box in self.blocks:  # one lane beside each side: step 2 spreads the lines
-            for k in LANES:
+            for k in _LANES:
                 values[0].update((box.x - k * LEG, box.x + box.width + k * LEG))
                 values[1].update((box.y - k * LEG, box.y + box.height + k * LEG))
         xs_all = {v for v in values[0] if x0 <= v <= x1}
@@ -284,7 +284,7 @@ def _way(
     if key in _MEMO:
         return _MEMO[key]
     router = _LocalRouter(near_blocks, near_heads, near_frames, (x0, y0, x1, y1))
-    found = tuple(tuple(w) for w in router.ways(pa, pb, d, WAYS))
+    found = tuple(tuple(w) for w in router.ways(pa, pb, d, _WAYS))
     if len(_MEMO) >= _MEMO_MAX:
         _MEMO.clear()
     _MEMO[key] = found
@@ -410,12 +410,12 @@ class _Apart:
         return None if pts is None else _tidy(pts)
 
     def _spread(self, pts: list[tuple[float, float]], slot: int) -> list[tuple[float, float]]:
-        """`pts` with its middle runs moved to the line's own track offset (`SLOTS`, by its
+        """`pts` with its middle runs moved to the line's own track offset (`_SLOTS`, by its
         id), or less, where that keeps them off the blocks: lines of one way that do not see
         each other mostly take other tracks."""
         for n in range(1, len(pts) - 2):
             for k in (slot, 0):
-                by = SLOTS[k]
+                by = _SLOTS[k]
                 if by == 0.0:
                     break
                 moved = self._shift(pts, n, by)
@@ -436,8 +436,8 @@ class _Apart:
         def ends_of(pts: list[tuple[float, float]]) -> tuple[tuple[Box, str], tuple[Box, str]]:
             return ((pa, _end_side(pa, pts[0], pts[1])), (pb, _end_side(pb, pts[-1], pts[-2])))
 
-        self.signs = (1, -1) if (slot // len(SLOTS)) % 2 == 0 else (-1, 1)
-        slot %= len(SLOTS)
+        self.signs = (1, -1) if (slot // len(_SLOTS)) % 2 == 0 else (-1, 1)
+        slot %= len(_SLOTS)
         first: list[tuple[float, float]] | None = None
         fits = False
         for way in ways:
@@ -524,7 +524,7 @@ def _length(pts: Sequence[tuple[float, float]]) -> float:
 
 
 def _steady_lines(
-    diagram: Diagram, boxes: dict[str, Box], margin: float = CORRIDOR
+    diagram: Diagram, boxes: dict[str, Box], margin: float = _CORRIDOR
 ) -> list[tuple[Interface, Points, float]]:
     """The lines of `router._lines`, with right-angle lines made by the steadier router."""
     out: list[tuple[Interface, Points, float]] = []
@@ -562,16 +562,16 @@ def _steady_lines(
             if square:
                 ways = _way(pa, pb, d, block_index, head_index, frame_index, margin)
                 if ways:
-                    slot = zlib.crc32(i.id.encode("utf-8")) % (2 * len(SLOTS))
+                    slot = zlib.crc32(i.id.encode("utf-8")) % (2 * len(_SLOTS))
                     todo.append((len(out), ways, pa, pb, d, slot))
                     out.append((i, [], where))
                     continue
             pts = _offset([pa.centre, pb.centre], d)
             pts = [_clip(pa, pts[0], pts[1]), _clip(pb, pts[1], pts[0])]
             out.append((i, pts, where))
-    # step 2 in the order of the file, or (`ORDER` "long", tried: not steadier) the longest
+    # step 2 in the order of the file, or (`_ORDER` "long", tried: not steadier) the longest
     # lines first
-    if ORDER == "long":
+    if _ORDER == "long":
         todo.sort(key=lambda t: (-_length(t[1][0]), t[0]))
     for n, ways, pa, pb, d, slot in todo:
         i, _, where = out[n]
