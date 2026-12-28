@@ -73,7 +73,7 @@ Add find, read-only open, Open example, a recent-files list and a canvas filter.
 
 **Done in 6.5.0** (eleven of the twelve requirements are met; see the R-GUI-03 to R-GUI-10 rows of `docs/traceability.csv`). REQ-GUI-19 stays `gap-fits`: the codebase takes only the pin direction from a signal name, and the Inspector shows it as (auto) and writes it only when the person chooses it. A pin role taken from a name would be an invented value (rule 5).
 
-**Done after 6.9.0**: REQ-GUI-19 is met. The optional strict key `role_map` of `config/naming.json` maps signal-name patterns to pin roles. The tool ships no mapping (rule 5). For a pin with no stated role, the Inspector and the Role column of the pin table show the role of the reviewed map as `return (auto)`. It is not written, and the rules read only a stated role. See the R-CFG-07 and R-CFG-08 rows of `docs/traceability.csv`.
+**Done after 6.9.0**: REQ-GUI-19 is met. The optional strict key `role_map` of `config/naming.json` maps signal-name patterns to pin roles. The tool ships no mapping (rule 5). For a pin with no stated role, the Inspector and the Role column of the pin table show the role of the reviewed map as `return (auto)` (since HF10-09: `return? (proposed, not stated)`). It is not written, and the rules read only a stated role. See the R-CFG-07 and R-CFG-08 rows of `docs/traceability.csv`.
 
 ### WP-G Workbench foundation (size L)
 

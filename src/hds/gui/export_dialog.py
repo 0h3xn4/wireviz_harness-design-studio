@@ -9,7 +9,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtCore import (
+    QCoreApplication,
+    QObject,
+    QRunnable,
+    QSignalBlocker,
+    QSize,
+    Qt,
+    QThreadPool,
+    Signal,
+)
 from PySide6.QtGui import QGuiApplication, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -309,11 +318,34 @@ class ExportDialog(Dialog):
 
             start = outputs_folder(path.parent, path.stem) if path is not None else None
             self.folder.edit.setText(str(start) if start is not None else "")
+            self._tick_pdf_as_last(start, path.stem if path is not None else "")
             self.outcome.setText("")
             self.copy_button.setVisible(False)
             self._filled_for = path
         self.check_folder()
         super().present()
+
+    def _tick_pdf_as_last(self, folder: Path | None, stem: str) -> bool:
+        """The tick *PDF for print* of a harness filled in: on when the last export of this
+        harness wrote its PDF (its provenance file in `folder` lists `<stem>.pdf`), as Export
+        project exports a harness again for a missing PDF (HF10-11: the remembered tick of
+        another harness left it off, and the delivery lost its PDF); else the remembered tick.
+        The remembered tick is not changed by this. Returns the tick."""
+        from hds.provenance import provenance_path, read_provenance
+
+        on = self.pdf_option.remembered()
+        if not on and folder is not None and stem:
+            try:
+                doc = read_provenance(provenance_path(folder, stem))
+                on = any(
+                    isinstance(o, dict) and o.get("file") == f"{stem}.pdf"
+                    for o in doc.get("outputs") or ()
+                )
+            except (OSError, ValueError):
+                pass
+        with QSignalBlocker(self.pdf_option.tick):  # not remembered for the other harnesses
+            self.pdf_option.tick.setChecked(on)
+        return on
 
     def copy_folder(self) -> str | None:
         """Put the folder of the last export on the clipboard. Returns it."""

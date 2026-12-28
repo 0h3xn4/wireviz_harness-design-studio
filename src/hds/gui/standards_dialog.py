@@ -118,6 +118,7 @@ class StandardsDialog(Dialog):
             _button_row(self.folder_button, self.save_button, self.apply_button, close)
         )
         self.found: list[st.Standard] = []
+        self.safe_plan = False  # the question asked now only adds files: Write is the default
         self.reload()
         self.resize(720, 420)
         name_controls(self)
@@ -140,6 +141,8 @@ class StandardsDialog(Dialog):
         self.table.resizeColumnsToContents()
         if not self.found:
             self.outcome.setText(S.STD_NONE)
+        elif self.outcome.text() == S.STD_NONE:
+            self.outcome.setText("")  # Change folder… found standards (HF10-16)
 
     def selected(self) -> st.Standard | None:
         row = self.table.currentRow()
@@ -165,7 +168,11 @@ class StandardsDialog(Dialog):
         return form.name.text().strip(), form.version.text().strip(), form.description.text()
 
     def confirm(self, title: str, lines: list[str], other: str = "") -> str:
-        """ "go", "other" (the button `other`, when given) or "cancel"."""
+        """ "go", "other" (the button `other`, when given) or "cancel". While `safe_plan` is True
+        **Write** only adds files and replaces none, so Enter takes it (HF10-12: Enter picked
+        Cancel and the goals of the team were not applied); a question that replaces files keeps
+        Cancel as the default, and `other` (which replaces) never is."""
+        safe = self.safe_plan
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(title)
@@ -173,8 +180,9 @@ class StandardsDialog(Dialog):
         box.setInformativeText("\n".join(lines))
         go = box.addButton(S.STD_CONFIRM, QMessageBox.ButtonRole.AcceptRole)
         alt = box.addButton(other, QMessageBox.ButtonRole.DestructiveRole) if other else None
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go if safe else cancel)
+        box.setEscapeButton(cancel)
         name_controls(box)
         box.exec()
         clicked = box.clickedButton()
@@ -223,7 +231,14 @@ class StandardsDialog(Dialog):
             return False
         self.reload()
         self.select(name)
-        self.outcome.setText(S.STD_SAVED.format(name=name, folder=self.folder()))
+        # the files it wrote, as the guide says, so the person sees that the goals went in
+        # (HF10-15: only "Saved the standard … in …")
+        files = [
+            line.removeprefix(f"{name}/") for line in plan.lines if line.startswith(f"{name}/")
+        ]
+        self.outcome.setText(
+            S.STD_SAVED.format(name=name, folder=self.folder(), files=", ".join(files))
+        )
         return True
 
     def apply(self) -> bool:
@@ -245,7 +260,13 @@ class StandardsDialog(Dialog):
             self.outcome.setText(S.STD_NOTHING.format(name=std.name))
             return False
         lines = list(st.lines_of(plan))
-        answer = self.confirm(S.STD_APPLY_TITLE, lines, S.STD_REPLACE_TOO if plan.kept else "")
+        # Write adds the new files only; the files that differ stay unless the person chooses
+        # Replace the files that differ too
+        self.safe_plan = True
+        try:
+            answer = self.confirm(S.STD_APPLY_TITLE, lines, S.STD_REPLACE_TOO if plan.kept else "")
+        finally:
+            self.safe_plan = False
         if answer == "cancel":
             self.outcome.setText(S.STD_CANCELLED)
             return False

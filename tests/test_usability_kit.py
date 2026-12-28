@@ -614,7 +614,7 @@ def test_the_new_keyboard_steps_name_their_keys() -> None:
         "push Enter (**List places**)" in rename and "Tab to **Rename** and press Space" in rename
     )
     project = "\n".join(_steps_of(tasks["se_project"]))
-    assert "`Alt+F` opens **File**" in project and "Press Tab to **Since**" in project
+    assert "`Alt+F` opens **File**" in project and "Press Tab twice to **Since**" in project
     assert "push Enter (**List changes**)" in project
     assert "Tab to **Export…** and press Space" in project
     boundary = _steps_of(tasks["se_boundary"])
@@ -767,9 +767,9 @@ def test_the_days_hold_the_tasks_of_the_features_since_6_38() -> None:
     assert "Press `Alt+C` (**Create n**" in propose and "`Alt+X` (**Export…**)" in propose
     category = "\n".join(_steps_of(tasks["se_category"]))
     assert "four times" in category and "type `I`" in category
-    assert "Shift+Tab to **Change** and press Space" in category
+    assert "push Enter (**Change**, the default here" in category
     team = "\n".join(_steps_of(tasks["se_team_goals"]))
-    assert "`Alt+T`" in team and "`Alt+Y`" in team and "Shift+Tab to **Write**" in team
+    assert "`Alt+T`" in team and "`Alt+Y`" in team and "push Enter (**Write**, the default" in team
     ait, se = _sheet(k.AIT_KIT), _sheet(k.SE_KIT)
     assert "## Task 14: Bring down the values to fill in (`task_ait_fill`)" in ait
     assert "## Task 15: Work on while Graphviz does not answer (`task_ait_graphviz`)" in ait

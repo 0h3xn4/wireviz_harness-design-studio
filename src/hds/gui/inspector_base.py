@@ -66,6 +66,12 @@ if TYPE_CHECKING:
 _REFUSED_SIGN = "inspector_refused_sign"
 
 
+def _is_ctrl_e(event: QKeyEvent) -> bool:
+    """Ctrl+E (File > Export…), which a text field on X11 takes as the end of the line."""
+    mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+    return event.key() == Qt.Key.Key_E and mods == Qt.KeyboardModifier.ControlModifier
+
+
 class _FieldKeys(QObject):
     """The keys of the fields of the Inspector that the window must not take:
 
@@ -75,7 +81,10 @@ class _FieldKeys(QObject):
     - Delete or Backspace in a choice field clears the field ("not given"); in a check box it does
       nothing. It never deletes the selected connector, pin or wire (UX-CANVAS-06).
     - Esc goes back to the canvas (`canvas_requested`, R109); what was typed is kept, as with a
-      click on the canvas."""
+      click on the canvas.
+    - Ctrl+E is File > Export… also in a text field (HF10-06): on Linux a text field took it as
+      "go to the end of the line" and the key did nothing until a click on the canvas; End
+      still goes there."""
 
     def __init__(self, inspector: InspectorBase) -> None:
         super().__init__(inspector)
@@ -91,6 +100,12 @@ class _FieldKeys(QObject):
         if event.type() == QEvent.Type.ShortcutOverride:
             if choice and clear:
                 event.accept()  # a key of the field, not Edit > Delete
+                return True
+            typed = isinstance(watched, QLineEdit) or (
+                isinstance(watched, QComboBox) and watched.isEditable()
+            )
+            if typed and _is_ctrl_e(event):
+                event.ignore()  # the shortcut of the window: Export… (HF10-06)
                 return True
             if isinstance(watched, QLineEdit):
                 undo = event.matches(QKeySequence.StandardKey.Undo)
@@ -525,7 +540,7 @@ class InspectorBase(QWidget):
         line = self.editors.get("role")
         if isinstance(line, QLineEdit) and not line.text():
             role = self.auto_role()
-            line.setPlaceholderText(S.AUTO_VALUE.format(value=role) if role else S.NOT_GIVEN)
+            line.setPlaceholderText(S.AUTO_ROLE_VALUE.format(value=role) if role else S.NOT_GIVEN)
             line.setToolTip(S.AUTO_ROLE_TIP if role else FIELD_TIPS.get("role", ""))
 
     def _show_part(self, values: list[dict[str, Any]]) -> None:
