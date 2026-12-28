@@ -62,8 +62,8 @@ function TreeOf($dir) {
 }
 function ZipTree {
   $zip = Join-Path $New "harness-design-studio-$VNew-windows-x86_64.zip"
-  $py = "import zipfile,sys`nz=zipfile.ZipFile(sys.argv[1])`ns=set()`nfor n in z.namelist():`n  p=n.split('/',1)[1].rstrip('/') if '/' in n else ''`n  parts=p.split('/')`n  for i in range(1,len(parts)+1):`n    q='\\'.join(parts[:i])`n    q and s.add(q)`nprint('\n'.join(sorted(s)))"
-  $f = Join-Path $env:RUNNER_TEMP 'ziptree.py'; Set-Content -Path $f -Value $py -Encoding ascii
+  $code = "import zipfile,sys`nz=zipfile.ZipFile(sys.argv[1])`ns=set()`nfor n in z.namelist():`n  p=n.split('/',1)[1].rstrip('/') if '/' in n else ''`n  parts=p.split('/')`n  for i in range(1,len(parts)+1):`n    q='\\'.join(parts[:i])`n    q and s.add(q)`nprint('\n'.join(sorted(s)))"
+  $f = Join-Path $env:RUNNER_TEMP 'ziptree.py'; Set-Content -Path $f -Value $code -Encoding ascii
   & $Py $f $zip
 }
 $script:Want = $null
@@ -172,7 +172,8 @@ function Round($answer, [switch]$AtOnce) {
   Say "session end round: $tag"
   $f = Join-Path $Work 'power_lead.yml'
   Copy-Item -Force (Join-Path $Src 'src\hds\examples\power_lead.yml') $f
-  Remove-Item -Force "$f.autosave" -ErrorAction SilentlyContinue
+  Copy-Item -Force (Join-Path $Src 'src\hds\examples\power_lead.meta.yaml') (Join-Path $Work 'power_lead.meta.yaml')
+  Remove-Item -Force "$f.autosave", "$f.bak", (Join-Path $Work 'power_lead.meta.yaml.autosave'), (Join-Path $Work 'power_lead.meta.yaml.bak') -ErrorAction SilentlyContinue
   $h0 = (Get-FileHash $f).Hash
   Files "before the round"
   $g = Start-Process -FilePath $gui -ArgumentList "`"$f`"" -PassThru
@@ -250,7 +251,11 @@ function Round($answer, [switch]$AtOnce) {
   $v = (& $cli --version 2>&1) | Select-Object -Last 1
   if ("$v" -like "*$VNew*") { Ok "${tag}: the installed command still runs and says $VNew" } else { Bad "${tag}: the installed command says '$v' after the round" }
 }
-if ($Mode -eq 'full') {
+if ($Mode -eq 'r3') {
+  Round 'Save' -AtOnce
+  Round 'Discard' -AtOnce
+  Round 'Cancel' -AtOnce
+} elseif ($Mode -eq 'full') {
   Round 'Cancel'
   Round 'Discard'
   Round 'Save'
