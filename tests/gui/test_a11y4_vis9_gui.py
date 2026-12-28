@@ -13,26 +13,82 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QCompleter, QTableWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QCompleter,
+    QListWidgetItem,
+    QTableWidget,
+    QWidget,
+)
 
 from hds.gui import strings as S
+from hds.gui.block_editor import BlockEditor
 from hds.gui.main_window import MainWindow
 from hds.gui.proposal_dialog import (
     ASK_ROWS_MOST,
     PROPOSAL_ROWS_LEAST,
     CompareDialog,
+    ProposeDialog,
 )
 from hds.gui.types_dialog import EntryDialog
 from hds.proposal import Proposal
 from hds.vocabulary import load_types
-from tests.gui.test_proposal_gui import (
-    FLATSAT,
-    _dialog,
-    _item,
-    _one_name_each,
-    _settled,
-    _tab_after,
-)
+
+ROOT = Path(__file__).resolve().parents[2]
+FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
+
+
+def _one_name_each(folder: Path) -> None:
+    """The PCDU of `folder` with one interface name per connector, so that box connectors are
+    to choose (as the helper of test_proposal_gui)."""
+    pcdu = folder / "library" / "PCDU.meta.yaml"
+    text = pcdu.read_text(encoding="utf-8")
+    for names, one in (
+        ("    - 28 V power OBC\n    - 28 V power TRX\n", " 28 V power out A\n"),
+        ("    - 28 V power ADCS\n    - 28 V power wheel\n", " 28 V power out B\n"),
+    ):
+        text = text.replace(f"interface:\n{names}", f"interface:{one}")
+    pcdu.write_text(text, encoding="utf-8")
+
+
+def _settled(qtbot: Any, dialog: ProposeDialog) -> Proposal:
+    """Wait for the worker and let its answer arrive."""
+    dialog.jobs.wait()
+    qtbot.waitUntil(lambda: not dialog.working.text())
+    assert dialog.proposal is not None
+    return dialog.proposal
+
+
+def _dialog(qtbot: Any, folder: Path) -> tuple[BlockEditor, ProposeDialog]:
+    blocks = BlockEditor(folder, lock_files=False)
+    qtbot.addWidget(blocks)
+    blocks.load()
+    blocks.read_harnesses()
+    facts = blocks.proposal_facts()
+    assert facts is not None
+    dialog = ProposeDialog(folder, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
+    qtbot.addWidget(dialog)
+    return blocks, dialog
+
+
+def _item(dialog: ProposeDialog, goal: str) -> QListWidgetItem:
+    for n in range(dialog.goals.count()):
+        item = dialog.goals.item(n)
+        if item.data(Qt.ItemDataRole.UserRole) == goal:
+            return item
+    raise AssertionError(goal)
+
+
+def _tab_after(dialog: ProposeDialog, widget: QWidget) -> QWidget | None:
+    """The next control Tab reaches after `widget` (its own inner parts skipped)."""
+    w = widget.nextInFocusChain()
+    while w is not widget:
+        inner = widget.isAncestorOf(w) and not isinstance(w, QComboBox)
+        if not inner and w.focusPolicy() & Qt.FocusPolicy.TabFocus and w.isVisibleTo(dialog):
+            return w
+        w = w.nextInFocusChain()
+    return None
 
 
 @pytest.fixture

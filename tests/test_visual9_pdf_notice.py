@@ -9,20 +9,55 @@ EXAMPLE data only."""
 
 from __future__ import annotations
 
+import io
 import re
+import zlib
+from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from hds import OUTPUT_NOTICE
 from hds.block_outputs import PDF_DPI, TEXT_LAYER, pdf_page
 from hds.blocks import FILE_NAME, load_blocks
 from hds.harness_pdf import sheet_pdf
 from hds.print_sheet import MARGIN_MM, TitleFrame, pt
-from tests.test_block_pdf import EXAMPLES
-from tests.test_harness_pdf import Pdf, grey_png
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "src" / "hds" / "examples"
 
 LEAST_MM = 8.0  # from the edge of the paper: well inside what a printer leaves unprinted
 NOTICE_PT = 7.0
+
+
+def grey_png(size: tuple[int, int]) -> bytes:
+    """A neutral grey placeholder picture."""
+    buf = io.BytesIO()
+    Image.new("RGB", size, (128, 128, 128)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class Pdf:
+    """The page contents of a PDF written by `pdf_document` (as the reader of
+    test_harness_pdf)."""
+
+    def __init__(self, data: bytes) -> None:
+        self.objects: dict[int, bytes] = {}
+        for m in re.finditer(rb"(\d+) 0 obj\n", data):
+            body = data[m.end() :]
+            if b"stream\n" in body.split(b"endobj", 1)[0]:
+                length = int(re.search(rb"/Length (\d+)", body).group(1))  # type: ignore[union-attr]
+                start = body.index(b"stream\n") + len(b"stream\n")
+                self.objects[int(m.group(1))] = body[: start + length]
+            else:
+                self.objects[int(m.group(1))] = body.split(b"\nendobj", 1)[0]
+        self.pages = [n for n, b in self.objects.items() if b.startswith(b"<< /Type /Page ")]
+
+    def content(self, page: int) -> bytes:
+        found = re.search(rb"/Contents (\d+) 0 R", self.objects[self.pages[page]])
+        assert found is not None
+        body = self.objects[int(found.group(1))]
+        raw = body.split(b"stream\n", 1)[1]
+        return zlib.decompress(raw) if b"/FlateDecode" in body.split(b"stream\n")[0] else raw
 
 
 def _frame(**kw: object) -> TitleFrame:
