@@ -80,6 +80,7 @@ from hds.blocks import (
 from hds.config import KINDS_DIR
 from hds.files import atomic_write, atomic_write_bytes
 from hds.meta import MetaError, dump_meta, meta_from_text
+from hds.newer_files import OLDER_CATEGORY
 from hds.vocabulary import (
     SECTIONS,
     TYPES_FILE,
@@ -562,6 +563,10 @@ def plan_change(
             f"New solder joints are named {new}1, {new}2, … (before: {old}1, {old}2, …); the "
             "joints of the harnesses keep their names"
         )
+    if not any(t.category for t in before.interface_types) and any(
+        t.category for t in types.interface_types
+    ):  # the first category: say what it does to a colleague on an older seat (UPG-11)
+        plan.lines.append(OLDER_CATEGORY)
     if types.splice_prefix != before.splice_prefix:  # R111
         old, new = before.splice_prefix, types.splice_prefix
         plan.lines.append(

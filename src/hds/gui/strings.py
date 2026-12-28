@@ -580,6 +580,12 @@ PARTS_UNREADABLE: Final = "The parts list cannot be read: {error}"
 # the question boxes
 UNSAVED_TITLE: Final = "Unsaved changes"
 UNSAVED_TEXT: Final = "{name} has changes that are not saved."
+#: before the question when Windows, a setup or the end of the desktop session closes the
+#: Workbench (UPG-16): a person who comes back to the box knows that an update waits on it
+SESSION_END_WINDOWS: Final = "Windows or a setup wants to close Harness Design Studio."
+SESSION_END_DESKTOP: Final = (
+    "The desktop session is ending and wants to close Harness Design Studio."
+)
 WAITING_TITLE: Final = "Pasted rows not added"
 WAITING_TEXT: Final = (
     "{n} pasted wire rows wait in the Wires tab: they are not in the harness. They are lost "
@@ -1779,6 +1785,10 @@ EXPORT_LAST_ELSEWHERE: Final = (
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
+OUTPUTS_NEWER: Final = (
+    "The outputs in this folder were made by a newer version ({first}). Export with HDS "
+    "{version}, or update HDS on this PC: an export here replaces them with older ones."
+)
 # CHK-C08: a plan that the bench filled in is no fault: an export keeps what people wrote
 OUTPUTS_PLAN_FILLED: Final = (
     "{file} was filled in after the export. An export keeps what people wrote in it: it carries "
@@ -2523,6 +2533,15 @@ INTERFACE_NAME_TWICE: Final = (
 INTERFACE_NAME_SPLIT: Final = (
     "Commas separate interface names, so '{name}' is now {n} names: {names}. Undo (Ctrl+Z) keeps "
     "it one name."
+)
+#: the first time a connector gets several interface names (UPG-11, UPG-13): what that does to a
+#: colleague on an older version
+INTERFACE_LIST_OLDER: Final = (
+    "With several interface names on a connector, HDS 6.40 and older cannot open this harness."
+)
+INTERFACE_LIST_OLDER_DEVICE: Final = (
+    "With several interface names on a connector, HDS 6.40 and older cannot read this device, "
+    "nor a harness that takes them from it."
 )
 SAVED_DEVICE: Final = "Saved the device {name} to the library ({file})."
 # Ctrl+Z in a device window; a cleared connector ID; the harnesses a device change concerns
@@ -3866,6 +3885,8 @@ PROP_SAVE_TEAM_OFF: Final = (
     "config/proposal.json cannot be read (see the line under the goals): correct or delete the "
     "file first, so that Save for team does not write over the goals of the team"
 )
+#: after the first Save for team of a project (UPG-11)
+PROP_TEAM_OLDER: Final = "HDS 6.40 and older do not read the team goals."
 PROP_TEAM_SAVED: Final = "Saved for the team in {path}: {goals}."
 PROP_TEAM_NONE: Final = "no goal"
 PROP_TEAM_PROBLEM: Final = "The goals of the team are not used: {problem}"
@@ -4127,6 +4148,16 @@ TYPES_CANCELLED: Final = "Nothing changed."
 TYPES_CHOOSE: Final = "Choose a row first."
 TYPES_THERE: Final = "{key} is already there; use Edit or Rename."
 TYPES_UNREADABLE: Final = "config/types.json cannot be read: {error}"
+#: the status line of the Harness tab while config/types.json cannot be read, and the refusal of
+#: each edit that takes a name or a choice from it (UPG-09)
+TYPES_UNREADABLE_EDITS: Final = (
+    "config/types.json cannot be read: {error} Until it can, new splices and joints, kinds, "
+    "terminations and pigtail codes wait; the other edits and Save work. {todo}"
+)
+TYPES_TODO_UPDATE: Final = "Try the refused action again after the update."
+TYPES_TODO_FIX: Final = (
+    "Fix the file (or undo its last change in Git), then try the refused action again."
+)
 TYPES_SAVE_FIRST: Final = (
     "The block diagram could not be saved, so its types cannot change now (a rename changes "
     "its file too)."
@@ -4515,6 +4546,12 @@ SYS_UNREADABLE: Final = (
     "The block diagram cannot be read: {error}\nFix the file (or undo its last change in Git), "
     "then read it again."
 )
+#: the same when the error says that a newer HDS may have written the file (UPG-08): the first
+#: thing to do is to update, not to edit the file
+SYS_UNREADABLE_NEWER: Final = (
+    "The block diagram cannot be read: {error}\nRead it again after the update. If no newer HDS "
+    "wrote it, fix the file (or undo its last change in Git)."
+)
 SYS_ERRORS: Final = (
     "The block diagram has {n} errors: the status of the links shows after they are fixed "
     "(Check lists them)."
@@ -4525,6 +4562,10 @@ SYS_NO_LINK: Final = (
 )
 SYS_SEVERAL_LINKS: Final = "{a} and {b} have several links ({ids}): double-click the one to build."
 SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
+#: the status line when the block diagram of the project cannot be read (UPG-08): not "shows"
+SYS_OPENED_UNREADABLE: Final = (
+    "The block diagram of {folder} cannot be read: the System tab says why."
+)
 SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"

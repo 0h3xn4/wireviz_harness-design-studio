@@ -193,6 +193,8 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
     if result.modified == [plan] and not others:  # filled in by the bench (CHK-C08)
         return S.OUTPUTS_PLAN_FILLED.format(file=plan)
     first = (result.lines() or [""])[0]
+    if result.newer:  # an export here would replace newer outputs with older ones (UPG-14)
+        return S.OUTPUTS_NEWER.format(first=first, version=result.newer)
     return S.OUTPUTS_OUT_OF_DATE.format(first=first)
 
 

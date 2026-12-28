@@ -279,6 +279,10 @@ def install_text(version: str, windows: bool, docs: bool = False) -> str:
             "same way as the first one (for you only, or for all users). The setup stops when\n"
             "the program is installed in the other way, and changes nothing. The settings, team\n"
             "standards and copies of unsaved work stay.\n"
+            "From the .zip: unpack the new .zip, point your PATH entry at its bin\\ folder and\n"
+            "your shortcuts at the new folder, then delete the old folder. Each .zip unpacks\n"
+            "into a folder of its own, so a PATH entry of the old one keeps starting the old\n"
+            "version.\n"
         )
     else:
         how = (

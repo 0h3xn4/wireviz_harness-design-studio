@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from hds.meta.base import MetaError, _date, _name, _text
+from hds.newer_files import newer
 
 
 @dataclass(frozen=True)
@@ -103,8 +104,10 @@ class Change:
         unknown = sorted(str(k) for k in set(raw) - set(cls.CHECKS))
         if unknown:
             raise MetaError(
-                f"{path}.{unknown[0]}: unknown field {unknown[0]!r}; the fields are "
-                f"{', '.join(cls.CHECKS)}."
+                newer(
+                    f"{path}.{unknown[0]}: unknown field {unknown[0]!r}; the fields are "
+                    f"{', '.join(cls.CHECKS)}."
+                )
             )
         if raw["version"] is None:
             raise MetaError(f"{path}.version: give the version of the change, such as SV001.")

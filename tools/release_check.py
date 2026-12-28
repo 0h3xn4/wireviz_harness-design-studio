@@ -142,6 +142,19 @@ class Checker:
             r.returncode == 0 and parts[:3] == [self.version, WIREVIZ_VERSION, self.version],
             f"rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr[-300:]}",
         )
+        # the licence, the credits and the disclaimer travel with the wheel (LIC-07): a pip
+        # user has neither the User Manual PDF nor the LICENSES folder of a package
+        code = (
+            "import importlib.metadata as m; d = m.distribution('harness-design-studio'); "
+            "print(sorted(p.name for p in d.files or () if 'licenses' in p.parts))"
+        )
+        r = self.run(self.python, "-c", code)
+        self.check(
+            "the distribution holds LICENSE, CREDITS.md and DISCLAIMER.md",
+            r.returncode == 0
+            and all(n in r.stdout for n in ("'LICENSE'", "'CREDITS.md'", "'DISCLAIMER.md'")),
+            f"rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr[-200:]}",
+        )
         if len(parts) > 3:
             where = Path(parts[3]).resolve()
             self.check(

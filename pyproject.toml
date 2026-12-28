@@ -1,7 +1,7 @@
 # One distribution (`hds`), two packages: `wireviz` (the upstream core engine, unchanged) and `hds`
 # (Harness Design Studio, which calls `wireviz.parse()` for every harness).
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]  # project.license-files (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,7 +9,10 @@ name = "harness-design-studio"
 dynamic = ["version"]
 description = "Harness Design Studio: offline harness design on the WireViz core"
 readme = "README.md"
-license = { text = "GPL-3.0-only" }
+license = "GPL-3.0-only"
+# The credits and the disclaimer go with the licence into the wheel (.dist-info/licenses/) and the
+# sdist: a pip user has neither the User Manual PDF nor the LICENSES folder of a package (LIC-07).
+license-files = ["LICENSE", "CREDITS.md", "DISCLAIMER.md"]
 requires-python = ">=3.11"  # 3.10 is end of life (R-BLD-20); upstream WireViz alone needs 3.7
 # Harness Design Studio is maintained here; report problems to this repository (urls below).
 # WireViz, the core engine in src/wireviz, is by Daniel Rojas and the WireViz contributors
@@ -27,7 +30,6 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Topic :: Utilities",
-  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
   "Operating System :: POSIX :: Linux",
   "Operating System :: Microsoft :: Windows :: Windows 10",
   "Operating System :: Microsoft :: Windows :: Windows 11",

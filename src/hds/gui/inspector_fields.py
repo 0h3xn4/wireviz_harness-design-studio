@@ -97,6 +97,12 @@ def split_name_note(old: object, new: object) -> str:
     return ""
 
 
+def became_list(old: object, new: object) -> bool:
+    """Whether a connector that held at most one interface name holds several now (UPG-11): a
+    file that HDS 6.40 and older refuse."""
+    return len(interface_names(_names_value(new))) > 1 >= len(interface_names(_names_value(old)))
+
+
 def _names_value(value: object) -> str | tuple[str, ...] | None:
     if isinstance(value, list | tuple):
         return tuple(str(v) for v in value)

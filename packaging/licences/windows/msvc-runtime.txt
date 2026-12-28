@@ -1,6 +1,12 @@
-Microsoft Visual C++ run time (vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll).
+Microsoft run time files: the Visual C++ run time (vcruntime140.dll, vcruntime140_1.dll,
+msvcp140*.dll, concrt140.dll) and the Universal C Runtime (ucrtbase.dll, api-ms-win-*.dll).
 
-These files are the Microsoft Visual C++ Redistributable run time that the Windows build of
-Graphviz needs. They are Copyright (C) Microsoft Corporation. They are redistributed unchanged,
-with the program that needs them, as the "Distributable Code" of the Microsoft Visual Studio
-licence terms permit. They are not under the licence of this program.
+Where they are: graphviz/bin/ (the Visual C++ run time that the Windows build of Graphviz needs),
+and _internal/, _internal/PySide6/ and _internal/shiboken6/ (the run time that Python, Qt and Qt
+for Python need; PyInstaller collects the Universal C Runtime beside Python, although Windows 10
+and 11 hold it). LICENSES/components.json and the SBOM list each of these files.
+
+They are Copyright (C) Microsoft Corporation. They are redistributed unchanged, with the program
+that needs them, as the "Distributable Code" of the Microsoft Visual Studio licence terms permit
+(LICENSES/Python.txt holds those terms as the Python release for Windows names them). They are
+not under the licence of this program.

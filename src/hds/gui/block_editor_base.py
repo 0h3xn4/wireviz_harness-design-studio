@@ -75,7 +75,7 @@ from hds.block_verify import (
     link_status,
     short,
 )
-from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
+from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, DeviceNames, Diagram
 from hds.config import KINDS_DIR, Config, load_config
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
@@ -200,6 +200,23 @@ def _kinds_key(folder: Path) -> list[tuple[str, int, int]]:
                 name = f"config/{KINDS_DIR}/{kind.name}/{entry.name}"
                 out.append((name, st.st_mtime_ns, st.st_size))
     return out
+
+
+def library_names(config: Path) -> DeviceNames:
+    """The device names of the connector library of the config folder `config` (none: empty),
+    with the device files that cannot be read and why (UPG-12)."""
+    from hds.config import ConfigError, library_folder
+    from hds.library import LibraryError, devices, load_library
+
+    try:
+        folder = library_folder(config) if config.is_dir() else None
+        if folder is None or not folder.is_dir():
+            return DeviceNames()
+        lib = load_library(folder)
+    except (ConfigError, LibraryError, OSError):
+        return DeviceNames()
+    unreadable = {path.stem: why for path, why in lib.problems}
+    return DeviceNames((d.name for d in devices(lib)), unreadable)
 
 
 class DiagramStep(QUndoCommand):
@@ -420,7 +437,7 @@ class EditorBase(QWidget):
     check_dialog: ReportDialog | None
     tie_button: QPushButton | None  # Tie by id… of the Check window (R54)
     ties: TieOffer | None  # what Tie by id… writes (filled by the check)
-    _library: list[str] | None
+    _library: DeviceNames | None
     _lib: Library | None | bool  # False: not read yet
     # the status of the planned interfaces (R26): the Show choice, the harnesses of the folder
     # (read when the status is shown) and the result of the comparison
@@ -1005,20 +1022,11 @@ class EditorBase(QWidget):
         name_controls(box)
         box.exec()
 
-    def library_devices(self) -> list[str]:
-        """The device names of the connector library of the project (empty: none known)."""
+    def library_devices(self) -> DeviceNames:
+        """The device names of the connector library of the project (empty: none known), with
+        the device files that cannot be read and why (UPG-12)."""
         if self._library is None:
-            self._library = []
-            from hds.config import ConfigError, library_folder
-            from hds.library import LibraryError, devices, load_library
-
-            config = self.config_folder() or (self.folder / "config")
-            try:
-                lib = library_folder(config) if config.is_dir() else None
-                if lib is not None and lib.is_dir():
-                    self._library = [d.name for d in devices(load_library(lib))]
-            except (ConfigError, LibraryError, OSError):
-                self._library = []
+            self._library = library_names(self.config_folder() or (self.folder / "config"))
         return self._library
 
     def known_requirements(self) -> tuple[str, ...] | None:

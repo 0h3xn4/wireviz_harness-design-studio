@@ -573,7 +573,32 @@ def _debian_copyrights(app: Path, dest: Path) -> list[str]:
         if src.is_file():
             shutil.copyfile(src, dest / f"{pkg}.copyright")
             copied.append(pkg)
+    common_licences(dest)
     return copied
+
+
+COMMON_LICENCES = Path("/usr/share/common-licenses")
+_COMMON_REF = re.compile(r"/usr/share/common-licenses/([A-Za-z0-9][A-Za-z0-9.+_-]*[A-Za-z0-9+])")
+
+
+def common_licences(dest: Path, source: Path = COMMON_LICENCES) -> list[str]:
+    """Copy each licence text that a Debian copyright file of `dest` gives only by its path on
+    Ubuntu (`/usr/share/common-licenses/GPL-2`) into `dest/common-licenses/` (LIC-08): base-files
+    holds them on Ubuntu, but a LICENSES folder that is copied elsewhere would lose the LGPL-2.1
+    and GPL-2 texts. A text that the build computer lacks stops the build. Returns the names."""
+    names = sorted(
+        {m for f in dest.glob("*.copyright") for m in _COMMON_REF.findall(f.read_text("utf-8"))}
+    )
+    if not names:
+        return []
+    out = dest / "common-licenses"
+    out.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        text = source / name
+        if not text.is_file():
+            raise SystemExit(f"{text} is named by a Debian copyright file but is not there")
+        shutil.copyfile(text, out / name)
+    return names
 
 
 WINDOWS_LICENCE_TEXTS = LICENCE_TEXTS / "windows"
@@ -709,46 +734,183 @@ def _pe_version(path: Path) -> str:
     return ""
 
 
+# The Microsoft run time in _internal/ (beside python3.dll, and in PySide6/ and shiboken6/): the
+# Universal C Runtime that PyInstaller collects, and the Visual C++ run time (LIC-03)
+UCRT_FILES = re.compile(r"(api-ms-win-[a-z0-9-]+|ucrtbase)\.dll", re.IGNORECASE)
+UCRT = "Microsoft Universal C Runtime (UCRT)"
+MSVC = "Microsoft Visual C++ run time"
+MSVC_FILES = re.compile(r"(vcruntime140(_1)?|msvcp140(_[a-z0-9_]+)?|concrt140)\.dll", re.I)
+
+
+def clean_version(text: str) -> str:
+    """`text` when it is a version (it holds a digit), else "": a version resource may hold a
+    placeholder such as VER_FILEVERSION (LIC-05: Expat)."""
+    text = text.strip().replace(", ", ".").replace(",", ".")
+    return text if re.search(r"\d", text) else ""
+
+
+def openssl_version(path: Path) -> str:
+    """The version that the OpenSSL library `path` names in its text (`OpenSSL 3.5.10 1 Dec
+    2026`), else "". `ssl.OPENSSL_VERSION_INFO[:3]` is (3, 5, 0) for 3.5.10: in OpenSSL 3 the
+    patch is the fourth number (LIC-05)."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return ""
+    m = re.search(rb"OpenSSL (\d+\.\d+\.\d+[a-z]?)[ \x00]", data)
+    return m.group(1).decode() if m else ""
+
+
+def pinned_windows_versions(table: Path | None = None) -> dict[str, str]:
+    """The version of each part that packaging/sources-windows.json pins (the copyleft parts
+    of the Windows Graphviz bundle), by part name."""
+    path = table or ROOT / "packaging" / "sources-windows.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(p["part"]): str(p["version"]) for p in data.get("parts", []) if p.get("version")}
+
+
+def windows_components(app: Path) -> list[dict[str, object]]:
+    """The native parts of a Windows folder besides Python, one entry per part with its files
+    (LIC-05: GLib was listed four times): Graphviz with the version of dot, each library of
+    its bundle with the file version of its DLLs (else the version that sources-windows.json
+    pins), OpenSSL with the version in libcrypto, and the Microsoft run time files anywhere in
+    the folder (LIC-03). Paths are relative to the folder."""
+    bin_dir = app / "graphviz" / "bin"
+    pinned = pinned_windows_versions()
+    parts: dict[str, dict[str, object]] = {}
+
+    def add(name: str, licence: str, rel: str, version: str = "") -> None:
+        comp = parts.setdefault(
+            name,
+            {
+                "kind": "generic",
+                "name": name,
+                "version": "",
+                "licence": licence,
+                "files": [],
+            },  # fmt: skip
+        )
+        files = comp["files"]
+        assert isinstance(files, list)
+        if rel not in files:
+            files.append(rel)
+        if version and not comp["version"]:
+            comp["version"] = version
+
+    add("Graphviz", "EPL-1.0", "graphviz/bin/dot.exe", dot_version(bin_dir / "dot.exe"))
+    for f in sorted(bin_dir.iterdir(), key=lambda x: x.name.lower()):
+        entry = windows_licence(f.name)
+        if entry is None:
+            continue
+        part, spdx, _texts = entry
+        version = "" if part == "Graphviz" else clean_version(_pe_version(f))
+        add(part, spdx, f"graphviz/bin/{f.name}", version)
+    for f in sorted(app.rglob("*.dll"), key=lambda x: x.relative_to(app).as_posix().lower()):
+        rel = f.relative_to(app).as_posix()
+        if rel.startswith("graphviz/"):
+            continue
+        if f.name.lower().startswith("libcrypto"):
+            add("OpenSSL", "Apache-2.0", rel, openssl_version(f))
+        elif UCRT_FILES.fullmatch(f.name):
+            add(UCRT, "LicenseRef-MSVC-Redistributable", rel, clean_version(_pe_version(f)))
+        elif MSVC_FILES.fullmatch(f.name):
+            add(MSVC, "LicenseRef-MSVC-Redistributable", rel)
+    for name, comp in parts.items():
+        if not comp["version"] and name in pinned:
+            comp["version"] = pinned[name]
+    if "OpenSSL" in parts and not parts["OpenSSL"]["version"]:
+        import ssl
+
+        m = re.search(r"OpenSSL (\S+)", ssl.OPENSSL_VERSION)
+        parts["OpenSSL"]["version"] = m.group(1) if m else ""
+    return list(parts.values())
+
+
+PYINSTALLER_BOOTLOADER = "PyInstaller bootloader"
+PILLOW_LIBS = "Pillow bundled libraries (pillow.libs)"
+ICU = "ICU (International Components for Unicode)"
+MESA = "Mesa llvmpipe with LLVM (opengl32sw.dll)"
+
+
+def _icu_version(lib: Path) -> str:
+    """The version of the ICU library `lib` (libicuuc.so.73 holds `73.2`), else its major."""
+    major = lib.name.split(".so.", 1)[-1].split(".")[0]
+    try:
+        m = re.search(rb"(?<![0-9.])" + re.escape(major.encode()) + rb"\.\d+(?:\.\d+)?\x00",
+                      lib.read_bytes())  # fmt: skip
+    except OSError:
+        m = None
+    return m.group(0)[:-1].decode() if m else major
+
+
+def _deb_licence(pkg: str, doc: Path = Path("/usr/share/doc")) -> str:
+    """The first `License:` of the Debian copyright file of `pkg`, else "" (LIC-06: the SBOM
+    gave the Ubuntu parts no licence)."""
+    try:
+        text = (doc / pkg / "copyright").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    m = re.search(r"^License:[ \t]*(\S[^\n]*)", text, re.M)
+    return m.group(1).strip() if m else ""
+
+
+def extra_components(app: Path, windows: bool, pyinstaller: str = "") -> list[dict[str, object]]:
+    """The native parts of the folder that come with the Python packages and the freeze, which
+    the lists did not name (LIC-06): the PyInstaller bootloader of each program, the libraries
+    of Pillow's wheel (pillow.libs), ICU of the Qt wheel (Linux) and Mesa with LLVM
+    (opengl32sw.dll, Windows). Paths are relative to the folder."""
+    out: list[dict[str, object]] = []
+    suffix = ".exe" if windows else ""
+    exes = sorted(p.name for p in app.glob(f"harness-design-studio*{suffix}") if p.is_file())
+    if windows:
+        exes = [e for e in exes if e.endswith(".exe")]
+    if exes:
+        out.append({"kind": "generic", "name": PYINSTALLER_BOOTLOADER, "version": pyinstaller,
+                    "licence": "GPL-2.0-or-later WITH Bootloader-exception",
+                    "files": exes})  # fmt: skip
+    for folder in sorted(app.rglob("pillow.libs")):
+        files = sorted(f.relative_to(app).as_posix() for f in folder.iterdir() if f.is_file())
+        if files:
+            out.append({"kind": "generic", "name": PILLOW_LIBS, "version": "",
+                        "licence": "see LICENSES/python-packages/pillow (its LICENSE names each)",
+                        "files": files})  # fmt: skip
+    icu = sorted(app.rglob("libicu*.so.*"))
+    if icu:
+        uc = next((f for f in icu if f.name.startswith("libicuuc.so.")), icu[0])
+        out.append({"kind": "generic", "name": ICU, "version": _icu_version(uc),
+                    "licence": "Unicode-3.0",
+                    "files": [f.relative_to(app).as_posix() for f in icu]})  # fmt: skip
+    for gl in sorted(app.rglob("opengl32sw.dll")):
+        out.append({"kind": "generic", "name": MESA, "version": clean_version(_pe_version(gl)),
+                    "licence": "MIT AND NCSA",
+                    "files": [gl.relative_to(app).as_posix()]})  # fmt: skip
+    return out
+
+
 def native_components(app: Path, windows: bool) -> dict[str, object]:
     """The native parts of the frozen folder, for LICENSES/components.json and the SBOM (AUD-45):
     Python; on Linux the Ubuntu package and version of each bundled library and of Graphviz (a
     file counts when it is the same as the file of that package); on Windows Graphviz with the
-    project, licence and file version of each DLL, and OpenSSL libcrypto."""
+    project, licence and file version of each DLL, OpenSSL libcrypto and the Microsoft run time
+    (`windows_components`)."""
     import platform
-    import ssl
 
     comps: list[dict[str, object]] = [
         {"kind": "generic", "name": "CPython", "version": platform.python_version(),
          "licence": "PSF-2.0", "files": ["_internal (the Python run time)"]},
     ]  # fmt: skip
+    try:
+        from importlib import metadata
+
+        pyinstaller = metadata.version("pyinstaller")
+    except Exception:  # noqa: BLE001  (not installed: a test of the lists)
+        pyinstaller = ""
+    comps += extra_components(app, windows, pyinstaller)
     if windows:
-        bin_dir = app / "graphviz" / "bin"
-        comps.append(
-            {
-                "kind": "generic",
-                "name": "Graphviz",
-                "version": dot_version(bin_dir / "dot.exe"),
-                "licence": "EPL-1.0",
-                "files": [],
-            }  # fmt: skip
-        )
-        for f in sorted(bin_dir.iterdir(), key=lambda x: x.name.lower()):
-            entry = windows_licence(f.name)
-            if entry is None:
-                continue
-            part, spdx, _texts = entry
-            if part == "Graphviz":
-                files = comps[1]["files"]
-                assert isinstance(files, list)
-                files.append(f"graphviz/bin/{f.name}")
-                continue
-            comps.append({"kind": "generic", "name": part, "version": _pe_version(f),
-                          "licence": spdx, "files": [f"graphviz/bin/{f.name}"]})  # fmt: skip
-        crypto = sorted(p.name for p in app.rglob("libcrypto*.dll"))
-        if crypto:
-            v = ".".join(str(x) for x in ssl.OPENSSL_VERSION_INFO[:3])
-            comps.append({"kind": "generic", "name": "OpenSSL", "version": v,
-                          "licence": "Apache-2.0", "files": crypto})  # fmt: skip
+        comps += windows_components(app)
         return {"format": "hds-native-components", "version": 1, "platform": "windows",
                 "components": comps}  # fmt: skip
     packages: dict[str, dict[str, object]] = {}
@@ -768,6 +930,7 @@ def native_components(app: Path, windows: bool) -> dict[str, object]:
         pkg, ver, source, source_ver = owner
         comp = packages.setdefault(pkg, {"kind": "deb", "name": pkg, "version": ver,
                                          "source": source, "source_version": source_ver,
+                                         "licence": _deb_licence(pkg),
                                          "files": []})  # fmt: skip
         listed = comp["files"]
         assert isinstance(listed, list)
@@ -813,6 +976,14 @@ WINDOWS_SOURCES: dict[str, str] = {
     "Brotli": "https://github.com/google/brotli",
     "OpenSSL": "https://github.com/openssl/openssl (the tag openssl-<version>)",
     "Microsoft Visual C++ run time": "no source code (Microsoft redistributable files)",
+    UCRT: "no source code (Microsoft redistributable files; part of Windows 10 and 11)",
+}
+# The source code of the native parts that come with the Python wheels (`extra_components`)
+WHEEL_SOURCES: dict[str, str] = {
+    PILLOW_LIBS: "the Pillow wheel and its build scripts: https://github.com/python-pillow/Pillow",
+    ICU: "https://github.com/unicode-org/icu/releases (the release of the version)",
+    MESA: "https://archive.mesa3d.org/ and https://releases.llvm.org/ (the versions that "
+    "qt-third-party.txt names)",
 }
 # The Qt for Python wheels hold the Qt libraries of their own version.
 QT_DISTS = frozenset({"pyside6-essentials", "pyside6", "shiboken6"})
@@ -873,11 +1044,18 @@ def sources_text(
         )
     comps = components.get("components", [])
     assert isinstance(comps, list)
+    wheel = [c for c in comps if str(c.get("name")) in WHEEL_SOURCES]
+    if wheel:
+        lines += ["", "Native libraries of the Python wheels"]
+        for comp in wheel:
+            ver = str(comp.get("version") or "")
+            name = str(comp["name"])
+            lines.append(f"- {name}{' ' + ver if ver else ''}: {WHEEL_SOURCES[name]}")
     if components.get("platform") == "windows":
         lines += ["", "Graphviz and the libraries of its Windows release (graphviz/bin)"]
         for comp in comps:
             name = str(comp.get("name", ""))
-            if name == "CPython":
+            if name in ("CPython", PYINSTALLER_BOOTLOADER) or name in WHEEL_SOURCES:
                 continue
             home = WINDOWS_SOURCES.get(name, "")
             if not home:
@@ -934,6 +1112,24 @@ def _python_licence() -> Path | None:
     return None
 
 
+PYTHON_NOTICES = LICENCE_TEXTS / "python"
+
+
+def python_incorporated(licence: str, version: tuple[int, int] | None = None) -> str:
+    """The notices of the code compiled into Python (libmpdec, HACL*, expat, ...: the chapter
+    "Licenses and Acknowledgements for Incorporated Software" of CPython) to append to its
+    licence text `licence`, which lacks them in both builds that are frozen (LIC-04); "" when
+    `licence` holds them already. A Python with no such file in packaging/licences/python/
+    stops the build: copy the chapter of its Doc/license.rst there first."""
+    if "libmpdec" in licence:
+        return ""
+    major, minor = version or sys.version_info[:2]
+    path = PYTHON_NOTICES / f"incorporated-{major}.{minor}.txt"
+    if not path.is_file():
+        raise SystemExit(f"{path} is missing: the notices of the code compiled into Python")
+    return "\n\n" + path.read_text(encoding="utf-8")
+
+
 QT_NOTICES = LICENCE_TEXTS / "qt"
 
 
@@ -987,6 +1183,8 @@ def collect_licences(app: Path, windows: bool) -> None:
     if py is None:
         raise SystemExit("the licence text of Python was not found")
     shutil.copyfile(py, lic / "Python.txt")
+    with (lic / "Python.txt").open("a", encoding="utf-8") as out:
+        out.write(python_incorporated(py.read_text(encoding="utf-8", errors="replace")))
     subprocess.run([sys.executable, str(ROOT / "tools" / "collect_licences.py"),
                     "--dest", str(lic / "python-packages")], check=True)  # fmt: skip
     # the third-party code inside the Qt libraries, as Qt names it for the version of this build
@@ -1015,8 +1213,12 @@ def collect_licences(app: Path, windows: bool) -> None:
             "- Graphviz for Windows and the libraries that it loads (cairo, pango, GLib, ...):\n"
             "  graphviz-windows/README.txt names each program and DLL, its project, its licence\n"
             "  and the licence texts in graphviz-windows/.\n"
+            "- The Microsoft run time files (Visual C++ and the Universal C Runtime) in\n"
+            "  graphviz/bin/ and _internal/: graphviz-windows/msvc-runtime.txt.\n"
             if windows
-            else "- The libraries from Ubuntu: ubuntu/<package>.copyright (Debian copyright).\n"
+            else "- The libraries from Ubuntu: ubuntu/<package>.copyright (Debian copyright); the\n"
+            "  licence texts that they name as /usr/share/common-licenses/<name> are in\n"
+            "  ubuntu/common-licenses/.\n"
         )
         + "- components.json: the native parts of this folder with their versions (for the SBOM).\n"
         + "- SOURCES.txt: the version of each part and where its source code is.\n"
