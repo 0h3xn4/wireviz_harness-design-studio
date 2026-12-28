@@ -21,9 +21,10 @@ from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QFontMetrics,
+    QFontMetricsF,
     QKeyEvent,
     QKeySequence,
+    QResizeEvent,
     QShortcut,
     QShowEvent,
 )
@@ -534,22 +535,75 @@ class TextView(QPlainTextEdit):
         return margins.left() + margins.right() + 2 * doc
 
     def text(self) -> str:
-        """The text as it was given (`toPlainText` has a space on each empty line)."""
+        """The text as it was given (on Windows `toPlainText` has a space on each empty line
+        and a line break where a long line wraps)."""
         return self._text
 
     def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
         self._text = text
-        metrics = QFontMetrics(self.font())
-        width = self._line_width() - metrics.averageCharWidth()  # some room for the layout
+        self._broken_at = -1
+        self._show_text()
+
+    def _room(self) -> int:
+        """The width that a line may take, in pixels: a line of `TEXT_VIEW_CHARS` characters,
+        or less in a field that is narrower. Once the field has its size, the width of its
+        view less the margins of the text (and less the room of the scroll bar when it does not
+        show, so that a scroll bar that comes or goes breaks no line again): the frame and the
+        padding of the theme made the view narrower than the line, and Qt wrapped three lines
+        of About once more on Windows (W422-02)."""
+        doc = 2 * int(self.document().documentMargin())
+        room = self._line_width()
+        if self.isVisible() and self.viewport().width() > doc:
+            bar = self.verticalScrollBar()
+            hidden = 0 if bar.isVisible() else bar.sizeHint().width()
+            room = min(room, self.viewport().width() - doc - hidden)
+        return room - 2  # some room for the rounding of the layout
+
+    def _show_text(self) -> None:
+        """Show the text (`shown_text`), with the lines broken for the room of now; the caret
+        stays at the same character of the text."""
+        room = self._room()
+        if room == self._broken_at:
+            return
+        self._broken_at = room
+        metrics = QFontMetricsF(self.font())
+        before = self.toPlainText()[: self.textCursor().position()]
+        letters = sum(not c.isspace() for c in before)  # the breaks add white space only
         self.setPlainText(
-            shown_text(text, fits=lambda line: metrics.horizontalAdvance(line.rstrip()) <= width)
+            shown_text(
+                self._text,
+                windows=WINDOWS,
+                fits=lambda line: metrics.horizontalAdvance(line.rstrip()) <= room,
+            )
         )
+        if letters:
+            shown, n, at = self.toPlainText(), 0, 0
+            while at < len(shown) and n < letters:
+                n += not shown[at].isspace()
+                at += 1
+            cursor = self.textCursor()
+            cursor.setPosition(at)
+            self.setTextCursor(cursor)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt name)
-        """A new font (a new text size of the theme): the lines are broken again (Windows)."""
+        """A new font (a new text size of the theme): a new width, and on Windows the lines
+        are broken again."""
         super().changeEvent(event)
-        if event.type() == QEvent.Type.FontChange and WINDOWS and hasattr(self, "_text"):
-            self.setText(self._text)
+        if event.type() == QEvent.Type.FontChange and hasattr(self, "_text"):
+            bar = self.verticalScrollBar().sizeHint().width()
+            self.setMinimumWidth(self._line_width() + bar + self._frame())
+            if WINDOWS:
+                self._show_text()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if WINDOWS and hasattr(self, "_text"):
+            self._show_text()
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
+        super().showEvent(event)
+        if WINDOWS and hasattr(self, "_text"):
+            self._show_text()  # the view has its real width now
 
     def _need(self, width: int) -> int:
         """The height that the whole text needs at the width `width`."""

@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
 
 from hds import manual
 from hds.gui import strings as S
-from hds.gui.a11y import announce
+from hds.gui.a11y import announce, screen_reader_running
 from hds.gui.dialogs import WINDOWS, Dialog, note_label
 from hds.gui.theme import current_theme
 
@@ -216,6 +216,7 @@ class Page(QTextEdit):
         self._pictures: list[tuple[int, QImage]] = []  # (position, picture) of the page
         self._fitted = -1  # the width the pictures were fitted to
         self._hovered = ""  # the link under the mouse
+        self._pressed = ""  # the link under the mouse when the button went down
         # the section shown at the top, until the person scrolls: a new width (the window
         # resized, the pictures fitted) moves the text, and the section stays in view
         self.pinned = ""
@@ -418,13 +419,22 @@ class Page(QTextEdit):
             shape = Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.IBeamCursor
             self.viewport().setCursor(shape)
 
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt name)
+        self._pressed = ""
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = self.anchorAt(event.position().toPoint())
+        super().mousePressEvent(event)
+
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt name)
         super().mouseReleaseEvent(event)
-        if event.button() == Qt.MouseButton.LeftButton and not self.textCursor().hasSelection():
-            href = self.anchorAt(event.position().toPoint())
-            if href:
-                self.anchorClicked.emit(QUrl(href))
-                return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        href = self.anchorAt(event.position().toPoint())
+        if href and href == self._pressed:  # pressed and let go on the same link: a click
+            self._pressed = ""
+            self.anchorClicked.emit(QUrl(href))
+            return
+        if not self.textCursor().hasSelection():
             image = self.picture_at(event.position())
             if image is not None:
                 self.show_picture(image)
@@ -481,8 +491,40 @@ class Page(QTextEdit):
         self.pinned = ""
         super().wheelEvent(event)
 
+    def by_paragraph(self) -> bool:
+        """Whether Up and Down move by paragraph: on Windows, while a screen reader runs. Qt's UI
+        Automation (6.12.1) gives the whole paragraph as the line at the caret, so NVDA read a
+        paragraph of three screen lines three times, once at each Down (W422-01); a step of one
+        paragraph is read once. Without a screen reader, and on Linux (Orca gets the screen
+        line), the arrows move by screen line."""
+        return WINDOWS and screen_reader_running()
+
+    def step_paragraph(self, down: bool, keep: bool = False) -> None:
+        """The caret at the start of the next paragraph (`down`), or of this one, or of the one
+        before; `keep` selects from where it was (Shift)."""
+        mode = QTextCursor.MoveMode.KeepAnchor if keep else QTextCursor.MoveMode.MoveAnchor
+        cursor = self.textCursor()
+        if down:
+            if not cursor.movePosition(QTextCursor.MoveOperation.NextBlock, mode):
+                cursor.movePosition(QTextCursor.MoveOperation.End, mode)
+        elif cursor.positionInBlock() > 0:
+            cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock, mode)
+        else:
+            cursor.movePosition(QTextCursor.MoveOperation.PreviousBlock, mode)
+        self.setTextCursor(cursor)
+        self.ensureCursorVisible()
+
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
         self.pinned = ""
+        mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        if (
+            event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)
+            and mods in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier)
+            and self.by_paragraph()
+        ):
+            down = event.key() == Qt.Key.Key_Down
+            self.step_paragraph(down, keep=mods == Qt.KeyboardModifier.ShiftModifier)
+            return
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             href = self.link_at_cursor()
             if href:

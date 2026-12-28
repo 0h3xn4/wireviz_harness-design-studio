@@ -106,7 +106,7 @@ def test_win42_05_each_empty_line_of_a_text_window_holds_a_space(qtbot: object) 
         assert all(b for b in blocks[:-1]), blocks  # no empty line before the last one
     else:
         assert blocks == text.split("\n")  # the text as it is
-    assert "".join(b.strip() for b in blocks) == "".join(text.split())
+    assert "".join("".join(b.split()) for b in blocks) == "".join(text.split())
     assert view.text() == text  # the text as given, for whoever asks the window
 
 
