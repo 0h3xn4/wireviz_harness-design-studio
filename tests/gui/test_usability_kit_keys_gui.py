@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
@@ -127,7 +128,8 @@ def test_list_the_project_changes_by_keys_as_the_se_day_says(
     first = dialog.folder.edit  # the first Tab stop: the focus starts in it
     assert _tab_stops(dialog, first) == [first]
     assert first.text() == str(copy)  # the project of the System tab
-    assert _tab_stops(first, dialog.rev)[-1] is dialog.rev
+    # Tab twice, as the guide says: the first Tab goes to Choose… (HF10-22)
+    assert _tab_stops(first, dialog.rev) == [dialog.folder.button, dialog.rev]
     assert dialog.rev.currentText() == "review-1"  # the newest tag
     line = dialog.rev.lineEdit()
     assert line is not None
@@ -175,7 +177,7 @@ def test_propose_the_gps_harnesses_by_keys_as_the_se_day_says(qtbot: Any, copy: 
     Fewest harnesses; the proposal is W108 (IF-17, IF-19) and W109 (IF-18) with IF-19 not
     judged; Enter does not create, and Tab reaches Create 2."""
     from hds.gui.block_editor import BlockEditor
-    from hds.gui.proposal_dialog import ProposeDialog
+    from hds.gui.proposal_dialog import ProposePanel
 
     _gps_links(copy)
     blocks = BlockEditor(copy, lock_files=False)
@@ -184,7 +186,7 @@ def test_propose_the_gps_harnesses_by_keys_as_the_se_day_says(qtbot: Any, copy: 
     blocks.read_harnesses()
     facts = blocks.proposal_facts()
     assert facts is not None
-    dialog = ProposeDialog(copy, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
+    dialog = ProposePanel(copy, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
     qtbot.addWidget(dialog)
     dialog.show()
 
@@ -230,8 +232,9 @@ def test_propose_the_gps_harnesses_by_keys_as_the_se_day_says(qtbot: Any, copy: 
     QTest.keyClick(goals, Qt.Key.Key_Return)
     assert dialog.isVisible()  # Enter never creates
     assert _tab_stops(goals, dialog.ok, most=20)[-1] is dialog.ok
-    assert dialog.ok.text() == "Create 2" and dialog.ok.isEnabled()
-    dialog.reject()
+    assert dialog.ok.accessibleName() == "Create 2" and dialog.ok.isEnabled()
+    assert QKeySequence.mnemonic(dialog.ok.text()).toString() == "Alt+C"  # HF10-14
+    dialog.close_panel()
 
 
 def test_the_types_window_takes_the_category_by_keys_as_the_se_day_says(

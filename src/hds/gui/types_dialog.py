@@ -621,6 +621,7 @@ class TypesDialog(Dialog):
         super().__init__(S.TYPES_TITLE, parent)
         self.folder = Path(folder)
         self.config_dir = Path(config_dir)
+        self.safe_plan = False  # the change asked now only adds or changes values (HF10-12)
         self.box.addWidget(note_label(S.TYPES_NOTE.format(config=self.config_dir)))
         # the joint and the splice name prefixes (R104 TPL-21, R111): fields of the file, not
         # sections; in a box of their own above the sections, so that they do not read as rows
@@ -955,21 +956,28 @@ class TypesDialog(Dialog):
         return text if ok and text else None
 
     def confirm(self, lines: list[str]) -> bool:
+        """True when the person chooses **Change**. While `safe_plan` is True the plan only adds
+        or changes values (Add, Edit, Set prefix), so Enter takes **Change**, as Enter, Enter
+        does in the other forms (HF10-12: it picked Cancel, and the change was dropped with one
+        small line); a rename or a remove keeps Cancel as the default."""
+        safe = self.safe_plan
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.TYPES_CONFIRM_TITLE)
         box.setText(S.TYPES_CONFIRM_TEXT)
         box.setInformativeText("\n".join(lines))
         go = box.addButton(S.TYPES_CONFIRM, QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go if safe else cancel)
+        box.setEscapeButton(cancel)
         name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
     # ---- the changes -------------------------------------------------------------------------
-    def _run(self, make: object, select: str | None = None) -> bool:
-        """Make the plan (`make()`), show it, write it when the person says so."""
+    def _run(self, make: object, select: str | None = None, safe: bool = False) -> bool:
+        """Make the plan (`make()`), show it, write it when the person says so (`safe`: the
+        plan only adds or changes values, so **Change** is the default button)."""
         try:
             plan = make()  # type: ignore[operator]
         except (types_edit.TypesEditError, TypesError, OSError, ValueError) as exc:
@@ -979,7 +987,12 @@ class TypesDialog(Dialog):
             self.outcome.setText(S.TYPES_NOTHING)
             return False
         lines = list(types_edit.lines_of(plan))
-        if not self.confirm(lines):
+        self.safe_plan = safe
+        try:
+            go = self.confirm(lines)
+        finally:
+            self.safe_plan = False
+        if not go:
             self.outcome.setText(S.TYPES_CANCELLED)
             return False
         try:
@@ -1013,7 +1026,7 @@ class TypesDialog(Dialog):
         except TypesError as exc:  # HF6-19: refuses `eqm` beside `EQM`
             self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
             return False
-        return self._run(self._change(types), new.key)
+        return self._run(self._change(types), new.key, safe=True)
 
     def _bare(self, new: Item, old: Item | None = None) -> Item:
         """`new` with the `alone_on_box` of `old` (none for a new entry): the tick of a harness
@@ -1044,7 +1057,7 @@ class TypesDialog(Dialog):
             return False
         # a cancelled or refused change keeps the typed text, so closing still asks about it;
         # a done Set shows the file value (reload), as a Discard does (HF7-16)
-        return self._run(self._change(types))
+        return self._run(self._change(types), safe=True)
 
     def set_splice_prefix(self, text: str | None = None) -> bool:
         """**Set prefix** of splices: the first letters of the name of a new splice
@@ -1057,7 +1070,7 @@ class TypesDialog(Dialog):
             return False
         # a cancelled or refused change keeps the typed text, so closing still asks about it;
         # a done Set shows the file value (reload), as a Discard does (HF7-16)
-        return self._run(self._change(types))
+        return self._run(self._change(types), safe=True)
 
     def _prefix_row(
         self, grid: QGridLayout, row: int, label: str, tip: str, apply: Callable[[], bool]
@@ -1120,7 +1133,7 @@ class TypesDialog(Dialog):
         except TypesError as exc:
             self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
             return False
-        return self._run(self._change(types), new.key)
+        return self._run(self._change(types), new.key, safe=True)
 
     def rename(self) -> bool:
         x = self.selected()

@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """REQ-GUI-19: the (auto) pin role. With a reviewed `role_map` in `config/naming.json`, the
 Inspector and the Role column of the pin table show the role that the map gives a signal name,
-as `return (auto)`, for a pin with no stated role. It is a hint: nothing is written until the
-person types the role. EXAMPLE data only."""
+as `return? (proposed, not stated)` (HF10-09: `return (auto)` read as a value), for a pin with
+no stated role. It is a hint: nothing is written until the person types the role. EXAMPLE data
+only."""
 
 from __future__ import annotations
 
@@ -43,13 +44,13 @@ def test_the_inspector_shows_the_role_as_auto(store: DocStore) -> None:
     inspector = Inspector(store, roles=lambda: TABLE)
     store.select([pin_id("J1", "1")])
     line = _role_line(inspector)
-    assert line.text() == "" and line.placeholderText() == "power (auto)"
+    assert line.text() == "" and line.placeholderText() == "power? (proposed, not stated)"
     assert line.toolTip() == S.AUTO_ROLE_TIP
     assert store.doc.meta.pin("J1", "1").role is None  # not written
     store.select([pin_id("J1", "2")])
     assert _role_line(inspector).placeholderText() == S.NOT_GIVEN
     store.select([pin_id("J1", "3")])
-    assert _role_line(inspector).placeholderText() == "return (auto)"
+    assert _role_line(inspector).placeholderText() == "return? (proposed, not stated)"
     assert inspector.set_value("role", "shield")  # the person states a role
     assert store.doc.meta.pin("J1", "3").role == "shield"
     assert _role_line(inspector).text() == "shield"
@@ -68,7 +69,7 @@ def test_the_pin_table_shows_the_role_as_a_hint(qtbot: object, store: DocStore) 
     qtbot.addWidget(d)  # type: ignore[attr-defined]
     m = d.model
     cell = m.index(0, ROLE)
-    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power? (proposed, not stated)"
     assert m.data(cell, Qt.ItemDataRole.EditRole) == ""  # an edit starts empty
     assert m.data(cell, Qt.ItemDataRole.ToolTipRole) == S.AUTO_ROLE_TIP
     assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is not None
@@ -83,7 +84,7 @@ def test_the_pin_table_shows_the_role_as_a_hint(qtbot: object, store: DocStore) 
     assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power"
     assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is None
     store.undo_stack.undo()
-    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power? (proposed, not stated)"
 
 
 def _copy_key() -> QKeyEvent:
@@ -106,4 +107,4 @@ def test_the_window_reads_the_reviewed_role_map(window: MainWindow, tmp_path: Pa
     window.store.select([pin_id("J1", "3")])
     assert window.inspector.auto_role() == "return"
     dialog = window.show_pin_table("J1")
-    assert dialog.model.data(dialog.model.index(2, ROLE)) == "return (auto)"
+    assert dialog.model.data(dialog.model.index(2, ROLE)) == "return? (proposed, not stated)"

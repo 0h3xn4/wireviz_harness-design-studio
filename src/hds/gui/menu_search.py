@@ -5,10 +5,13 @@
 With a menu open, the letters typed within a short pause go to the first enabled entry whose
 text starts with them ("Ex" to Export…, case and the `&` of a mnemonic ignored). The entry is
 made active as by the arrow keys, never run, and a submenu is not opened: Enter runs the entry,
-Right opens the submenu. The same letter again goes to the next entry that starts with it, and
-a whole name to the entry of that name ("wire" to *Wire*, also below *Wires*). A first letter
-that no entry starts with but an enabled entry underlines is left to Qt, so an underlined letter
-still works there; Alt+letter on the menu bar is not touched.
+Right opens the submenu. HF10-19: when the entry was reached by its underlined letter (`T` of
+*Type of a new link*, which no other entry underlines) and the next letter goes to no entry of
+the menu, that letter opens the submenu and goes on into it, as in any menu (`Alt+G`, `T`, `D`);
+`Hi` still goes to *Highlight*. The same letter again goes to the next entry that starts with
+it, and a whole name to the entry of that name ("wire" to *Wire*, also below *Wires*). A first
+letter that no entry starts with but an enabled entry underlines is left to Qt, so an underlined
+letter still works there; Alt+letter on the menu bar is not touched.
 
 HF8-05: letters that no enabled entry starts with (a typo, or the word of a greyed entry such as
 *Undo* with nothing to undo) jump nowhere: no entry is active, so Enter runs nothing, a tip at
@@ -122,6 +125,14 @@ def _underlined_only(menu: QMenu, typed: str) -> bool:
     )
 
 
+def _opens_by_underline(menu: QMenu, found: QAction, typed: str) -> bool:
+    """`found` has a submenu and `typed` is its underlined letter, which no other enabled entry of
+    `menu` underlines (HF10-19)."""
+    if found.menu() is None or _mnemonic(found) != typed:
+        return False
+    return sum(1 for a in _entries(menu) if _mnemonic(a) == typed) == 1
+
+
 class MenuSearch(QObject):
     """The event filter of the menus: one for the whole program (only one menu takes keys at a
     time), with the letters typed so far and the menu they were typed in."""
@@ -132,6 +143,8 @@ class MenuSearch(QObject):
         self._menu: QMenu | None = None
         self._last = 0.0
         self._tip: QMenu | None = None  # the menu that shows the tip "no entry"
+        # the entry with a submenu that its underlined letter made active (HF10-19)
+        self._underlined: QAction | None = None
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if not isinstance(watched, QMenu):
@@ -140,6 +153,7 @@ class MenuSearch(QObject):
         if kind in (QEvent.Type.Show, QEvent.Type.Hide):
             if watched is self._menu:
                 self.typed = ""  # a menu opened again starts from no letters
+                self._underlined = None
             if watched is self._tip:
                 self._hide_tip()
             return False
@@ -168,6 +182,9 @@ class MenuSearch(QObject):
             return not menu.style().styleHint(hint, None, menu)
         typed = (self.typed if going_on else "") + text.casefold()
         found, typed, greyed = _search(menu, typed)
+        underlined, self._underlined = self._underlined, None
+        if found is None and underlined is not None and menu.activeAction() is underlined:
+            return self._into_submenu(menu, underlined, event)
         if found is None and not going_on and _underlined_only(menu, typed):
             self.typed = ""
             return False  # no entry starts with it, but an enabled one underlines it: Qt's key
@@ -180,6 +197,22 @@ class MenuSearch(QObject):
             return True
         self._hide_tip()
         go_to(menu, found)
+        if len(typed) == 1 and _opens_by_underline(menu, found, typed):
+            self._underlined = found
+        return True
+
+    def _into_submenu(self, menu: QMenu, action: QAction, event: QKeyEvent) -> bool:
+        """Open the submenu of `action` (as Right does) and give it the key `event`: the letter
+        after an underlined letter goes on into the submenu (HF10-19)."""
+        self.typed = ""
+        self._hide_tip()
+        QApplication.sendEvent(
+            menu, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+        )
+        sub = action.menu()
+        if isinstance(sub, QMenu) and sub.isVisible():
+            key = QKeyEvent(QEvent.Type.KeyPress, event.key(), event.modifiers(), event.text())
+            QApplication.sendEvent(sub, key)
         return True
 
     def _nothing(self, menu: QMenu, typed: str, greyed: QAction | None) -> None:

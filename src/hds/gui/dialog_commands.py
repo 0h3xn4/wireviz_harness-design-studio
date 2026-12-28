@@ -809,7 +809,12 @@ class DialogCommands(EditCommands):
         Plan the system)."""
         page = self.tabs.currentWidget()
         if page is self.system:
-            return TAB_TOPICS["system" if self.system.editor is not None else "system_empty"]
+            editor = self.system.editor
+            panel = None if editor is None else editor.proposal_panel
+            held = self.focusWidget()
+            if panel is not None and held is not None and panel.isAncestorOf(held):
+                return TAB_TOPICS["propose"]  # Propose harnesses… beside the canvas (HF10-13)
+            return TAB_TOPICS["system" if editor is not None else "system_empty"]
         if page is self.harness_page:
             shown = self.harness_page.currentWidget()
             if shown is self.overview:  # the connection overview has a part of its own (HF6-22)
