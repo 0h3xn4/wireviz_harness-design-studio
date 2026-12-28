@@ -14,10 +14,14 @@ def script():
     say("=== About by its action")  # noqa: F405
     QTimer.singleShot(0, about.trigger)
     yield 4000
-    take_foreground()  # noqa: F405
+    d = w.dialogs.get("about")
+    if not ours_foreground():  # noqa: F405
+        _send([_ki(0x12, False), _ki(0x12, True)])  # noqa: F405
+        user32.SetForegroundWindow(int(d.winId()))  # noqa: F405
+        d.activateWindow()
+        d.text.setFocus()
     yield 800
     focus("About open")  # noqa: F405
-    d = w.dialogs.get("about")
     say("blocks:", d.text.document().blockCount(), "lines of text:", len(d.text.text().split("\n")))  # noqa: F405
     yield ck("about-00", "caret")  # noqa: F405
     for n in range(1, 40):
