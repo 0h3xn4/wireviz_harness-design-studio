@@ -258,3 +258,61 @@ def test_which_folders_are_read_beside_by_number_and_size() -> None:
     assert not hr.many_harnesses((("H001.yml", 0, 100), *others))
     many = tuple((f"H{n:03}.yml", 0, 10) for n in range(hr.IN_WINDOW + 1))
     assert hr.many_harnesses(many)
+
+
+def _changed(folder: Path) -> None:
+    """W001.yml saved again (its text, so it is read again) and W003 taken out of the folder
+    (the status of its links changes)."""
+    yml = folder / "W001.yml"
+    yml.write_text(yml.read_text(encoding="utf-8") + "\n# saved again\n", encoding="utf-8")
+    (folder / "W003.yml").unlink()
+    (folder / "W003.meta.yaml").unlink(missing_ok=True)
+
+
+def test_a_harness_saved_in_a_big_project_is_read_beside_the_window(
+    folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-127: after a harness of a big project is saved, the harnesses are read and
+    compared in the worker, as when the project opened (LAG4-04: the window held 0.65-1.1 s
+    after a save of one of 400 harnesses on a Windows runner); the window goes on, the old
+    status stays until the new one comes, and the new one is the status that the window thread
+    works out."""
+    monkeypatch.setattr(hr, "IN_WINDOW", 0)
+    held = Held(monkeypatch)
+    held.gate.set()
+    editor = _open(folder, qtbot)
+    qtbot.waitUntil(lambda: editor.status is not None and not editor.reading_harnesses())
+    before = editor.status
+    _changed(folder)
+    expected = _expected(folder)  # (read here, at once)
+    assert expected != before
+    held.gate.clear()
+    held.calls.clear()
+    editor.harnesses_changed()
+    assert editor.reading_harnesses() and editor.status == before
+    qtbot.waitUntil(lambda: bool(held.calls), timeout=5000)
+    fired: list[bool] = []
+    QTimer.singleShot(0, lambda: fired.append(True))
+    qtbot.waitUntil(lambda: bool(fired), timeout=2000)  # the window is not held by the reading
+    held.gate.set()
+    qtbot.waitUntil(lambda: not editor.reading_harnesses() and editor.status != before)
+    assert [name for name, _ in held.calls] == ["W001.yml"]  # only the changed one
+    assert all(thread is not threading.main_thread() for _, thread in held.calls)
+    assert editor.status == expected
+    editor.harnesses_changed()  # nothing changed since: nothing is read
+    assert not editor.reading_harnesses() and editor.status == expected
+
+
+def test_a_harness_saved_in_a_small_project_is_read_at_once_as_before(
+    folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-127: a project of few harnesses is read again at once after a save: the new status
+    is there when the save is done."""
+    held = Held(monkeypatch)
+    held.gate.set()
+    editor = _open(folder, qtbot)
+    assert not editor.reading_harnesses() and editor.status is not None
+    _changed(folder)
+    editor.harnesses_changed()
+    assert not editor.reading_harnesses()
+    assert editor.status == _expected(folder)

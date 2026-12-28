@@ -70,6 +70,7 @@ from hds.gui.block_highlight import (
     toggled,
 )
 from hds.gui.dialogs import note_label
+from hds.gui.harness_reading import many_harnesses
 from hds.gui.proposal_dialog import ProposePanel
 from hds.proposal import ProjectFacts, Row, read_facts
 from hds.proposal import batch_rows as proposal_rows
@@ -589,6 +590,13 @@ class HarnessCommands(CanvasCommands):
         status again only when a file of the folder changed (LAG-02)."""
         if self.reading_harnesses():
             return  # the worker reads them; the status shows what changed meanwhile (R225)
+        key = self._harness_key()
+        if self.views is not None and key != self._views_key and many_harnesses(key):
+            # a harness of a big project saved: read and compared in the worker, as when the
+            # project opened (LAG4-04: the window held 0.65-1.1 s after a save of one of 400
+            # harnesses on a Windows runner, most of it the comparison of the whole project)
+            self.read_beside(self.diagram)
+            return
         self.read_harnesses()
         if self._views_key == self._shown_key and self.views is not None:
             return  # the status shown is made of these files (a side reader may have read them)
