@@ -36,21 +36,21 @@ def folder(tmp_path: Path) -> Path:
 
 
 class Held:
-    """`count_values` held on a gate: each call says in which thread it ran and waits until the
-    test opens the gate (or `GATE_S` passed)."""
+    """`count_values_apart` held on a gate: each call says in which thread it ran and waits
+    until the test opens the gate (or `GATE_S` passed)."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.real = fc.count_values
+        self.real = fc.count_values_apart
         self.gate = threading.Event()
         self.started = threading.Event()
         self.calls: list[tuple[str, threading.Thread, float]] = []
-        monkeypatch.setattr(fc, "count_values", self)
+        monkeypatch.setattr(fc, "count_values_apart", self)
 
-    def __call__(self, view: Any) -> int:
+    def __call__(self, view: Any) -> tuple[int, int]:
         self.calls.append((view.name, threading.current_thread(), sys.getswitchinterval()))
         self.started.set()
         self.gate.wait(GATE_S)
-        return int(self.real(view))
+        return self.real(view)
 
 
 def _open(folder: Path, qtbot: Any, kept: bool = True) -> BlockEditor:

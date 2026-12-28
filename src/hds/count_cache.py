@@ -4,13 +4,14 @@
 the count of a 400-harness project ran 17-28 s on Windows after each open, though nothing had
 changed since the last session).
 
-Each entry is a count under a key: the SHA-256 of the version of HDS, the newest change of the
-code of HDS and WireViz, and the whole harness view that is counted with its config (`pickle`
-of the view: its WireViz harness, the YAML it came from, the sidecar, the config of its kind,
-the file names). The count reads nothing else (no file, no clock), so the same key gives the
-same count; any change of the harness, its sidecar, its config or the program gives another key
-and a new count. A view that cannot be pickled is counted and not kept. The file holds only
-keys and counts: no name, path or value of a project.
+Each entry is a count under a key (and, for a view with values that only the printed plan can take,
+their count under `paper_key`, HF10-03): the SHA-256 of the version of HDS, the newest change of
+the code of HDS and WireViz, and the whole harness view that is counted with its config (`pickle`
+of the view: its WireViz harness, the YAML it came from, the sidecar, the config of its kind, the
+file names). The count reads nothing else (no file, no clock), so the same key gives the same
+count; any change of the harness, its sidecar, its config or the program gives another key and a
+new count. A view that cannot be pickled is counted and not kept. The file holds only keys and
+counts: no name, path or value of a project.
 
 The file is a cache: a missing, damaged, read-only or full cache folder only means that the
 harnesses are counted again; it never stops the count and never says anything. It holds the
@@ -130,6 +131,13 @@ def _read(path: Path) -> dict[str, int]:
         for k, v in counts.items()
         if isinstance(k, str) and len(k) == 64 and type(v) is int and v >= 0
     }
+
+
+def paper_key(key: str) -> str:
+    """The key of the count of the values that only the printed plan can take (HF10-03) of the
+    view whose whole count is kept under `key`; kept only when it is not 0. It is put after the
+    whole count and read after it, so it is used later and the cache never drops it first."""
+    return hashlib.sha256(f"{key}:on-paper".encode()).hexdigest()
 
 
 def get(key: str) -> int | None:

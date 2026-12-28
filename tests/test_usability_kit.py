@@ -758,7 +758,7 @@ def test_the_days_hold_the_tasks_of_the_features_since_6_38() -> None:
     assert tasks["se_team_goals"].lead.startswith("To give the goals of **Propose harnesses**")
     fill = "\n".join(_steps_of(tasks["ait_fill"]))
     assert "drc --project . --to-fill-in" in fill and "*To fill in*" in fill
-    assert "by hand on the printed plan" in fill and "`11 values to fill in`" in fill
+    assert "by hand on the printed plan" in fill and "`8 values to fill in`" in fill
     start = "\n".join(_steps_of(tasks["ait_graphviz"]))
     assert "*Graphviz did not answer within 2 s, also on a second try*" in start
     propose = "\n".join(_steps_of(tasks["se_propose"]))
@@ -811,9 +811,10 @@ def test_the_setup_prepares_the_new_tasks() -> None:
 
 
 def test_the_values_to_fill_in_fall_as_the_task_says(tmp_path: Path) -> None:
-    """R-USE-18: the flatsat holds 3 values to fill in (only on the printed plan); the rework of
-    task 9 (W1:2 of W203 to PCDU_J8:2) makes 13, 10 of them in W203; the Signal RTN_BAT and the
-    Level 0V of PCDU_J8:2 bring them to 11 (W203.yml 8), as the criterion of ait_fill says."""
+    """R-USE-18: the flatsat holds 0 values to fill in and 3 only on the printed plan (counted
+    apart, HF10-03); the rework of task 9 with Keep (W1:2 of W203 to PCDU_J8:2, the pin data left
+    on pin 3) makes 10, all in W203; the Signal RTN_BAT and the Level 0V of PCDU_J8:2 bring them
+    to 8 (W203.yml 8), as the criterion of ait_fill says."""
     import shutil
 
     from hds.open_values import read_open_values
@@ -821,7 +822,11 @@ def test_the_values_to_fill_in_fall_as_the_task_says(tmp_path: Path) -> None:
     k = kit()
     folder = tmp_path / "P01-flatsat"
     shutil.copytree(FLATSAT, folder)
-    assert read_open_values(folder).summary().startswith("3 values to fill in, in 3 of 14")
+    assert (
+        read_open_values(folder)
+        .summary()
+        .startswith("0 values to fill in; 3 values only on the printed plan")
+    )
     yml, meta = folder / "W203.yml", folder / "W203.meta.yaml"
     text = yml.read_text(encoding="utf-8")
     assert text.count("  - PCDU_J8: [1, 3]") == 1
@@ -830,7 +835,8 @@ def test_the_values_to_fill_in_fall_as_the_task_says(tmp_path: Path) -> None:
         read_open_values(folder)
         .summary()
         .startswith(
-            "13 values to fill in, in 4 of 14 harnesses (W104.yml 1, W201.yml 1, W203.yml 10, "
+            "10 values to fill in, in 1 of 14 harnesses (W203.yml 10); 3 values only on the "
+            "printed plan (W104.yml 1, W201.yml 1, W206.yml 1)"
         )
     )
     harness = yaml.safe_load(yml.read_text(encoding="utf-8"))
@@ -843,12 +849,14 @@ def test_the_values_to_fill_in_fall_as_the_task_says(tmp_path: Path) -> None:
         read_open_values(folder)
         .summary()
         .startswith(
-            "11 values to fill in, in 4 of 14 harnesses (W104.yml 1, W201.yml 1, W203.yml 8, "
+            "8 values to fill in, in 1 of 14 harnesses (W203.yml 8); 3 values only on the "
+            "printed plan"
         )
     )
     task = next(t for t in k.AIT_KIT.tasks if t.id == "ait_fill")
-    assert "count 13" in task.success and "reads 11 (W203.yml 8)" in task.success
-    assert "13 values to fill in, in 4 of 14 harnesses" in task.start
+    assert "count 10" in task.success and "reads 8 (W203.yml 8)" in task.success
+    assert "10 values to fill in, in 1 of 14 harnesses (W203.yml 10)" in task.start
+    assert "with Keep at the question Move the pin data too?" in task.start
 
 
 def _gps_links(folder: Path) -> None:

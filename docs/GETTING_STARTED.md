@@ -648,7 +648,7 @@ The **Preview** tab shows the WireViz diagram. It needs Graphviz. While WireViz 
 
 After a rework of a harness whose plan the bench filled in, give the bench the list of the tests to repeat:
 
-1. Make the change in the harness and save it. For a wire end that moved to another pin, type the new end in **From** or **To** on the **Wires** tab (for example `PCDU_J8:2`) and push Enter.
+1. Make the change in the harness and save it. For a wire end that moved to another pin, type the new end in **From** or **To** on the **Wires** tab (for example `PCDU_J8:2`) and push Enter. When the old pin keeps a signal name or pin data (role, level, termination and so on) that no other wire uses and the new pin has none, the Workbench asks *Move the pin data too?*: push Enter (**Move to PCDU_J8:2**) to take them to the new pin, or Esc (**Keep on PCDU_J8:3**) to leave them where they are. The move is one more step of **Undo**.
 2. Select **File > Retest list…**. It compares the harness with the plan of its last export (or with the copy `<stem>.results-<date>.ods` that an export kept; **Choose…** takes another plan), and the window counts the tests: `Against W203.ods: 1 new, 2 changed, 1 gone, 1 unchanged tests.` The new and the changed tests are the ones to repeat.
 3. Click **Write retest list**. It writes `<stem>.retest-<date>.ods` next to the plan: the tests to repeat with *Result* and *Checked by* empty, then the unchanged and gone tests with the results written before. Give it to the bench.
 
@@ -660,10 +660,10 @@ The tool never makes up a value: a value that a harness does not hold reads `to 
 
 To find these values in the whole project and fill them in:
 
-1. Click **Block diagram…** and choose the project folder. The head of the **System** tab counts the values to fill in of all harnesses of the folder (`13 values to fill in`); while it counts, it says `values to fill in: counting (40 of 150)`. When the head is short of room, point at it: its tooltip holds the count.
+1. Click **Block diagram…** and choose the project folder. The head of the **System** tab counts the values to fill in of all harnesses of the folder (`10 values to fill in (3 on the printed plan)`: the values that only the printed plan can take are counted apart); while it counts, it says `values to fill in: counting (40 of 150)`. When the head is short of room, point at it: its tooltip holds the count.
 2. To see which values they are, type `harness-design-studio drc --project . --to-fill-in` in the project folder (see [List what is still to fill in](#list-what-is-still-to-fill-in)), or write the project report and open its sheet *To fill in* (see [Write the project report](#write-the-project-report)). Each line names the harness, the sheet and column of its plan, the items and where the value is filled in, for example `Pinout: Level, 1 (PCDU_J8.2); waits: Pinout of the plan. Fill in at: Inspector of the connector: Pin data, Level`.
 3. Open the harness (**Edit > Go to…**, `Ctrl+P`), select the item (a pin: click it on the canvas, or find it with **Edit > Find…**) and type the value in the Inspector, for example the **Signal** `RTN_BAT` and the **Level** `0V` of the pin. A value whose line says *Fill in at: by hand on the printed plan*, such as the *Location* of a splice on the sheet *Workmanship*, has no field in the Workbench: write it on the printed plan.
-4. Save the harness (`Ctrl+S`). The head counts again (`11 values to fill in`), and the command and the report give the same number.
+4. Save the harness (`Ctrl+S`). The head counts again (`8 values to fill in`), and the command and the report give the same number.
 
 ### Work by keyboard and with a screen reader
 
@@ -955,7 +955,7 @@ harness-design-studio drc --project harnesses --to-fill-in
 harness-design-studio drc --project harnesses --to-fill-in to-fill-in.ods
 ```
 
-The tool never makes up a value, so the open values of a young project are spread over the plans and the rule reports. `--to-fill-in` lists them in one place, harness by harness: each cell of a plan that reads `to fill in` with its sheet and row, what waits on it and where it is filled in (*W104.yml: 1 value to fill in, 0 rules not checked for a missing value* and the line *Workmanship: Location, 1 (ADCS_J2); waits: Workmanship of the plan, for manufacture. Fill in at: by hand on the printed plan*), and each rule that is *not checked* because a value is missing. The last line counts them over the folder and names what it leaves out, such as the *Expected* values of the Mate sheet that you write from your procedure. With a file name it writes the list to `.ods`, `.csv` or `.tsv`; the project report has the same list as its sheet *To fill in*. See [The values still to fill in](CLI.md#the-values-still-to-fill-in).
+The tool never makes up a value, so the open values of a young project are spread over the plans and the rule reports. `--to-fill-in` lists them in one place, harness by harness: each cell of a plan that reads `to fill in` with its sheet and row, what waits on it and where it is filled in (*W104.yml: 0 values to fill in, 1 only on the printed plan, 0 rules not checked for a missing value* and the line *Workmanship: Location, 1 (ADCS_J2); waits: Workmanship of the plan, for manufacture. Fill in at: by hand on the printed plan*), and each rule that is *not checked* because a value is missing. The last line counts them over the folder. A value that only the printed plan can take, such as the *Location* of a splice, is listed but counted apart (*0 values to fill in; 3 values only on the printed plan*), so a project with nothing left to give in the Workbench counts 0. The last line also names what it leaves out, such as the *Expected* values of the Mate sheet that you write from your procedure. With a file name it writes the list to `.ods`, `.csv` or `.tsv`; the project report has the same list as its sheet *To fill in*. See [The values still to fill in](CLI.md#the-values-still-to-fill-in).
 
 ### List the tests to repeat in the project
 
@@ -1152,7 +1152,7 @@ The pin table of one interface, as the harnesses build it, is what a systems eng
 
 ![The window Pins of IF-8 of the flatsat example: the line IF-8 (OBC ↔ TRX, RS422 TM/TC), type data: Flatsat: 5 pin pairs, 5 wires in W105, every line of the type carried, the filter box, the line of the model Flatsat and five rows with the columns OBC connector, OBC pin, Signal, Line, TRX connector, TRX pin, Harness, Wire and Notes, where pin 1 of J3 carries TC_TX+ / TC_RX+ on the line TX+ to pin 3 of J2 in W105.yml (Flatsat) on wire C1:1, and the buttons Open harness, Export… and Close](images/link-pins.png)
 
-The window only reads the files, and it follows a harness that you save: on a big project it reads again in the background, and until it is done a line under the list says *A harness changed: reading the pins again. The rows below may be old.* The Workbench answers your keys meanwhile. While a harness of the folder cannot be read, it lists the rows of the others and names that harness in the first line (*Not counted, it cannot be read: W103.yml … A pin that it carries is missing here.*), and the title line of an exported file names it too. While the block diagram has errors, it lists nothing and says why. On the command line it is `wires --project harnesses --link IF-8` (see [List the pins of a link](#list-the-pins-of-a-link)).
+The window only reads the files, and it follows a harness that you save: on a big project it reads again in the background, and until it is done a line under the list says *A harness changed: reading the pins again. The rows above may be old.* The Workbench answers your keys meanwhile. While a harness of the folder cannot be read, it lists the rows of the others and names that harness in the first line (*Not counted, it cannot be read: W103.yml … A pin that it carries is missing here.*), and the title line of an exported file names it too. While the block diagram has errors, it lists nothing and says why. On the command line it is `wires --project harnesses --link IF-8` (see [List the pins of a link](#list-the-pins-of-a-link)).
 
 ### Rename a signal of the project
 
@@ -1423,7 +1423,7 @@ Each picture of a harness (the Preview, the diagram of an export, the PDF for pr
 
 The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, and six times the first picture of a fresh computer (which reads its fonts first), so a normal harness never comes near it. If the same harness stops on both tries again and again:
 
-1. Check in a terminal that `dot -V` prints the Graphviz version.
+1. Check in a terminal that the `dot` that Harness Design Studio uses prints the Graphviz version. The packages bring their own Graphviz and use it, not a `dot` on the PATH, so a plain `dot -V` can answer while the program's `dot` does not. Type `/opt/harness-design-studio/graphviz/bin/dot -V` (`.deb`), `~/.local/opt/harness-design-studio/graphviz/bin/dot -V` (`.tar.gz`), or `graphviz\bin\dot.exe -V` in the program folder (Windows setup and `.zip`). From the source or the wheel, `dot -V` checks the right one: the program uses the `dot` on the PATH.
 2. Close programs that use much of the memory of the computer, and try again.
 3. Keep the harness file as it is (with its `.meta.yaml`), so that the people who look after your installation can try it on another computer.
 

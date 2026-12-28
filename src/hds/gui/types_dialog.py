@@ -72,7 +72,7 @@ from hds.block_icons import (
     team_pictures,
 )
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls, refill_rows
+from hds.gui.a11y import TypedCount, name_controls, refill_rows
 from hds.gui.block_fields import FieldsDialog
 from hds.gui.dialogs import (
     Dialog,
@@ -148,7 +148,13 @@ def _category_field(line: InterfaceType | None, kept: Sequence[str]) -> QLineEdi
     if kept:
         completer = QCompleter(list(kept), field)
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        # filtered: the list closes when no category starts with the letters typed, so that a
+        # screen reader does not say the whole list again at each letter of a word that is
+        # none of them (A11Y4-08); the list has a name of its own, not that of the program
+        completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        popup = completer.popup()
+        if popup is not None:
+            popup.setAccessibleName(S.TYPES_CATEGORY_LIST)
         field.setCompleter(completer)
         field.setPlaceholderText(S.TYPES_CATEGORY_KEPT.format(names=", ".join(kept)))
     return field
@@ -345,6 +351,10 @@ class EntryDialog(QDialog):
         self.category_note = QLabel()
         self.category_note.setWordWrap(True)
         self.category_note.setObjectName("types_category_note")
+        # the note is said once the person stops typing, and at once when they leave the
+        # field: as a description only it was not heard while it mattered (A11Y4-07)
+        self.category_said = TypedCount(self.category_field)
+        self.category_field.editingFinished.connect(self.category_said.flush)
         self.category_field.textChanged.connect(self._show_category_note)
 
     def _show_category_note(self, category: str) -> None:
@@ -354,9 +364,29 @@ class EntryDialog(QDialog):
         from hds.proposal import category_note
 
         note = category_note(self.config_dir, category)
+        changed = note != self.category_note.text()
         self.category_note.setText(note)
         self.category_note.setVisible(bool(note))
-        self.category_field.setAccessibleDescription(note)
+        self.category_field.setAccessibleDescription(note)  # read when the field gets focus
+        if changed and self.category_field.hasFocus():
+            self.category_said.later(note)  # an empty note: nothing waits to be said
+        if note:
+            self._room_for_notes()
+
+    def _room_for_notes(self) -> None:
+        """Grow the window when a note under a field needs more lines than it has: the last
+        line of the Category note ("these links with any link.") was cut (VIS9-03)."""
+        layout = self.layout()
+        if layout is None or not self.isVisible():
+            return
+        layout.activate()
+        need = (
+            layout.totalHeightForWidth(self.width())
+            if layout.hasHeightForWidth()
+            else layout.totalSizeHint().height()
+        )
+        if need > self.height():
+            self.resize(self.width(), need)
 
     def show_line(self) -> None:
         """Draw the typed line, and name the types that it would look like: the same dashes and

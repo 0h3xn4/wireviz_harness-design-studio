@@ -144,6 +144,31 @@ class ConnectorEdits(WireEdits):
         else:
             c.pop("pinlabels", None)
 
+    def pin_has_data(self, cid: str, pin: str) -> bool:
+        """True when pin `pin` of `cid` has a signal name (WireViz `pinlabels`) or pin data in
+        the sidecar (`pins.<cid>.<pin>`: role, level, termination, ...)."""
+        rec = self.meta.pins.get(cid, {}).get(pin)
+        return bool(self.signals(cid).get(pin)) or (rec is not None and bool(rec.to_dict()))
+
+    def move_pin_data(self, cid: str, old: str, new: str) -> None:
+        """Move the signal name and the sidecar pin data of pin `old` of `cid` to its pin `new`,
+        which has neither (HF10-04: a wire end moved to another pin, and the person chose to
+        take its data along). The place of the pins on the face and in the ICD order stay: they
+        belong to the pin, not to the signal."""
+        pins = self.pins(cid)
+        for pin in (old, new):
+            if pin not in pins:
+                raise DocError(f"{cid} has no pin {pin}.")
+        if old == new or self.pin_has_data(cid, new):
+            raise DocError(f"{cid}:{new} has a signal name or pin data already.")
+        signal = self.signals(cid).get(old)
+        if signal:
+            self.set_signal(cid, new, signal)
+            self.set_signal(cid, old, None)
+        pm = self.meta.pins.get(cid)
+        if pm and old in pm:
+            pm[new] = pm.pop(old)
+
     def add_pin(self, cid: str, pin: str | None = None) -> str:
         """One more pin at the end (default: the next free number)."""
         c = self._connector(cid)

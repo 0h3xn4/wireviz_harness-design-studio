@@ -16,7 +16,11 @@ Check window; this list puts them in one place, read only:
   output waits on them (the sheet, and `manufacture` for the values that manufacture needs, as
   *Start here* splits them) and where they are filled in (the Inspector field and the sidecar
   key, the config file, else the sheet of the plan). The count of a harness is the count of its
-  *Start here* (both rows of values to fill in).
+  *Start here* (both rows of values to fill in), without the cells that only the printed plan
+  can take (`ON_PAPER`: the *Location* of a splice or joint on *Workmanship*, which WireViz holds
+  no place for). Those stay in the list and are counted apart (`on_paper`, HF10-03): a harness
+  with nothing left to give in the Workbench counts 0, and the list says how many cells are
+  written on paper only (`0 values to fill in; 3 values only on the printed plan`).
 - **Rules not checked:** each rule of the harness that did not run for a missing value or a
   missing or placeholder config file, with its reason and the config file that the reason names,
   or the sidecar. The analyses outside the tool, which every harness lists, are left out, as the
@@ -59,9 +63,10 @@ from hds.mate_sheet import PINS_NOT_KNOWN, MateRow, box_pin_lists, mate_rows
 from hds.ods import (
     MANUFACTURE,
     MANUFACTURE_53,
+    ON_PAPER,
     Sheet,
     cell_runs,
-    plan_value_count,
+    plan_value_counts,
     plan_values,
     table_sheet,
     tables_ods,
@@ -217,6 +222,11 @@ class OpenValue:
     kind: Literal["value", "rule"] = "value"
     rule: str = ""  # the rule ID of a rule not checked
 
+    @property
+    def on_paper(self) -> bool:
+        """Cells that only the printed plan can take (`ON_PAPER`), counted apart (HF10-03)."""
+        return self.kind == "value" and (self.sheet, self.missing) in ON_PAPER
+
     def cells_text(self) -> str:
         return cell_runs(self.cells)
 
@@ -273,8 +283,14 @@ class HarnessValues:
 
     @property
     def values(self) -> int:
-        """The cells to fill in: the count of the *Start here* of its plan."""
-        return sum(r.count for r in self.rows if r.kind == "value")
+        """The cells to fill in: the count of the *Start here* of its plan, without the cells
+        that only the printed plan can take (`on_paper`)."""
+        return sum(r.count for r in self.rows if r.kind == "value" and not r.on_paper)
+
+    @property
+    def on_paper(self) -> int:
+        """The cells that only the printed plan can take (HF10-03), counted apart."""
+        return sum(r.count for r in self.rows if r.on_paper)
 
     @property
     def rules(self) -> int:
@@ -286,6 +302,7 @@ class HarnessValues:
         return {
             "file": self.file,
             "values": self.values,
+            "values_on_paper": self.on_paper,
             "rules_not_checked": self.rules,
             "rules_left_out": self.left_out,
             "rules_not_for_this_harness": self.not_for,
@@ -357,9 +374,15 @@ def harness_values(
 
 def count_values(view: HarnessView) -> int:
     """The cells to fill in of the plan of `view` (no rule is run): the count of the head of the
-    System tab and of each harness of the list; the number of `plan_values`, counted without
-    making the whole plan (R231)."""
-    return plan_value_count(view)
+    System tab and of each harness of the list, without the cells that only the printed plan
+    can take (HF10-03); counted without making the whole plan (R231)."""
+    return count_values_apart(view)[0]
+
+
+def count_values_apart(view: HarnessView) -> tuple[int, int]:
+    """The cells to fill in of the plan of `view`, and apart from them the cells that only the
+    printed plan can take (`ON_PAPER`, HF10-03)."""
+    return plan_value_counts(view)
 
 
 @dataclass(frozen=True)
@@ -425,6 +448,10 @@ class OpenValues:
         return sum(h.values for h in self.harnesses)
 
     @property
+    def on_paper(self) -> int:
+        return sum(h.on_paper for h in self.harnesses)
+
+    @property
     def rules(self) -> int:
         return sum(h.rules for h in self.harnesses)
 
@@ -446,8 +473,10 @@ class OpenValues:
         return not self.unread
 
     def summary(self) -> str:
-        """`181 values to fill in, in 3 of 3 harnesses (W001.yml 140, ...); 12 rules not
-        checked.`, with the harnesses that cannot be read."""
+        """`181 values to fill in, in 3 of 3 harnesses (W001.yml 140, ...); 3 values only on
+        the printed plan (W001.yml 1, ...); 12 rules not checked.`, with the harnesses that
+        cannot be read. The cells that only the printed plan can take are counted apart
+        (HF10-03), so a project with nothing left to give in the Workbench reads 0."""
         read = [h for h in self.harnesses if h.problem is None]
         open_ = [h for h in read if h.values]
         n = self.values
@@ -456,6 +485,10 @@ class OpenValues:
             each = ", ".join(f"{h.file} {h.values}" for h in open_)
             line += f", in {len(open_)} of {len(read)} harness{'' if len(read) == 1 else 'es'}"
             line += f" ({each})"
+        p = self.on_paper
+        if p:
+            each = ", ".join(f"{h.file} {h.on_paper}" for h in read if h.on_paper)
+            line += f"; {p} value{'' if p == 1 else 's'} only on the printed plan ({each})"
         k = self.rules
         line += f"; {k} rule{' is' if k == 1 else 's are'} not checked for a missing value"
         left, other = self.left_out, self.not_for
@@ -487,9 +520,10 @@ class OpenValues:
             if not h.rows:
                 lines.append(f"{h.file}: nothing to fill in.")
                 continue
-            v, k = h.values, h.rules
+            v, k, p = h.values, h.rules, h.on_paper
+            paper = f", {p} only on the printed plan" if p else ""
             lines.append(
-                f"{h.file}: {v} value{'' if v == 1 else 's'} to fill in, {k} rule"
+                f"{h.file}: {v} value{'' if v == 1 else 's'} to fill in{paper}, {k} rule"
                 f"{'' if k == 1 else 's'} not checked for a missing value"
             )
             lines += [f"  {r.line()}" for r in h.rows]
@@ -503,6 +537,7 @@ class OpenValues:
             "folder": self.folder.resolve().name,
             "summary": self.summary(),
             "values": self.values,
+            "values_on_paper": self.on_paper,
             "rules_not_checked": self.rules,
             "rules_left_out": self.left_out,
             "rules_not_for_this_harness": self.not_for,

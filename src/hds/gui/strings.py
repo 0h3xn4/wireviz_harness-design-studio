@@ -1324,7 +1324,7 @@ ABOUT: Final = (
     "- Python (PSF licence); Qt and Qt for Python, PySide6 (LGPL-3.0)\n"
     "- click, PyYAML, Pillow, graphviz, openpyxl, et-xmlfile, defusedxml\n"
     "- The fonts Inter and JetBrains Mono (SIL Open Font License 1.1)\n"
-    "- Icons from Lucide and Feather (ISC, MIT)\n"
+    "- Icons from Lucide and Feather (ISC, MIT)\n\n"
     "The rules and manuals refer to the standards\n"
     "ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C, ESCC 3901, NASA-STD-8739.4A, MIL-STD-681.\n\n"
     "The full list, with the authors and licences: CREDITS.md in the repository and in "
@@ -2102,6 +2102,20 @@ NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
 PASTED_CELLS: Final = "Pasted {n} cells."
 WIRE_CELL_DONE: Final = "{cable}:{wire}: {column} is now {value}."
 WIRE_CELL_CLEARED: Final = "{cable}:{wire}: {column} cleared."
+# a wire end moved to a pin with no data, off a pin that keeps data and no wire (HF10-04): the
+# signal name and the pin data are offered to move with it; nothing moves without a yes
+PIN_DATA_MOVE_TITLE: Final = "Move the pin data too?"
+PIN_DATA_MOVE_TEXT: Final = (
+    "{cable}:{wire} now ends on {new}. {old} keeps {what}, and no wire ends on it now.\n\n"
+    "Move them to {new} with the wire? The plan and the rules then read them on {new}."
+)
+PIN_DATA_SIGNAL: Final = "the signal {signal}"
+PIN_DATA_FIELDS: Final = "the pin data ({fields})"
+PIN_DATA_MOVE_GO: Final = "&Move to {new}"
+PIN_DATA_MOVE_KEEP: Final = "&Keep on {old}"
+UNDO_MOVE_PIN_DATA: Final = "Move the pin data of {old} to {new}"
+PIN_DATA_MOVED: Final = "Moved {what} of {old} to {new}."
+PIN_DATA_KEPT: Final = "{old} keeps {what}: move it by hand in the Inspector of {cid} if needed."
 PASTE_NO_SUCH_PIN: Final = "Row {row}: {cid} has no pin {pin}."
 PASTE_PIN_TWICE: Final = "Row {row}: the pin {pin} is on row {first} of the paste already."
 PASTE_UNKNOWN_HEADING: Final = (
@@ -3440,14 +3454,19 @@ BLK_TO_FILL: Final = ("{n} value to fill in", "{n} values to fill in")
 BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
 BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be read)"  # CHK-05
 BLK_TO_FILL_A_HARNESS: Final = "a harness"
+# the cells that only the printed plan can take (the Location of a splice), counted apart: a
+# project with nothing left to give in the Workbench reads 0 (HF10-03)
+BLK_TO_FILL_PAPER: Final = "({n} on the printed plan)"
 # while the harnesses are counted in idle time: not an empty place, which reads as 0 (PERF-04)
 BLK_TO_FILL_COUNTING: Final = "values to fill in: counting ({k} of {n})"
 #: the count as a screen reader hears it while it runs (LAG3-07: no "k of n" at each step)
 BLK_TO_FILL_COUNTING_SPOKEN: Final = "values to fill in: counting"
 SYS_TO_FILL_TIP: Final = (
     "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
-    "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "
-    "sheet Mate, which you write on the bench sheet from your procedure."
+    "sheet To fill in; drc --project DIR --to-fill-in). Counted apart, as on the printed plan: "
+    "the Location of a splice or joint on the sheet Workmanship, which you write on the plan by "
+    "hand. Not counted: the Expected values of the sheet Mate, which you write on the bench "
+    "sheet from your procedure."
 )
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
 BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")
@@ -3811,12 +3830,12 @@ BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
 BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
 # Propose harnesses… (R222): which links go together into one harness, for ranked goals
 PROP_TITLE: Final = "Propose harnesses"
+# one sentence below 25 words: a screen reader reads the static text of a dialog again on
+# some moves inside it, and the window must leave a laptop screen room for its rows (A11Y4-01,
+# VIS9-01); the rest is the help of the table (PROP_TABLE_HELP) and of Create (PROP_CREATE_TIP)
 PROP_INTRO: Final = (
-    "HDS proposes which links not built yet go together into one harness, for the goals you "
-    "tick and put in order: the first goal counts most. Change the proposal as you like, then "
-    "create the ticked harnesses in {folder}: end connectors from the library devices and no "
-    "wires, as New harnesses… makes them. No file is overwritten, and no built harness is "
-    "changed."
+    "HDS proposes which links not built yet share a harness, for the goals you tick; Create "
+    "writes the ticked harnesses in {folder}."
 )
 PROP_MODEL: Final = "For model"
 PROP_EACH: Final = "Every model not built yet"
@@ -3843,10 +3862,14 @@ PROP_SAME_TIP: Final = (
     "the models match"
 )
 PROP_ASKS: Final = "Box connectors to choose"
+# one line on the window; the rest is the help of the table (PROP_ASKS_HELP, VIS9-01)
 PROP_ASKS_NOTE: Final = (
-    "HDS cannot tell these box connectors: no connector of the library device has the name of "
-    "the link, or several have it. Each choice shows what the library says the connector is "
-    "for. Until you choose, the end is a connector to fill in and counts as one more plug."
+    "No connector of the library device has the name of the link, or several have it."
+)
+PROP_ASKS_HELP: Final = (
+    "HDS cannot tell these box connectors. Each choice shows what the library says the "
+    "connector is for. Until you choose, the end is a connector to fill in and counts as one "
+    "more plug."
 )
 PROP_ASK_COLUMNS: Final = ("Link", "Block", "Box connector")
 PROP_ASK_CHOOSE: Final = "(choose)"
@@ -3855,6 +3878,13 @@ PROP_COLUMNS: Final = ("Harness", "Kind", "Links", "Plugs", "Why and notes")
 PROP_KIND_CHOOSE: Final = "(choose)"
 PROP_KIND_NAME: Final = "Kind of {name}"
 PROP_TABLE: Final = "Proposed harnesses"
+PROP_TABLE_HELP: Final = (
+    "Tick the harnesses to create and type their names. Change… (or the menu of a row) moves a "
+    "link to another harness, keeps it alone or merges two harnesses."
+)
+#: said when a row of the proposal is ticked or left out (A11Y4-03)
+PROP_ROW_TICKED: Final = "{name} ticked, Create {n}"
+PROP_ROW_LEFT_OUT: Final = "{name} left out, Create {n}"
 PROP_CHANGE: Final = "Change…"
 PROP_CHANGE_TIP: Final = (
     "Move a link of the current harness to another one, keep it alone, or merge two harnesses "
@@ -3901,6 +3931,10 @@ PROP_COMPARE_TITLE: Final = "Compare goal orders"
 PROP_COMPARE_USE: Final = "Use order {n}"
 PROP_COMPARE_YOURS: Final = "Your order"
 PROP_COMPARE_ROWS: Final = ("Goals", "Harnesses")
+#: a cell of the row Harnesses: the number with its word, as Orca reads a row without its row
+#: header (A11Y4-05)
+PROP_COMPARE_COUNT: Final = "{n} harnesses"
+PROP_COMPARE_COUNT_ONE: Final = "1 harness"
 PROP_COMPARE_ONE: Final = "Tick two goals or more to compare their orders."
 PROP_CONFIRM_TITLE: Final = "Create harnesses"
 PROP_CONFIRM_OPEN: Final = (
@@ -3912,6 +3946,11 @@ PROP_CONFIRM_OPEN_ONE: Final = (
     "Create {count} harness files in {folder} anyway?"
 )
 PROP_CREATE: Final = "Create {n}"
+PROP_CREATE_WAIT: Final = "Create"  # until the first proposal has come
+PROP_CREATE_TIP: Final = (
+    "Write the ticked harnesses: end connectors from the library devices and no wires, as New "
+    "harnesses… makes them. No file is overwritten, and no built harness is changed."
+)
 PROP_WORKING: Final = "Working out the proposal…"
 PROP_NONE: Final = "No link to propose: every link is built for this model, or none needs it."
 PROP_BUILT: Final = "Built already, left as it is: {links}"
@@ -4095,6 +4134,7 @@ TYPES_LINES_COLUMN: Final = "Category, lines, shield"
 TYPES_CATEGORY: Final = "Category"
 TYPES_CATEGORY_PLACEHOLDER: Final = "such as power or signal; empty: not said"
 TYPES_CATEGORY_CELL: Final = "category {name}"
+TYPES_CATEGORY_LIST: Final = "Categories"  # the list offered while a Category is typed
 # the placeholder of the Category field when config/segregation.json keeps categories apart
 TYPES_CATEGORY_KEPT: Final = "{names}; empty: not said"
 TYPES_CATEGORY_TIP: Final = (
@@ -4403,7 +4443,7 @@ LINKPINS_NOT_CHECKED: Final = (
     "The pins of {iid} cannot be listed while the block diagram has errors: Check lists them."
 )
 LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
-LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows below may be old."
+LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows above may be old."
 #: said when a reading that was said ends (LAG3-09)
 LINKPINS_READ_DONE: Final = "The pins are read again: {rows}."
 LINKPINS_EXPORT_WAIT: Final = (

@@ -187,7 +187,7 @@ def test_one_worker_at_a_time_does_its_python_work(
     held = Held(monkeypatch)
     running: list[str] = []
     overlaps: list[list[str]] = []
-    real_plan, real_count = held.real, fc.count_values
+    real_plan, real_count = held.real, fc.count_values_apart
 
     def plan(view: Any, folder: Any, config: Any = None) -> Any:
         running.append("plan")
@@ -200,16 +200,16 @@ def test_one_worker_at_a_time_does_its_python_work(
         finally:
             running.remove("plan")
 
-    def count(view: Any) -> int:
+    def count(view: Any) -> tuple[int, int]:
         running.append("count")
         overlaps.append(list(running))
         try:
-            return int(real_count(view))
+            return real_count(view)
         finally:
             running.remove("count")
 
     monkeypatch.setattr(pr, "plan_results", plan)
-    monkeypatch.setattr(fc, "count_values", count)
+    monkeypatch.setattr(fc, "count_values_apart", count)
     editor = _open(folder, qtbot)
     assert held.started.wait(5)
     for _ in range(20):

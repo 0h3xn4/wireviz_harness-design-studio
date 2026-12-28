@@ -79,6 +79,10 @@ LOGO_MM = 50.0  # the width of the cell of the logo and the company
 OVERLAP_MM = 10.0
 SHEET_HEAD_MM = 9.5
 SHEET_MARGIN_MM = 4.0
+# the line of the disclaimer inside the frame, right above the title frame: under the frame, in
+# the margin, it was 3 to 6 mm from the edge of the paper, which many printers do not print
+# (VIS9-05); the room of the drawing starts above it
+NOTICE_MM = 3.5
 
 PT_PER_MM = 72 / 25.4
 
@@ -250,12 +254,12 @@ class SheetLayout:
         self.rows = max(row for _, row, _ in self.places) + 1
         self.strip_h = pt(TITLE_MM) + self.rows * pt(CELL_MM)
         pad = pt(PAD_MM) * 2
-        top = self.inner.y + self.strip_h
+        top = self.inner.y + self.strip_h + pt(NOTICE_MM)
         self.room = Box(
             self.inner.x + pad,
             top + pad,
             self.inner.w - 2 * pad,
-            self.inner.h - self.strip_h - 2 * pad,
+            self.inner.h - self.strip_h - pt(NOTICE_MM) - 2 * pad,
         )
 
     def _span(self, value: str) -> int:

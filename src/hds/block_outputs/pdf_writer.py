@@ -41,7 +41,10 @@ PAPERS: dict[str, tuple[float, float]] = {"A3": (420.0, 297.0), "A4": (297.0, 21
 DEFAULT_PAPER = "A3"
 PDF_DPI = 300
 PAGE_MARGIN = 10.0  # mm, around the page
-_NOTICE_PT = 7.0  # the disclaimer line in the bottom margin (OUTPUT_NOTICE)
+_NOTICE_PT = 7.0  # the disclaimer line (OUTPUT_NOTICE)
+# the band at the foot of the drawing room that holds the disclaimer line: inside the margin,
+# never in the edge of the paper that many printers do not print (4 to 5 mm, VIS9-05)
+NOTICE_MM = 4.0
 HEADING_MM = 3.5  # mm, the height of the text of the title line
 HEADING_GAP = 4.0  # mm, between the title line and the drawing
 MAX_ENLARGE = 2.0  # a small drawing grows to at most twice its size on screen (96 units/inch)
@@ -219,7 +222,7 @@ def fit_scale(
     its title line; a small drawing grows to at most MAX_ENLARGE). The connection overview sizes
     its class marks with it (visual audit 5 VIS5-15)."""
     width, height, margin, top = _room(paper, heading, papers)
-    room_w, room_h = width - 2 * margin, height - top - margin
+    room_w, room_h = width - 2 * margin, height - top - margin - _mm(NOTICE_MM)
     return min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
 
 
@@ -253,10 +256,11 @@ def drawing_page(
         size = t.size * scale
         x = left + t.x * scale - (_text_length(t.text, size) / 2 if t.anchor == "middle" else 0)
         texts.append(_page_text(x, top + t.y * scale, t.text, size))
-    # the disclaimer in the bottom margin, under the drawing (DISCLAIMER.md, R-CREDIT-06)
+    # the disclaimer under the drawing, inside the margin of the page (DISCLAIMER.md,
+    # R-CREDIT-06): in the margin itself it was 3 to 6 mm from the edge (VIS9-05)
     draw = ImageDraw.Draw(page)
     size = _NOTICE_PT / 72 * PDF_DPI
-    middle = page.height - margin / 2
+    middle = page.height - margin - _mm(NOTICE_MM) / 2
     draw.text((margin, middle), OUTPUT_NOTICE, fill=MUTED, font=_font(size), anchor="lm")
     texts.append(_page_text(margin, middle, OUTPUT_NOTICE, size))
     page.info[TEXT_LAYER] = tuple(x for x in texts if x.text.strip())

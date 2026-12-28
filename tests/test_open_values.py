@@ -257,7 +257,7 @@ def test_the_list_always_says_that_the_mate_expected_values_are_not_counted() ->
     no expected value, so they stay uncounted; the summary, the sheet, the text and the JSON
     always say so, with their number and where they are written."""
     found = read_open_values(FLATSAT)
-    assert found.values == 3  # the count is unchanged
+    assert (found.values, found.on_paper) == (0, 3)  # the count is unchanged (HF10-03: apart)
     line = (
         "Not counted: the Expected values of the sheet Mate (266 pins at 30 matings), which you "
         "write on the bench sheet from your procedure."

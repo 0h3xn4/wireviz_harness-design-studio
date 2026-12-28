@@ -45,6 +45,7 @@ from hds.block_outputs import (
     HEADING_MM,
     INK,
     MUTED,
+    NOTICE_MM,
     PAGE_MARGIN,
     PAPER,
     PDF_DPI,
@@ -174,9 +175,10 @@ def colour_of(klass: str) -> str:
 
 def page_aspect(paper: str = DEFAULT_PAPER) -> float:
     """The width over the height of the room for the drawing on a page of `paper` (under the
-    title line)."""
+    title line and above the disclaimer line)."""
     w, h = OVERVIEW_PAPERS[paper]
-    return (w - 2 * PAGE_MARGIN) / (h - 2 * PAGE_MARGIN - HEADING_MM * 1.3 - HEADING_GAP)
+    room_h = h - 2 * PAGE_MARGIN - HEADING_MM * 1.3 - HEADING_GAP - NOTICE_MM
+    return (w - 2 * PAGE_MARGIN) / room_h
 
 
 def _box(p: Place) -> list[Shape]:

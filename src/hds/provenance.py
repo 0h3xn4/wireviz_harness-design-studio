@@ -35,14 +35,15 @@ import json
 import os
 import platform
 import sys
+import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import hds
+from hds import dot_limit
 from hds.config import (
     OUTPUT_FILES,
     Config,
@@ -86,16 +87,94 @@ def wireviz_version() -> str:
     return str(__version__)
 
 
-@lru_cache(maxsize=1)
-def graphviz_version() -> str | None:
-    """The version of the Graphviz `dot` that WireViz starts (`dot -V`, through the graphviz
-    package), or None when it cannot run."""
-    try:
-        import graphviz  # type: ignore[import-untyped,unused-ignore]
+#: The longest wait for the version of Graphviz (`dot -V`, HF10-02): a `dot` that answers gives it
+#: in well under a second (the first `dot` of a computer reads its fonts: 4.9 s on a fresh Windows
+#: runner, R215, but not for `-V`). A program setting, not an engineering value: a `dot` that does
+#: not answer gives no version (None, "unknown"), never a wait of the drawing limit.
+VERSION_LIMIT_S = 5.0
+#: how long a caller waits for a read that runs already: one read and the end of its `dot`
+_WAIT_FOR_READ_S = 2 * VERSION_LIMIT_S + 1.0
 
-        return ".".join(str(n) for n in graphviz.version())
-    except Exception:  # the graphviz package raises its own errors and OSError
+_version_lock = threading.Lock()  # one `dot -V` at a time
+_state_lock = threading.Lock()
+_versions: dict[str, str] = {}  # the version of each `dot` that answered, by its path
+_reading = False  # a read in the background runs
+_gui_thread_waits = True  # False once the Workbench reads the version in the background
+
+
+def _dot_binary() -> str:
+    try:
+        from graphviz.backend import dot_command  # type: ignore[import-untyped,unused-ignore]
+    except ImportError:  # pragma: no cover - the graphviz package comes with WireViz
+        return "dot"
+    return str(os.fspath(dot_command.DOT_BINARY))
+
+
+def graphviz_version(wait: bool = False) -> str | None:
+    """The version of the Graphviz `dot` that WireViz starts (`dot -V`), or None when it cannot
+    run or does not answer within VERSION_LIMIT_S. Read once for each `dot` that answers.
+
+    In the Workbench (after `read_graphviz_version_later`), the GUI thread does not wait for it
+    unless `wait` (an export writes it): while it is not known yet, it is None there (a check of
+    the outputs then says nothing about Graphviz) and a read starts in the background. A `dot`
+    that hung froze the Workbench for over a minute when the Export window opened (HF10-02)."""
+    exe = _dot_binary()
+    known = _versions.get(exe)
+    if known is not None:
+        return known
+    if not wait and not _gui_thread_waits and threading.current_thread() is threading.main_thread():
+        read_graphviz_version_later()
         return None
+    return _read_version(exe)
+
+
+def _read_version(exe: str) -> str | None:
+    """Run `exe -V` at most VERSION_LIMIT_S (`hds.dot_limit.run_limited`); its version or None.
+    Waits for a read that runs already, not longer than one read takes."""
+    if not _version_lock.acquire(timeout=_WAIT_FOR_READ_S):
+        return None  # another read waits on a `dot` that does not answer
+    try:
+        if exe in _versions:
+            return _versions[exe]
+        try:
+            done = dot_limit.run_limited([exe, "-V"], VERSION_LIMIT_S)
+        except (OSError, ValueError, dot_limit.DotStopped):
+            return None
+        from graphviz.backend.upstream_version import (  # type: ignore[import-untyped,unused-ignore]
+            VERSION_PATTERN,
+        )
+
+        text = b"".join(x for x in (done.stdout, done.stderr) if x).decode("ascii", "replace")
+        found = VERSION_PATTERN.search(text)
+        if done.returncode or found is None:
+            return None
+        version = ".".join(n for n in found.groups() if n is not None)
+        _versions[exe] = version
+        return version
+    finally:
+        _version_lock.release()
+
+
+def read_graphviz_version_later() -> None:
+    """Read the Graphviz version in a thread of its own (the Workbench, once it shows); from then
+    on the GUI thread never waits for `dot -V` (HF10-02). Starts no second read while one runs."""
+    global _gui_thread_waits, _reading
+    exe = _dot_binary()
+    with _state_lock:
+        _gui_thread_waits = False
+        if exe in _versions or _reading:
+            return
+        _reading = True
+
+    def read() -> None:
+        global _reading
+        try:
+            _read_version(exe)
+        finally:
+            with _state_lock:
+                _reading = False
+
+    threading.Thread(target=read, name="hds-graphviz-version", daemon=True).start()
 
 
 def install_kind() -> str:
@@ -114,7 +193,7 @@ def environment() -> dict[str, str | None]:
     the Graphviz version (None when `dot` cannot run), Python, the platform and the kind of
     installation. No user or host name."""
     return {
-        "graphviz_version": graphviz_version(),
+        "graphviz_version": graphviz_version(wait=True),
         "python_version": platform.python_version(),
         "platform": f"{platform.system()} {platform.machine()}".strip(),
         "install": install_kind(),
