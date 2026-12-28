@@ -220,8 +220,9 @@ def test_the_category_note_is_said_and_shown_whole(
     assert completer is not None
     assert completer.completionMode() == QCompleter.CompletionMode.PopupCompletion
     assert completer.popup().accessibleName() == S.TYPES_CATEGORY_LIST
-    entry.category_field.setFocus()
-    qtbot.waitUntil(entry.category_field.hasFocus)
+    # the person types in the field: its focus as a desktop gives it to an active window, which
+    # an X server without a window manager may not make the entry window
+    monkeypatch.setattr(entry.category_field, "hasFocus", lambda: True)
     for n in range(1, 6):  # typed letter by letter: said once, after the last letter
         entry.category_field.setText("sgnal"[:n])
     note = entry.category_note.text()
