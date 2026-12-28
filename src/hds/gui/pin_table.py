@@ -135,14 +135,15 @@ def pin_rows(doc: HarnessDoc, cid: str) -> list[list[str]]:
 
 
 def role_hints(doc: HarnessDoc, cid: str, table: dict[str, str]) -> Hints:
-    """The hints of the pin table of `cid`: `return (auto)` in the Role cell of each pin with no
-    stated role whose signal name the reviewed `role_map` (`table`) gives a role."""
+    """The hints of the pin table of `cid`: `return? (proposed, not stated)` in the Role cell of
+    each pin with no stated role whose signal name the reviewed `role_map` (`table`) gives a
+    role (HF10-09)."""
     column = 1 + [c.key for c in pin_table_columns()].index("role")
     out: Hints = {}
     for row, pin in enumerate(doc.pins(cid)):
         role = auto_role(doc, cid, pin, table)
         if role:
-            out[(row, column)] = (S.AUTO_VALUE.format(value=role), S.AUTO_ROLE_TIP)
+            out[(row, column)] = (S.AUTO_ROLE_VALUE.format(value=role), S.AUTO_ROLE_TIP)
     return out
 
 

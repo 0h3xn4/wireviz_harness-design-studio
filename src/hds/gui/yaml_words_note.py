@@ -25,11 +25,14 @@ _LIST = "\0"  # where the list of the words goes in the text of the note
 
 
 def _short(w: MisreadWord) -> str:
-    """`X1 pinlabels: NO is read as false`: the word without how to write it, which Quote them
-    does (VIS8-10); the message whole where the word is `false` itself (CHKF-04)."""
+    """`X1 pinlabels: NO is read as false; Quote them writes 'NO'`: what YAML reads and what
+    Quote them writes, without the longer advice of Check (VIS8-10); the note says that Quote
+    them writes each word as its line says, so the line names it (HF10-10: `010 is read as 8`
+    alone made people fear an 8); the message whole where the word is `false` itself
+    (CHKF-04)."""
     if w.written.lower() == w.read and not w.number:
         return w.message
-    return f"{w.place}: {w.written} is read as {w.read}"
+    return f"{w.place}: {w.written} is read as {w.read}; Quote them writes {w.replacement}"
 
 
 def words_lines(words: Sequence[MisreadWord], short: bool = False) -> str:

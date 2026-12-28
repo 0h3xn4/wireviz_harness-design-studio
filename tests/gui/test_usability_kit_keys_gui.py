@@ -127,7 +127,8 @@ def test_list_the_project_changes_by_keys_as_the_se_day_says(
     first = dialog.folder.edit  # the first Tab stop: the focus starts in it
     assert _tab_stops(dialog, first) == [first]
     assert first.text() == str(copy)  # the project of the System tab
-    assert _tab_stops(first, dialog.rev)[-1] is dialog.rev
+    # Tab twice, as the guide says: the first Tab goes to Choose… (HF10-22)
+    assert _tab_stops(first, dialog.rev) == [dialog.folder.button, dialog.rev]
     assert dialog.rev.currentText() == "review-1"  # the newest tag
     line = dialog.rev.lineEdit()
     assert line is not None

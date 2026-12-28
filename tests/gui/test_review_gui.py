@@ -238,7 +238,7 @@ def test_the_inspector_pin_table_shows_the_role_hint(filled: MainWindow) -> None
     m = panel.model
     role = 1 + [c.key for c in pin_table_columns()].index("role")
     cell = m.index(0, role)
-    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power? (proposed, not stated)"
     assert m.data(cell, Qt.ItemDataRole.EditRole) == ""
     assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is not None
     assert m.data(m.index(1, role), Qt.ItemDataRole.DisplayRole) == ""
@@ -254,7 +254,7 @@ def test_the_inspector_pin_table_shows_the_role_hint(filled: MainWindow) -> None
     assert m.setData(cell, "power", Qt.ItemDataRole.EditRole)
     assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is None
     store.undo_stack.undo()
-    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power? (proposed, not stated)"
 
 
 def test_the_connector_notes_field(filled: MainWindow, tmp_path: Path) -> None:

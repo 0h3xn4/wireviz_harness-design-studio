@@ -219,7 +219,13 @@ class FindDialog(Dialog):
         self.search()
 
     def present(self) -> None:
+        opened = not self.isVisible()
         super().present()
+        if opened:
+            # a Find opened again starts at the first row: Enter showed the row after the one
+            # shown before the close (HF10-07: `ADCS_J2` again gave the pin, not the connector)
+            self.results.setCurrentRow(-1)
+            self.chosen = False
         self.search()  # the tab or the diagram may have changed while it was closed
         self.text.setFocus()
         self.text.selectAll()

@@ -649,8 +649,8 @@ SE_DAY = (
         "the Types window shows category signal in its row and the line Done: config/types.json: "
         "written; keyboard only.",
         part="D",
-        watch="Enter, Enter on the question that lists the change: Enter keeps Cancel, and the "
-        "window says only Nothing changed.; signal typed into Text or Lines it must "
+        watch="Enter on the question that lists the change taken without reading its line "
+        "(Enter is Change there); signal typed into Text or Lines it must "
         "carry instead of Category; the category looked for in the Properties of the link; "
         "power typed, or the type power changed instead of discrete.",
         title="Mark an interface type as signal",
@@ -675,9 +675,9 @@ SE_DAY = (
         part="D",
         watch="Enter on the question of Save for team keeps No (the default); the goals ranked "
         "again in the window, but Escape pressed before Save for team; Save this config as "
-        "standard… writes at once and names no file; in P01-seat2 the line No standard "
-        "in this folder yet under a table that lists one; Enter on Apply keeps Cancel "
-        "and the window says only Nothing written.; Power and signals apart (not "
+        "standard… names the files it wrote, and proposal.json is not looked for among them; "
+        "in P01-seat2 Replace the files that differ too chosen instead of Write (Enter); "
+        "Power and signals apart (not "
         "checked) read as a missing file; the standard applied to the first copy "
         "again instead of P01-seat2.",
         title="Give your goals to the team",
