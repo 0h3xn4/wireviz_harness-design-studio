@@ -660,10 +660,10 @@ The tool never makes up a value: a value that a harness does not hold reads `to 
 
 To find these values in the whole project and fill them in:
 
-1. Click **Block diagram…** and choose the project folder. The head of the **System** tab counts the values to fill in of all harnesses of the folder (`13 values to fill in`); while it counts, it says `values to fill in: counting (40 of 150)`. When the head is short of room, point at it: its tooltip holds the count.
+1. Click **Block diagram…** and choose the project folder. The head of the **System** tab counts the values to fill in of all harnesses of the folder (`10 values to fill in (3 on the printed plan)`: the values that only the printed plan can take are counted apart); while it counts, it says `values to fill in: counting (40 of 150)`. When the head is short of room, point at it: its tooltip holds the count.
 2. To see which values they are, type `harness-design-studio drc --project . --to-fill-in` in the project folder (see [List what is still to fill in](#list-what-is-still-to-fill-in)), or write the project report and open its sheet *To fill in* (see [Write the project report](#write-the-project-report)). Each line names the harness, the sheet and column of its plan, the items and where the value is filled in, for example `Pinout: Level, 1 (PCDU_J8.2); waits: Pinout of the plan. Fill in at: Inspector of the connector: Pin data, Level`.
 3. Open the harness (**Edit > Go to…**, `Ctrl+P`), select the item (a pin: click it on the canvas, or find it with **Edit > Find…**) and type the value in the Inspector, for example the **Signal** `RTN_BAT` and the **Level** `0V` of the pin. A value whose line says *Fill in at: by hand on the printed plan*, such as the *Location* of a splice on the sheet *Workmanship*, has no field in the Workbench: write it on the printed plan.
-4. Save the harness (`Ctrl+S`). The head counts again (`11 values to fill in`), and the command and the report give the same number.
+4. Save the harness (`Ctrl+S`). The head counts again (`8 values to fill in`), and the command and the report give the same number.
 
 ### Work by keyboard and with a screen reader
 
