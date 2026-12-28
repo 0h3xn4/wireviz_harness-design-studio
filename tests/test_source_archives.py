@@ -58,7 +58,10 @@ def _windows_components(**versions: str) -> dict[str, object]:
              ("cairo", "LGPL-2.1-only OR MPL-1.1", ""),
              ("FreeType", "FTL OR GPL-2.0-or-later", "2.12.1"),
              ("zlib", "Zlib", "1.3.1"),
-             ("MSVC run time", "LicenseRef-MSVC-Redistributable", "14.0")]  # fmt: skip
+             ("MSVC run time", "LicenseRef-MSVC-Redistributable", "14.0"),
+             # embedded under its exception: no source owed (LIC-06 put it into the list)
+             ("PyInstaller bootloader", "GPL-2.0-or-later WITH Bootloader-exception", "6.22.3"),
+             ("Mesa (opengl32sw.dll)", "MIT AND NCSA", "11.2.2")]  # fmt: skip
     comps = [{"kind": "generic", "name": "CPython", "version": "3.14.2", "licence": "PSF-2.0"}]
     comps += [{"kind": "generic", "name": n, "licence": lic, "version": v} for n, lic, v in parts]
     return {"format": "hds-native-components", "platform": "windows", "components": comps}

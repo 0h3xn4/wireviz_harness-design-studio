@@ -76,6 +76,11 @@ PROJECT_URL = "https://github.com/0h3xn4/wireviz_harness-design-studio"
 GITLAB_API = "https://gitlab.com/api/v4/projects"
 # A licence whose terms ask for the source code of a binary that is passed on
 COPYLEFT = re.compile(r"\b(A?GPL|LGPL|EPL|MPL)-", re.IGNORECASE)
+# The PyInstaller bootloader is GPL-2.0-or-later WITH Bootloader-exception: the exception gives
+# "unlimited permission to link or embed compiled bootloader and related files into combinations
+# with other programs, and to distribute those combinations without any restriction coming from
+# the use of those files", so a frozen program owes no source of it (SOURCES.txt still names it).
+EMBEDDED_FREELY = re.compile(r"\bWITH Bootloader-exception\b")
 # The Qt module of the Qt libraries and plug-ins that a package may hold, by the plug-in folder or
 # the library name (without `lib`, the extension and the version, in lower case). A Qt file that
 # none of these covers stops the fetch.
@@ -303,7 +308,7 @@ def windows_items(components: dict[str, Any], table: dict[str, Any]) -> list[Ite
     problems = []
     for c in comps:
         name, lic, ver = str(c.get("name")), str(c.get("licence", "")), str(c.get("version") or "")
-        if not COPYLEFT.search(lic) or name in not_needed:
+        if not COPYLEFT.search(lic) or EMBEDDED_FREELY.search(lic) or name in not_needed:
             continue
         entry = parts.get(name)
         if entry is None:
