@@ -30,9 +30,13 @@ from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
 from hds import count_cache
 from hds.adapter import HarnessView
-from hds.open_values import count_values
+from hds.open_values import count_values_apart
 
 ConfigKey = tuple[Any, ...]
+#: the count of one harness: the values to fill in, and those only on the printed plan (HF10-03)
+Count = tuple[int, int]
+#: the key of the count on paper in the cache, next to the key of the whole count
+PAPER_KEY = "{key}:on-paper"
 # the head says how far the count is at most this often: each new text of the head line makes the
 # System tab draw its whole page again (QTabWidget lays out and repaints its page on any change of
 # a size hint below it), the block diagram included, 40-140 ms on a 150-harness project; twice a
@@ -186,22 +190,27 @@ def _switched() -> Iterator[None]:
                 sys.setswitchinterval(_switching[1])
 
 
-def _count(view: HarnessView, config: Any) -> int | None:
-    """The values to fill in of `view` with `config` (None: the view as read), or None when its
-    plan cannot be built (the rules of the harness say why; named, not 0, CHK-07). A count of
-    the same view and config kept from an earlier session is taken as it is (LAG3-05,
-    `hds.count_cache`); a harness that cannot be counted is not kept."""
+def _count(view: HarnessView, config: Any) -> Count | None:
+    """The values to fill in of `view` with `config` (None: the view as read) and apart from
+    them those that only the printed plan can take (HF10-03), or None when its plan cannot be
+    built (the rules of the harness say why; named, not 0, CHK-07). A count of the same view and
+    config kept from an earlier session is taken as it is (LAG3-05, `hds.count_cache`: the whole
+    count under the key of the view, the count on paper under `PAPER_KEY`); a harness that cannot
+    be counted is not kept."""
     whole = replace(view, config=config) if config is not None else view
     key = count_cache.key_of(whole)
-    if key is not None and (kept := count_cache.get(key)) is not None:
-        return kept
+    if key is not None:
+        kept, paper = count_cache.get(key), count_cache.get(PAPER_KEY.format(key=key))
+        if kept is not None and paper is not None and paper <= kept:
+            return kept - paper, paper
     try:
-        n = count_values(whole)
+        n, paper = count_values_apart(whole)
     except (OSError, ValueError):
         return None
     if key is not None:
-        count_cache.put(key, n)
-    return n
+        count_cache.put(key, n + paper)
+        count_cache.put(PAPER_KEY.format(key=key), paper)
+    return n, paper
 
 
 class _Relay(QObject):
@@ -215,7 +224,7 @@ class _Job(QRunnable):
     def __init__(
         self,
         relay: _Relay,
-        results: dict[int, tuple[int | None, BaseException | None]],
+        results: dict[int, tuple[Count | None, BaseException | None]],
         number: int,
         view: HarnessView,
         config: Any,
@@ -225,7 +234,7 @@ class _Job(QRunnable):
         self.view, self.config = view, config
 
     def run(self) -> None:
-        n: int | None = None
+        n: Count | None = None
         error: BaseException | None = None
         try:
             with _window_first():
@@ -255,7 +264,7 @@ class FillCount(QObject):
         self._done = done
         self._progress = progress
         self._said = time.monotonic()  # when `progress` was called last
-        self._counts: dict[str, tuple[HarnessView, ConfigKey, int | None]] = {}
+        self._counts: dict[str, tuple[HarnessView, ConfigKey, Count | None]] = {}
         self._todo: list[tuple[str, HarnessView]] = []
         self._key: ConfigKey = ()
         self._config_of: Callable[[str | None], Any] = lambda _kind: None
@@ -271,7 +280,7 @@ class FillCount(QObject):
         # the harness counted in the worker now: (job number, name, view, config key)
         self._job: tuple[int, str, HarnessView, ConfigKey] | None = None
         self._jobs = 0  # the number of the last job
-        self._results: dict[int, tuple[int | None, BaseException | None]] = {}
+        self._results: dict[int, tuple[Count | None, BaseException | None]] = {}
 
     def total(
         self,
@@ -279,8 +288,9 @@ class FillCount(QObject):
         config_of: Callable[[str | None], Any],
         key: ConfigKey,
     ) -> int | None:
-        """The values to fill in of `views`, or None while a harness is still to be counted (it
-        is then counted in the worker). `key` changes when the config folder changed."""
+        """The values to fill in of `views` (without those only on the printed plan, `on_paper`),
+        or None while a harness is still to be counted (it is then counted in the worker). `key`
+        changes when the config folder changed."""
         if key != self._key:
             self._key, self._configs = key, {}
         self._config_of = config_of
@@ -292,7 +302,11 @@ class FillCount(QObject):
             if self._job is None and not self._timer.isActive():
                 self._timer.start()
             return None
-        return sum(self._counts[n][2] or 0 for n, _ in views)
+        return sum((self._counts[n][2] or (0, 0))[0] for n, _ in views)
+
+    def on_paper(self, views: Sequence[tuple[str, HarnessView]]) -> int:
+        """The values of `views` counted so far that only the printed plan can take (HF10-03)."""
+        return sum((self._counts[n][2] or (0, 0))[1] for n, v in views if self._current(n, v))
 
     def counted(self, views: Sequence[tuple[str, HarnessView]]) -> int:
         """How many harnesses of `views` are counted already (the rest is counted in the

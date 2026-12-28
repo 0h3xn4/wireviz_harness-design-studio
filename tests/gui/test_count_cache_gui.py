@@ -65,13 +65,13 @@ def test_a_project_opened_again_takes_the_kept_counts(
     assert count_cache.cache_file().is_file()
 
     counted: list[int] = []
-    real = fill_count.count_values
+    real = fill_count.count_values_apart
 
-    def counting(view: Any) -> int:
+    def counting(view: Any) -> tuple[int, int]:
         counted.append(1)
         return real(view)
 
-    monkeypatch.setattr(fill_count, "count_values", counting)
+    monkeypatch.setattr(fill_count, "count_values_apart", counting)
     assert _reopened(editor) == first
     assert counted == []  # every harness from the cache
 

@@ -410,25 +410,41 @@ _Sheets = tuple[tuple[Sheet, Sequence[str]], ...]
 _Opened = tuple[str, str, str]  # an open value of a sheet of the 5.3 layout: (sheet, cell, what)
 
 
+#: The cells that only the printed plan can take (HF10-03): the *Location* of a splice or joint
+#: on *Workmanship* (WireViz holds no place along the harness), as (sheet, heading). *Start here*
+#: counts them; the list of a project and the head of the System tab count them apart, so that a
+#: harness with nothing left to give in the Workbench reads 0.
+ON_PAPER = frozenset({(WORKMANSHIP, "Location")})
+
+
 def plan_value_count(view: HarnessView) -> int:
     """`len(plan_values(view))`, made faster for the count of the System tab (R231: 30 to 45 s
     after a project of 400 harnesses opened): only the sheets whose cells count are made, the
     harness sheet without what only the plan file needs, and no item is named for a cell."""
+    return sum(plan_value_counts(view))
+
+
+def plan_value_counts(view: HarnessView) -> tuple[int, int]:
+    """The count of `plan_value_count` in two: the values that the Workbench, the sidecar or a
+    config file can take, and those that only the printed plan can take (`ON_PAPER`)."""
     from hds.ods.layout53 import front_open_count  # it uses this module
 
     view = snapshot(view)
     count = front_open_count(view)
+    paper = 0
     _front, middle, own = _work_sheets(view, layout=False, front=False, only=_own_sheets(view))
-    for sh, _head in middle:
+    for sh, head in middle:
         if sh.name in own:
             first = (sh.repeat_rows or (0, 0))[1] + 1
-            count += sum(
-                1
-                for row in sh.rows[first:]
-                for cell in row
-                if cell is not None and cell.value == TO_FILL
-            )
-    return count
+            apart = {c for c, h in enumerate(head) if (sh.name, h) in ON_PAPER}
+            for row in sh.rows[first:]:
+                for c, cell in enumerate(row):
+                    if cell is not None and cell.value == TO_FILL:
+                        if c in apart:
+                            paper += 1
+                        else:
+                            count += 1
+    return count, paper
 
 
 def _own_sheets(view: HarnessView) -> tuple[str, ...]:

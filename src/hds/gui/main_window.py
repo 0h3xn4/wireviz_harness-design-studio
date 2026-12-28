@@ -125,6 +125,7 @@ from hds.gui.theme import mark
 from hds.gui.window_actions import WindowActions
 from hds.gui.window_base import Tabs
 from hds.gui.wires_table import WiresTable
+from hds.provenance import read_graphviz_version_later
 from hds.vocabulary import SHIPPED
 
 #: The time from the first change that is not saved to its autosave copy.
@@ -373,6 +374,9 @@ class MainWindow(WindowActions):
         card.set_sample(sample.about if sample is not None else None)
         # Graphviz can stop the work (Preview, Export): asked once the window shows
         QTimer.singleShot(GRAPHVIZ_CHECK_MS, self, self.check_graphviz)
+        # the version of Graphviz (provenance) in the background: a window that checks the
+        # outputs never waits for a `dot` that does not answer (HF10-02)
+        read_graphviz_version_later()
         self._update_state()
         self._update_title()
         self._update_block_action()

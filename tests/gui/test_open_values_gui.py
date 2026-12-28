@@ -71,8 +71,8 @@ def test_the_count_follows_a_value_given_and_counts_only_the_changed_harness(
     import hds.gui.fill_count as fc
 
     counted: list[str] = []
-    real = fc.count_values
-    monkeypatch.setattr(fc, "count_values", lambda v: counted.append(v.name) or real(v))
+    real = fc.count_values_apart
+    monkeypatch.setattr(fc, "count_values_apart", lambda v: counted.append(v.name) or real(v))
     side = folder / "W001.meta.yaml"
     text = side.read_text(encoding="utf-8")
     side.write_text(
@@ -106,14 +106,14 @@ def test_a_harness_whose_plan_fails_is_named_not_counted_as_zero(
     head names it as not counted."""
     import hds.gui.fill_count as fc
 
-    real = fc.count_values
+    real = fc.count_values_apart
 
-    def fails(view: object) -> int:
+    def fails(view: object) -> tuple[int, int]:
         if getattr(view, "name", "") == "W002":
             raise ValueError("no plan")
         return real(view)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(fc, "count_values", fails)
+    monkeypatch.setattr(fc, "count_values_apart", fails)
     editor = _open(folder, qtbot)
     _show_all(editor)
     text = _counted(editor, qtbot)
