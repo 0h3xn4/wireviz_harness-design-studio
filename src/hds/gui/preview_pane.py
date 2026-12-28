@@ -310,8 +310,10 @@ class _Job(QRunnable):
         data: dict[str, Any],
         base: Path | None,
         wanted: Callable[[], bool] = lambda: True,
+        checked: graphviz_check.Checked | None = None,
     ) -> None:
         super().__init__()
+        self.checked = checked or graphviz_check.Checked()
         self.relay = relay
         self.generation = generation
         self.data = data
@@ -323,8 +325,9 @@ class _Job(QRunnable):
             self._run()
 
     def _run(self) -> None:
-        if not graphviz_check.dot_available():
-            # not installed, or in a folder whose name Graphviz cannot read (R217)
+        if not self.checked.available():
+            # not installed, or in a folder whose name Graphviz cannot read (R217); checked once
+            # per `dot` of the PATH, not before each drawing (DOTSTOP-04)
             self.relay.done.emit(self.generation, "", graphviz_check.problem_text(), [])
             return
         try:
@@ -369,6 +372,7 @@ class SvgView(QGraphicsView):
         self._placeholder: Drawing | None = None
         self._held = False  # the item stays hidden until the first drawing comes (`hold`)
         self._measuring = False  # `drawing_for` fits and puts the view back: keep the drawing
+        self.laid_out = False  # painted once: its size is the one it shows at (LAG3-06)
         self.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
         )
@@ -480,6 +484,10 @@ class SvgView(QGraphicsView):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
+        if not self.laid_out:
+            self.laid_out = True
+            if self._held:  # a first picture made before the view had its size (LAG3-06)
+                QTimer.singleShot(0, self, self.redraw.emit)
         self.painted.emit()
 
     def drawForeground(self, painter: QPainter, rect: QRectF | QRect) -> None:
@@ -616,6 +624,7 @@ class PreviewPane(QWidget):
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
         self._relay = _Relay(self)
+        self._checked = graphviz_check.Checked()  # Graphviz checked once per dot (DOTSTOP-04)
         self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
         self._generation = 0
         self._busy = False
@@ -797,6 +806,7 @@ class PreviewPane(QWidget):
             doc.base,
             # read from the worker: plain attributes, set in the window thread
             wanted=lambda: not self._again and self._generation == generation,
+            checked=self._checked,
         )
         self._pool.start(job)
 
@@ -847,10 +857,15 @@ class PreviewPane(QWidget):
         """The view has a new size: the reader reads the SVG shown again and draws it for that
         size (LAG2-07); until then the view shows the picture of before, stretched. Not while
         a new picture is read: it comes with its own drawing."""
-        if self._reading or len(self.last_svg) <= SVG_IN_WINDOW or not self.isVisible():
+        if self._reading or len(self.last_svg) <= SVG_IN_WINDOW:
             self._redrawing = 0
             self.svg_widget.drop_placeholder()
             return
+        if not self.svg_widget.laid_out:  # its first paint asks again, with the view's size
+            self._redrawing = 0  # (no drawing was made for it yet: nothing to drop)
+            return
+        # also while the tab of the pane is not shown (the view keeps the size it showed at):
+        # a first picture made out of sight was drawn whole at the switch to the tab (LAG3-06)
         if self._redrawing:  # one at a time: it draws for the size of the view when it is read
             return
         thread, reader = svg_reader()

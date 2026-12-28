@@ -7,6 +7,7 @@ start, a row to learn that can be hidden, what can stop the work, and File > Clo
 from __future__ import annotations
 
 import shutil
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -244,11 +245,43 @@ def test_a_missing_graphviz_is_said_on_the_home_screen(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     status = window.start_card.status_box
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda timeout=5.0: True)
+    monkeypatch.setattr(graphviz_check, "state", lambda timeout=5.0: graphviz_check.READY)
     assert window.check_graphviz() and not status.isVisibleTo(window)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda timeout=5.0: False)
+    monkeypatch.setattr(graphviz_check, "state", lambda timeout=5.0: graphviz_check.MISSING)
     assert not window.check_graphviz()
     assert status.isVisibleTo(window) and "Graphviz" in window.start_card.status_label.text()
+
+
+def test_a_graphviz_that_did_not_answer_is_not_called_missing(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-DOT-14 (DOTSTOP-04): on Windows a dot that has done its work can hang while it exits.
+    The start check asks it once more; when it is stopped again, the home screen says that
+    Graphviz did not answer, not that it is missing, and the drawings still try it."""
+    from hds import dot_limit
+
+    asked: list[float] = []
+
+    def stopped_once(_cmd: list[str], seconds: float) -> subprocess.CompletedProcess[bytes]:
+        asked.append(seconds)
+        if len(asked) == 1:
+            raise dot_limit.DotStopped(seconds)
+        return subprocess.CompletedProcess(_cmd, 0, b"", b"")
+
+    monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: "/opt/dot")
+    monkeypatch.setattr(dot_limit, "run_limited", stopped_once)
+    status = window.start_card.status_box
+    assert window.check_graphviz() and not status.isVisibleTo(window)
+    assert asked == [2.0, 2.0]  # the second try answered
+
+    def stopped(_cmd: list[str], seconds: float) -> object:
+        raise dot_limit.DotStopped(seconds)
+
+    monkeypatch.setattr(dot_limit, "run_limited", stopped)
+    assert not window.check_graphviz() and status.isVisibleTo(window)
+    text = window.start_card.status_label.text()
+    assert text == S.START_DOT_NO_ANSWER.format(seconds="2")
+    assert "did not answer within 2 s" in text and "not installed" not in text
 
 
 def test_a_graphviz_folder_it_cannot_read_is_named_on_the_home_screen(
@@ -262,7 +295,7 @@ def test_a_graphviz_folder_it_cannot_read_is_named_on_the_home_screen(
     dot = tmp_path / "Bez Ł Ω" / "graphviz" / "bin" / "dot.exe"
     monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
     monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: str(dot))
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda timeout=5.0: False)
+    monkeypatch.setattr(graphviz_check, "state", lambda timeout=5.0: graphviz_check.MISSING)
     status = window.start_card.status_box
     assert not window.check_graphviz() and status.isVisibleTo(window)
     text = window.start_card.status_label.text()
@@ -283,7 +316,7 @@ def test_the_window_asks_for_graphviz_after_it_shows(
         return real(self)
 
     monkeypatch.setattr(MainWindow, "check_graphviz", check)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda timeout=5.0: False)
+    monkeypatch.setattr(graphviz_check, "state", lambda timeout=5.0: graphviz_check.MISSING)
     win = MainWindow()
     qtbot.addWidget(win)  # type: ignore[attr-defined]
     assert not asked  # the window is made without waiting for `dot`

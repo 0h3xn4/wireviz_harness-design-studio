@@ -15,6 +15,16 @@ from packaging.requirements import Requirement
 
 ROOT_DIST = "harness-design-studio"
 DEFAULT_EXTRAS = ("gui",)  # the Workbench is part of what is shipped; `dev` never is
+# Distributions that a runtime distribution imports without declaring them: PyInstaller follows the
+# import and puts them into the frozen program, so they are part of what is shipped (licence text,
+# SBOM, SOURCES.txt, CREDITS.md). name -> (the distribution that imports it, where).
+# tools/freeze.py (check_python_closure) stops a build that holds any other undeclared one.
+IMPORTED_UNDECLARED: dict[str, tuple[str, str]] = {
+    "typing_extensions": (
+        "click",
+        "click/decorators.py, click/types.py, click/shell_completion.py",
+    ),
+}
 
 
 def norm(name: str) -> str:
@@ -63,6 +73,17 @@ def runtime_closure(root: str = ROOT_DIST, extras: tuple[str, ...] = DEFAULT_EXT
             if norm(req.name) not in needs:
                 needs.append(norm(req.name))
             todo.append((req.name, frozenset(req.extras)))
+    if norm(root) == norm(ROOT_DIST):
+        for name, (by, _where) in IMPORTED_UNDECLARED.items():
+            if norm(by) not in closure.dists:
+                continue
+            try:
+                closure.dists[norm(name)] = metadata.distribution(name)
+            except metadata.PackageNotFoundError:
+                continue
+            closure.edges.setdefault(norm(name), [])
+            if norm(name) not in closure.edges.setdefault(norm(by), []):
+                closure.edges[norm(by)].append(norm(name))
     closure.missing.sort()
     for key in closure.edges:
         closure.edges[key] = sorted(n for n in closure.edges[key] if n in closure.dists)

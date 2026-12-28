@@ -15,6 +15,11 @@ process, and only it, and raises `DotStopped`. It never waits for the pipes agai
 another process holds open would hang that wait too (on Windows the time limit of
 `subprocess.run` waits for the pipes once more after it ended the process).
 
+A `dot` that has written its whole SVG or PNG and then does not end (on Windows it can hang
+while its process exits, DOTSTOP-01) is ended after a few seconds of quiet, and its drawing is
+the result, byte for byte as it wrote it (`hds.dot_output` says when; a cut drawing, an error
+line or a `dot` that still works is never taken for one).
+
 On Windows, a render whose file name `dot` cannot read (a letter outside the code page) or whose
 folder is too long to start a program in gives `dot` the source on its standard input and writes
 its drawing to the file (`hds.dot_names`, R217), and a failed `dot` in a folder whose name it
@@ -31,11 +36,12 @@ import math
 import os
 import sys
 import threading
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
-from hds import dot_names
+from hds import dot_names, dot_output
 
 # The time limit grows with the size of the Graphviz source, because the render time does, and
 # faster than it (measured 2026-12-26 in the development container, one SVG of the harness of
@@ -62,6 +68,8 @@ REFERENCE_SOURCE_BYTES = 16_000_000
 FLOOR_S = 30.0
 # After the end of a stopped `dot`: how long to wait for the process to go
 _GRACE_S = 5.0
+# How often a watched `dot` call looks at its drawing (`_run_watched`)
+_POLL_S = 0.25
 
 DOT_STOPPED = "Graphviz dot did not finish in {seconds} s and was stopped."
 DOT_AGAIN = "Try again; if it happens again, see Troubleshooting in the user manual."
@@ -75,6 +83,9 @@ _installed = False
 # (HDS_CI_DOT_DIAG=1) write there what the hung process does. The program never sets it. An error
 # in it never changes the stop.
 before_stop: Callable[[Any, float, dict[str, Any]], None] | None = None
+# The same, called just before a `dot` that wrote its whole drawing and did not end is ended
+# early (DOTSTOP-01): the CI diagnostics write what it did then. The program never sets it.
+before_early_end: Callable[[Any, float, dict[str, Any]], None] | None = None
 
 
 class DotStopped(RuntimeError):
@@ -197,7 +208,9 @@ def run_limited(cmd: Sequence[str], seconds: float) -> Any:
 
 def _run(cmd: Sequence[Any], kwargs: dict[str, Any], seconds: float) -> Any:
     """Run `dot` (`cmd`, with the arguments of `subprocess.run` that the package gives) for at
-    most `seconds`; return its completed process, or end it and raise `DotStopped`."""
+    most `seconds`; return its completed process, or end it and raise `DotStopped`. A `dot` that
+    has written its whole drawing but does not end is ended after a few seconds, and its drawing
+    is the result (DOTSTOP-01, `hds.dot_output`)."""
     import subprocess
 
     data = kwargs.pop("input", None)
@@ -206,21 +219,136 @@ def _run(cmd: Sequence[Any], kwargs: dict[str, Any], seconds: float) -> Any:
     # the source comes as input (graph.pipe) or as a file (graph.render): never the standard
     # input of the program behind it (a terminal, a pipe of a test runner, none in the Workbench)
     kwargs["stdin"] = subprocess.PIPE if data is not None else subprocess.DEVNULL
+    watch = dot_output.Watch.of(cmd, kwargs)
     proc = subprocess.Popen(cmd, **kwargs)  # noqa: S603 - the dot command of the graphviz package
     try:
-        out, err = proc.communicate(data, timeout=seconds)
+        if watch is None:
+            out, err = proc.communicate(data, timeout=seconds)
+            code = proc.returncode
+        else:
+            out, err, code = _run_watched(proc, data, seconds, kwargs, watch)
     except subprocess.TimeoutExpired:
-        look = before_stop
-        if look is not None:
-            with contextlib.suppress(Exception):
-                look(proc, seconds, kwargs)
-        proc.kill()  # this dot only
-        try:
-            proc.wait(_GRACE_S)  # the process, not its pipes: they may be held elsewhere
-        except subprocess.TimeoutExpired:
-            pass
-        raise DotStopped(seconds) from None
-    return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
+        _stop(proc, seconds, kwargs)
+    return subprocess.CompletedProcess(proc.args, code, out, err)
+
+
+def _gone(proc: Any, seconds: float) -> bool:
+    """Wait at most `seconds` for the process `proc` to end (the process, not its pipes);
+    whether it did."""
+    until = time.monotonic() + max(0.0, seconds)
+    while proc.poll() is None:
+        if time.monotonic() >= until:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def _stop(proc: Any, seconds: float, kwargs: dict[str, Any]) -> NoReturn:
+    """End the `dot` process `proc` that did not finish within `seconds` and raise `DotStopped`;
+    never wait for its pipes (they may be held elsewhere)."""
+    look = before_stop
+    if look is not None:
+        with contextlib.suppress(Exception):
+            look(proc, seconds, kwargs)
+    proc.kill()  # this dot only
+    _gone(proc, _GRACE_S)  # the process, not its pipes: they may be held elsewhere
+    raise DotStopped(seconds) from None
+
+
+class _Pipes:
+    """The pipes of a running `dot` in threads of their own (as `communicate` does on Windows):
+    the input written, the output read in pieces as it comes, so that `hds.dot_output` can look
+    at what came so far."""
+
+    def __init__(self, proc: Any, data: bytes | None) -> None:
+        self.out: list[bytes] = []
+        self.err: list[bytes] = []
+        self._threads: list[threading.Thread] = []
+        if proc.stdin is not None:
+            self._threads.append(_thread(self._write, proc.stdin, data))
+        for stream, into in ((proc.stdout, self.out), (proc.stderr, self.err)):
+            if stream is not None:
+                self._threads.append(_thread(self._read, stream, into))
+
+    @staticmethod
+    def _write(stream: Any, data: bytes | None) -> None:
+        with contextlib.suppress(OSError, ValueError):  # dot ended before it read it all
+            if data:
+                stream.write(data)
+        with contextlib.suppress(OSError, ValueError):
+            stream.close()
+
+    @staticmethod
+    def _read(stream: Any, into: list[bytes]) -> None:
+        with contextlib.suppress(OSError, ValueError):
+            read = getattr(stream, "read1", stream.read)  # a piece as soon as one comes
+            while chunk := read(65536):
+                into.append(chunk)
+        with contextlib.suppress(OSError, ValueError):
+            stream.close()
+
+    def wait(self, seconds: float) -> bool:
+        """Wait at most `seconds` until every pipe is done; whether they are."""
+        until = time.monotonic() + max(0.0, seconds)
+        for thread in self._threads:
+            thread.join(max(0.0, until - time.monotonic()))
+        return not any(thread.is_alive() for thread in self._threads)
+
+    def result(self, proc: Any) -> tuple[bytes | None, bytes | None]:
+        return (
+            b"".join(self.out) if proc.stdout is not None else None,
+            b"".join(self.err) if proc.stderr is not None else None,
+        )
+
+
+def _thread(target: Callable[..., None], *args: Any) -> threading.Thread:
+    thread = threading.Thread(target=target, args=args, daemon=True, name="hds-dot-pipe")
+    thread.start()
+    return thread
+
+
+def _run_watched(
+    proc: Any, data: bytes | None, seconds: float, kwargs: dict[str, Any], watch: Any
+) -> tuple[bytes | None, bytes | None, int]:
+    """`_run` for a `dot` whose drawing `watch` (a `dot_output.Watch`) can look at: its output,
+    error output and exit code."""
+    pipes = _Pipes(proc, data)
+    deadline = time.monotonic() + seconds
+    while True:
+        left = deadline - time.monotonic()
+        if pipes.wait(min(_POLL_S, left)):  # as `communicate`: the pipes, then the process
+            if not _gone(proc, deadline - time.monotonic()):
+                _stop(proc, seconds, kwargs)
+            out, err = pipes.result(proc)
+            return out, err, int(proc.returncode)
+        now = time.monotonic()
+        if now >= deadline:
+            _stop(proc, seconds, kwargs)
+        if dot_output.only_warnings(b"".join(pipes.err)) and watch.settled(
+            pipes.out, dot_output.cpu_seconds(proc), now
+        ):
+            return _end_early(proc, pipes, seconds, kwargs, watch)
+
+
+def _end_early(
+    proc: Any, pipes: _Pipes, seconds: float, kwargs: dict[str, Any], watch: Any
+) -> tuple[bytes | None, bytes | None, int]:
+    """End a `dot` that wrote its whole drawing and then did not end (DOTSTOP-01); its drawing
+    and what it wrote to its error output are the result, with the exit code 0 that a `dot`
+    with no error line gives. When its pipes do not close or the whole drawing and error output
+    are not as a finished `dot` leaves them, it is a stop as before."""
+    look = before_early_end
+    if look is not None:
+        with contextlib.suppress(Exception):
+            look(proc, seconds, kwargs)
+    proc.kill()  # this dot only
+    _gone(proc, _GRACE_S)
+    if not pipes.wait(_GRACE_S):  # held elsewhere: never guess
+        raise DotStopped(seconds)
+    out, err = pipes.result(proc)
+    if not watch.whole(out or b"") or not dot_output.only_warnings(err):
+        raise DotStopped(seconds)
+    return out, err, 0
 
 
 __all__ = [

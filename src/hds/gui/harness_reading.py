@@ -27,7 +27,7 @@ from hds.adapter import HarnessView
 from hds.block_verify import VerifyCache
 from hds.blocks import Diagram
 from hds.connection_list import ViewCache
-from hds.gui.fill_count import _window_first, window_in_use, window_waits
+from hds.gui.fill_count import _window_first, window_goes_first, window_in_use, window_waits
 
 # A folder of at most this many harnesses is read at once in the window thread, as before (the
 # example project has 14; reading and comparing them takes about 0.1 s).
@@ -71,7 +71,9 @@ class _Job(QRunnable):
         read = self.read
         try:
             with _window_first():  # after the window showed the diagram (`start`)
-                read.views = self.cache.load(self.folder)
+                # between two harnesses the window goes first (LAG3-01: a tab switch soon
+                # after a 400-harness project opened took 0.35-0.4 s beside the reading)
+                read.views = self.cache.load(self.folder, between=window_goes_first)
                 if self.diagram is not None:
                     self.verify.verify(self.diagram, read.views)
                     read.compared = True

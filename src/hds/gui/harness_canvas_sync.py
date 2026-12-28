@@ -184,7 +184,7 @@ class CanvasSync(CanvasBase):
         self._joints, self._joint_state, self._detoured = [], (), set()
         self.cable_labels = {}
         self._tag_keys, self._tag_spans, self._extents = {}, {}, {}
-        self._tag_dirty, self._tag_detail = [], None
+        self._tag_dirty, self._tag_detail, self._tag_reshaped = [], None, set()
         self._wired, self._dot_selection = set(), set()
         self._font = None
         self.sync()

@@ -48,7 +48,9 @@ def test_the_graphviz_check_of_a_new_window_is_done_before_the_test_starts(
     window: MainWindow, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked: list[float] = []
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: asked.append(1) or True)
+    monkeypatch.setattr(
+        graphviz_check, "state", lambda **_kw: asked.append(1) or graphviz_check.READY
+    )
     # a wait of the test, for a timer due after the check of the program: no `dot` call in it
     later: list[bool] = []
     QTimer.singleShot(START_CHECK_MS + 200, lambda: later.append(True))

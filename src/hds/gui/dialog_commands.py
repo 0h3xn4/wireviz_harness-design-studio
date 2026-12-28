@@ -47,6 +47,10 @@ from hds.meta import meta_path_for
 from hds.reqs import KnownRequirements, RequirementsError, load_requirements
 from hds.yaml_writer import rename_reqs
 
+# The time limit of the start check of Graphviz (it runs in the window thread; asked twice at
+# most, DOTSTOP-04)
+GRAPHVIZ_CHECK_S = 2.0
+
 
 class DialogCommands(EditCommands):
     def show_check(self) -> CheckDialog | ReportDialog:
@@ -323,10 +327,11 @@ class DialogCommands(EditCommands):
 
     def check_graphviz(self) -> bool:
         """Ask whether Graphviz `dot` runs; the start card says so when it does not (Preview and
-        Export cannot draw)."""
-        ok = graphviz_check.dot_available(timeout=2.0)
+        Export cannot draw), or that it did not answer (DOTSTOP-04: not that it is missing)."""
+        found = graphviz_check.state(timeout=GRAPHVIZ_CHECK_S)
+        ok = found == graphviz_check.READY
         # a folder whose name Graphviz cannot read is named on the card (R217)
-        self.start_card.set_graphviz(ok, "" if ok else graphviz_check.folder_text())
+        self.start_card.set_graphviz(ok, graphviz_check.start_text(found, GRAPHVIZ_CHECK_S))
         return ok
 
     def show_project_report(self) -> ProjectReportDialog:

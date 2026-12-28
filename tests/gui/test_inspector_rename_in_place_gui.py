@@ -130,7 +130,9 @@ def _panel(inspector: Inspector) -> list[object]:
     assert host is not None
     face = inspector.face_panel
     pins = inspector.pin_panel
-    focus = QApplication.focusWidget()
+    # the focus of the panel's own window, as the Inspector reads it (`_focused_key`): the
+    # application's focus widget is None on Windows while another window is active
+    focus = inspector.window().focusWidget()
     held = next((k for k, e in inspector.editors.items() if e is focus), None)
     return [
         inspector.title.text(),
@@ -154,7 +156,6 @@ def _panel(inspector: Inspector) -> list[object]:
         ),
         None if pins is None else (pins.cid, pins.model.rows, pins.outcome.text(), pins.became),
         held,
-        focus.selectedText() if isinstance(focus, QLineEdit) else None,
         [_widget(w, host) for w in host.findChildren(QWidget)],
     ]
 
@@ -236,3 +237,23 @@ def test_a_rename_into_other_fields_builds_the_panel(inspector: Inspector, qtbot
     kept = _panel(inspector)
     inspector.rebuild()
     _same_once_drawn(qtbot, inspector, kept)
+
+
+def test_after_enter_the_name_is_not_selected(inspector: Inspector, qtbot: Any) -> None:
+    """WA-05: after Enter the Name field kept the focus with the whole new name selected, so a
+    key typed to mend a typo replaced the name (and a further Enter renamed the connector to that
+    one letter). The cursor is at the end of the name, nothing is selected."""
+    inspector.store.select([conn_id("J1")])
+    editor = inspector.editors["id"]
+    assert isinstance(editor, QLineEdit)
+    inspector.activateWindow()
+    editor.setFocus(Qt.FocusReason.MouseFocusReason)
+    qtbot.waitUntil(editor.hasFocus)
+    editor.end(False)
+    qtbot.keyClicks(editor, "Q")
+    qtbot.keyClick(editor, Qt.Key.Key_Return)
+    assert inspector.store.selection == [conn_id("J1Q")]
+    assert editor.hasFocus() and editor.text() == "J1Q"
+    assert editor.selectedText() == "" and editor.cursorPosition() == len("J1Q")
+    qtbot.keyClicks(editor, "2")  # the key typed next adds to the name
+    assert editor.text() == "J1Q2"
