@@ -57,7 +57,8 @@ from hds.blocks import RIGHT_ANGLE, Box, Diagram, Interface
 _CORRIDOR = 150.0  # how far beside the box around its two blocks a line may run
 _KNOWN = END_PAD + 6.0  # the blocks this much further out still count (lanes keep END_PAD off)
 _MEMO: dict[Any, tuple[tuple[tuple[float, float], ...], ...]] = {}
-_ORDER = "file"  # the order of step 2: "long" (longest first) or "file"
+_ORDER = "short"  # the order of step 2: "long" (longest first) or "file"
+_RASTER = 0.0  # the pitch of the lanes of the grid; 0: lanes beside the blocks (_LANES)
 _LANES = (1,)  # the lanes beside each side of a block, in LEG
 _WAYS = 16  # the ways of a line that step 2 may take
 _SLOTS = (0.0, 7.0, -7.0, 14.0, -14.0, 21.0, -21.0, 28.0, -28.0)  # a line's own track offset
@@ -112,10 +113,16 @@ class _LocalRouter(_Router):
             return []
         x0, y0, x1, y1 = self.bounds
         values: tuple[set[float], set[float]] = (set(), set())
-        for box in self.blocks:  # one lane beside each side: step 2 spreads the lines
-            for k in _LANES:
-                values[0].update((box.x - k * LEG, box.x + box.width + k * LEG))
-                values[1].update((box.y - k * LEG, box.y + box.height + k * LEG))
+        if _RASTER:  # lanes on a fixed raster: a moved block takes no lane away from a line
+            for k in range(math.ceil(x0 / _RASTER), math.floor(x1 / _RASTER) + 1):
+                values[0].add(k * _RASTER)
+            for k in range(math.ceil(y0 / _RASTER), math.floor(y1 / _RASTER) + 1):
+                values[1].add(k * _RASTER)
+        else:
+            for box in self.blocks:  # one lane beside each side: step 2 spreads the lines
+                for k in _LANES:
+                    values[0].update((box.x - k * LEG, box.x + box.width + k * LEG))
+                    values[1].update((box.y - k * LEG, box.y + box.height + k * LEG))
         xs_all = {v for v in values[0] if x0 <= v <= x1}
         ys_all = {v for v in values[1] if y0 <= v <= y1}
         for *_, q, _ in (*starts, *goals):
@@ -573,6 +580,8 @@ def _steady_lines(
     # lines first
     if _ORDER == "long":
         todo.sort(key=lambda t: (-_length(t[1][0]), t[0]))
+    elif _ORDER == "short":
+        todo.sort(key=lambda t: (_length(t[1][0]), t[0]))
     for n, ways, pa, pb, d, slot in todo:
         i, _, where = out[n]
         out[n] = (i, apart.place(n, ways, pa, pb, d, slot), where)
