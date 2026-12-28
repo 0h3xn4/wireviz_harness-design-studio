@@ -13,13 +13,20 @@ The larger windows have a module each, built on this one and on no other of them
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut, QShowEvent
+from PySide6.QtGui import (
+    QFontMetrics,
+    QKeyEvent,
+    QKeySequence,
+    QShortcut,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -441,13 +448,55 @@ def _fade(tree: QTreeWidget) -> QGraphicsOpacityEffect:
     return fade
 
 
-def shown_text(text: str) -> str:
-    """`text` as a `TextView` shows it: each empty line between two lines holds one space. Qt's
-    UI Automation gives the line before an empty line, with it, for the line at the caret, so
-    NVDA said "WireViz 0.4.1" again for the blank line after it (WIN42-05, Qt 6.12.1); a line of
-    one space is a line of its own, which NVDA says as "blank"."""
+#: The platform where a `TextView` shows its text as UI Automation needs it (`shown_text`).
+WINDOWS = sys.platform == "win32"
+#: How many average characters a line of a `TextView` holds.
+TEXT_VIEW_CHARS = 70
+
+
+def shown_text(
+    text: str, windows: bool = WINDOWS, fits: Callable[[str], bool] | None = None
+) -> str:
+    """`text` as a `TextView` shows it. On Windows only, two changes for UI Automation, whose
+    line at the caret (Qt 6.12.1) is the text between two line breaks, not the line on the
+    screen:
+
+    - each empty line between two lines holds one space: the line at the caret of an empty line
+      was the line before it, so NVDA said "WireViz 0.4.1" again for the blank line after it
+      (WIN42-05); a line of one space is a line of its own, which NVDA says as "blank". Not on
+      Linux: there Orca says "blank" for an empty line and nothing for a line of one space
+      (W422-03);
+    - a line longer than the field is broken into the lines that the field shows (`fits` says
+      whether a line fits), so that NVDA reads each screen line once: it read the whole
+      paragraph again at each Down arrow, the disclaimer of About five times (W422-02).
+
+    Elsewhere the text is shown as it is: AT-SPI gives Orca the line on the screen."""
+    if not windows:
+        return text
     lines = text.split("\n")
-    return "\n".join([line or " " for line in lines[:-1]] + lines[-1:])
+    filled = [line or " " for line in lines[:-1]] + lines[-1:]
+    if fits is None:
+        return "\n".join(filled)
+    return "\n".join(part for line in filled for part in _broken(line, fits))
+
+
+def _broken(line: str, fits: Callable[[str], bool]) -> list[str]:
+    """`line` in the parts that fit, broken after a space, as the field wraps it (a word longer
+    than a line stays whole: the field breaks it)."""
+    if fits(line):
+        return [line]
+    parts: list[str] = []
+    rest = line
+    while rest and not fits(rest):
+        words = rest.split(" ")
+        n = 1
+        while n < len(words) and fits(" ".join(words[: n + 1])):
+            n += 1
+        parts.append(" ".join(words[:n]) + " ")  # the space stays at the end, as Qt wraps
+        rest = " ".join(words[n:])
+    if rest:
+        parts.append(rest)
+    return parts
 
 
 class TextView(QPlainTextEdit):
@@ -470,9 +519,13 @@ class TextView(QPlainTextEdit):
         self.setAccessibleName(name)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setText(text)
         bar = self.verticalScrollBar().sizeHint().width()
-        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 70 + bar + self._frame())
+        self.setMinimumWidth(self._line_width() + bar + self._frame())
+        self.setText(text)
+
+    def _line_width(self) -> int:
+        """The width of a line of the text, in pixels (`TEXT_VIEW_CHARS` average characters)."""
+        return self.fontMetrics().averageCharWidth() * TEXT_VIEW_CHARS
 
     def _frame(self) -> int:
         """The room of the frame, the margins and the padding of the theme, across."""
@@ -486,7 +539,17 @@ class TextView(QPlainTextEdit):
 
     def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
         self._text = text
-        self.setPlainText(shown_text(text))
+        metrics = QFontMetrics(self.font())
+        width = self._line_width() - metrics.averageCharWidth()  # some room for the layout
+        self.setPlainText(
+            shown_text(text, fits=lambda line: metrics.horizontalAdvance(line.rstrip()) <= width)
+        )
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt name)
+        """A new font (a new text size of the theme): the lines are broken again (Windows)."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange and WINDOWS and hasattr(self, "_text"):
+            self.setText(self._text)
 
     def _need(self, width: int) -> int:
         """The height that the whole text needs at the width `width`."""
@@ -534,6 +597,28 @@ class TextDialog(Dialog):
         close.setDefault(True)  # a text only: Enter closes it (A11Y-09)
         self.close_button = close
         self.text.setFocus()
+        self._say_first = False
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt name)
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            if self._say_first and not WINDOWS:
+                QTimer.singleShot(0, self, self._say_line)
+            self._say_first = False
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
+        self._say_first = True  # the first activation after the window shows
+        super().showEvent(event)
+
+    def _say_line(self) -> None:
+        """Say the line at the caret of the text once the window is active (Linux). Orca took
+        the text of the field, which reached it just before the focus, as the focus itself, and
+        then said only "About Harness Design Studio dialog": not the first line, the version
+        (W422-04); a person who pressed Down heard "WireViz 0.4.1" first. A focus event sent
+        again is the focus Orca already has, and Orca says nothing for it. NVDA reads the whole
+        text when the window opens: not on Windows."""
+        if self.text.hasFocus():
+            announce(self.text, self.text.textCursor().block().text())
 
     def fit_height(self) -> None:
         """As high as the text needs (the size hint of the text field), up to the screen."""

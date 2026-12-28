@@ -14,7 +14,7 @@ from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from hds.gui.dialogs import TextDialog, about_text, shown_text
+from hds.gui.dialogs import TextDialog, about_text
 from hds.gui.main_window import MainWindow
 
 
@@ -30,7 +30,7 @@ def test_the_about_text_is_a_text_field_with_the_focus_and_a_caret(
     assert view.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByKeyboard
     face = QAccessible.queryAccessibleInterface(view)
     assert face is not None and face.textInterface() is not None  # a label has none
-    assert face.textInterface().characterCount() == len(shown_text(about_text()))
+    assert face.textInterface().characterCount() == len(view.toPlainText())
     QTest.keyClick(view, Qt.Key.Key_Down)
     QTest.keyClick(view, Qt.Key.Key_Down)
     assert view.textCursor().blockNumber() == 2  # the caret moves line by line
@@ -48,8 +48,9 @@ def test_the_text_cannot_be_changed_and_fits_a_laptop(qtbot: Any) -> None:
     QApplication.processEvents()
     view = d.text
     assert view.isReadOnly()
+    shown = view.toPlainText()
     QTest.keyClicks(view, "x")
-    assert view.toPlainText() == shown_text(about_text())
+    assert view.toPlainText() == shown
     assert view.text() == about_text()
     assert d.height() <= 900 and d.width() <= 1440
     assert not view.verticalScrollBar().isVisible()  # all of it shows at 100 %

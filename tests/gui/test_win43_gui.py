@@ -25,7 +25,7 @@ from PySide6.QtCore import QTimer
 
 from hds.gui import file_commands, main_window
 from hds.gui import strings as S
-from hds.gui.dialogs import TextDialog, TextView, about_text, shown_text
+from hds.gui.dialogs import WINDOWS, TextDialog, TextView, about_text, shown_text
 from hds.gui.main_window import MainWindow
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures"
@@ -102,18 +102,21 @@ def test_win42_05_each_empty_line_of_a_text_window_holds_a_space(qtbot: object) 
     view = d.text
     doc = view.document()
     blocks = [doc.findBlockByNumber(i).text() for i in range(doc.blockCount())]
-    assert len(blocks) == len(text.split("\n"))  # the same lines, none added
-    assert all(b for b in blocks[:-1]), blocks  # no empty line before the last one
-    assert [b.strip() for b in blocks] == [line.strip() for line in text.split("\n")]
+    if WINDOWS:  # on Windows only (W422-03): Orca says nothing for a line of one space
+        assert all(b for b in blocks[:-1]), blocks  # no empty line before the last one
+    else:
+        assert blocks == text.split("\n")  # the text as it is
+    assert "".join(b.strip() for b in blocks) == "".join(text.split())
     assert view.text() == text  # the text as given, for whoever asks the window
 
 
 def test_win42_05_shown_text_fills_only_the_empty_lines_between_lines() -> None:
-    assert shown_text("a\n\nb") == "a\n \nb"
-    assert shown_text("a\n\n\nb\n") == "a\n \n \nb\n"  # the end stays as it was
-    assert shown_text("a") == "a"
-    assert shown_text("") == ""
-    assert shown_text("  x\n\ty") == "  x\n\ty"  # other lines stay as they are
+    assert shown_text("a\n\nb", windows=True) == "a\n \nb"
+    assert shown_text("a\n\n\nb\n", windows=True) == "a\n \n \nb\n"  # the end stays
+    assert shown_text("a", windows=True) == "a"
+    assert shown_text("", windows=True) == ""
+    assert shown_text("  x\n\ty", windows=True) == "  x\n\ty"  # other lines stay as they are
+    assert shown_text("a\n\nb", windows=False) == "a\n\nb"  # Linux: as it is (W422-03)
     v = TextView("t", "a\n\nb")
     v.setText("c\n\nd")
-    assert v.toPlainText() == "c\n \nd" and v.text() == "c\n\nd"
+    assert v.toPlainText() == ("c\n \nd" if WINDOWS else "c\n\nd") and v.text() == "c\n\nd"

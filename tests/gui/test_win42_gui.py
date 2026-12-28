@@ -97,7 +97,7 @@ def test_a_box_connector_chosen_by_keyboard_keeps_the_focus_on_its_question(
     box.setCurrentIndex(box.findData("J5"))  # as Alt+Down, Down, Enter do
     _settled(qtbot, panel)
     now = _ask_box(panel, "IF-6")
-    assert now is not box  # the drop-downs were made again
+    # the same questions: the drop-down is kept (W422-05); else it is made again
     assert QApplication.focusWidget() is now and now.currentData() == "J5"
     kinds = {b: b.currentData() for b in _kind_boxes(panel)}
     QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Down)  # the next arrow: this question
@@ -120,7 +120,7 @@ def test_a_kind_chosen_by_keyboard_keeps_the_focus_on_the_kind_of_its_row(
     box.setCurrentIndex(box.findData("Flatsat"))
     p = _settled(qtbot, panel)
     focus = QApplication.focusWidget()
-    assert isinstance(focus, QComboBox) and focus is not box
+    assert isinstance(focus, QComboBox)  # the same box, kept (W422-05), or the new one
     assert focus.accessibleName() == name and focus.currentData() == "Flatsat"
 
 
