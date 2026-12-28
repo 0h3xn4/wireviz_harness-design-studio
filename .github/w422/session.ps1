@@ -6,7 +6,7 @@
 #    words, the setup's exit code and time, the autosave copy, the file, the status line 4 s and
 #    13 s after the answer, the install after the setup (rollback).
 # Lines W422-OK / W422-FINDING / W422-NOTE in the log. Windows PowerShell 5.1 (UI Automation).
-param([string]$Old, [string]$New, [string]$Src)
+param([string]$Old, [string]$New, [string]$Src, [string]$Mode = 'full')
 $ErrorActionPreference = 'Continue'
 $VOld = '6.42.1'; $VNew = '6.42.2'
 $SetupOld = Join-Path $Old "harness-design-studio-$VOld-windows-x86_64-setup.exe"
@@ -149,12 +149,22 @@ if ($e.Count -ne 1 -or $e[0].Version -ne $VNew) { Bad "uninstall entries after t
 CheckFolder $app "after $VNew over $VOld"
 $v = (& $cli --version 2>&1) | Select-Object -Last 1
 if ("$v" -like "*$VNew*") { Ok "the installed command says $VNew" } else { Bad "the installed command says '$v'" }
+if ($Mode -eq 'full') {
 $env:QT_QPA_PLATFORM = 'offscreen'
 $rcl = Join-Path $env:RUNNER_TEMP 'rc-upgrade.log'
 & $Py (Join-Path $Src 'tools\release_check.py') --frozen --version $VNew --work (Join-Path $env:RUNNER_TEMP 'w-rc') --hds $cli --wireviz (Join-Path $app 'bin\wireviz.cmd') *> $rcl
 $rcc = $LASTEXITCODE
 Remove-Item Env:QT_QPA_PLATFORM
 if ($rcc -eq 0) { Ok "release_check --frozen: $((Get-Content $rcl)[-1])" } else { Get-Content $rcl | Select-Object -Last 30; Bad "release_check --frozen fails on the updated install" }
+}
+function Files($t) {
+  Write-Host "-- files ${t}:"
+  Get-ChildItem -Force $Work -Filter 'power_lead*' | ForEach-Object { "   work: $($_.Name) $($_.Length) $($_.LastWriteTime.ToString('HH:mm:ss'))" }
+  Get-ChildItem -Force $Work -Filter '*.lock' -ErrorAction SilentlyContinue | ForEach-Object { "   lock: $($_.Name): $((Get-Content $_.FullName) -join ' ')" }
+  Get-ChildItem -Force $Work -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { "   dot-file: $($_.Name) $($_.Length)" }
+  Get-ChildItem -Recurse -Force (Join-Path $Settings 'unsaved') -ErrorAction SilentlyContinue | ForEach-Object { "   unsaved: $($_.Name) $($_.Length)" }
+  if (Test-Path (Join-Path $Settings 'Workbench.ini')) { Get-Content (Join-Path $Settings 'Workbench.ini') | Select-String -Pattern 'dropped|untitled|session|recent' | ForEach-Object { "   ini: $_" } }
+}
 
 # ---- 2. WIN42-06: the silent setup over a Workbench with an unsaved edit ---------------------------
 function Round($answer, [switch]$AtOnce) {
@@ -164,8 +174,10 @@ function Round($answer, [switch]$AtOnce) {
   Copy-Item -Force (Join-Path $Src 'src\hds\examples\power_lead.yml') $f
   Remove-Item -Force "$f.autosave" -ErrorAction SilentlyContinue
   $h0 = (Get-FileHash $f).Hash
+  Files "before the round"
   $g = Start-Process -FilePath $gui -ArgumentList "`"$f`"" -PassThru
   Start-Sleep 25
+  Write-Host "-- 25 s after the start:"; Texts $g.Id | Select-Object -First 25
   $w = @(TopWindows $g.Id)
   if (-not $w) { Bad "${tag}: no Workbench window"; return }
   $null = $Wsh.AppActivate([int]$g.Id); Start-Sleep -Milliseconds 400
@@ -190,6 +202,7 @@ function Round($answer, [switch]$AtOnce) {
   if ($q) {
     $txt = (Texts $g.Id) -join "`n"; Write-Host $txt
     if ($txt -like '*Windows or a setup asked to close Harness Design Studio.*') { Ok "${tag}: the question starts 'Windows or a setup asked to close Harness Design Studio.'" } else { Bad "${tag}: the question does not start with the 6.42.2 words" }
+    if ($AtOnce) { Start-Sleep -Milliseconds 800 }
     if (Test-Path "$f.autosave") { Ok "${tag}: autosave copy written before the answer ($((Get-Item "$f.autosave").Length) bytes)" } else { Bad "${tag}: no autosave copy next to the file while the question stands" }
   } else { Bad "${tag}: no session end question within 90 s"; Texts $g.Id }
   if ($AtOnce -and $q) {
@@ -237,10 +250,24 @@ function Round($answer, [switch]$AtOnce) {
   $v = (& $cli --version 2>&1) | Select-Object -Last 1
   if ("$v" -like "*$VNew*") { Ok "${tag}: the installed command still runs and says $VNew" } else { Bad "${tag}: the installed command says '$v' after the round" }
 }
-Round 'Cancel'
-Round 'Discard'
-Round 'Save'
-Round 'Save' -AtOnce
+if ($Mode -eq 'full') {
+  Round 'Cancel'
+  Round 'Discard'
+  Round 'Save'
+  Round 'Save' -AtOnce
+} else {
+  Round 'Save'
+  Say "start with the file again after the Save round (run 1: the next Workbench showed Untitled)"
+  Files "after the Save round"
+  $f = Join-Path $Work 'power_lead.yml'
+  Copy-Item -Force (Join-Path $Src 'src\hds\examples\power_lead.yml') $f
+  $g = Start-Process -FilePath $gui -ArgumentList "`"$f`"" -PassThru
+  foreach ($t in 3, 8, 15, 25) { Start-Sleep -Seconds ($(if ($t -eq 3) { 3 } elseif ($t -eq 8) { 5 } elseif ($t -eq 15) { 7 } else { 10 })); Write-Host "-- $t s after the start:"; Texts $g.Id | Select-Object -First 30 }
+  if (-not $g.HasExited) { Stop-Process -Id $g.Id -Force; Start-Sleep 2 }
+  Files "after the restart"
+  Round 'Save' -AtOnce
+  Round 'Discard' -AtOnce
+}
 
 Say "W422 session walk: $script:Fails findings"
 exit 0

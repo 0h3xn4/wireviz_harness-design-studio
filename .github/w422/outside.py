@@ -107,7 +107,7 @@ def walk_lines(tag, key, most):
         R.log(f"LINE   {tag} {key} {i + 1}: {ln!r}")
         same = same + 1 if ln == lines[-1] else 0
         lines.append(ln)
-        if same >= 2:
+        if same >= 7:
             break
     return lines
 
@@ -135,7 +135,7 @@ def main():
     R.log(f"STEP   windows after About: {tops}")
     R.dump("w422-about-open")
     R.log("STEP   About focus: " + focused())
-    down = walk_lines("about", "down", 60)
+    down = walk_lines("about", "down", 50)
     press("ctrl+end", 1.0)
     R.log(f"LINE   about ctrl+end: {line_at_caret()!r}")
     up = walk_lines("about", "up", 8)
