@@ -373,6 +373,10 @@ class ProposePanel(QWidget):
         self.kinds: dict[str, str] = {}  # a link to test equipment -> the kind chosen for it
         self.kind_choices = list(kinds)
         self.names: dict[tuple[str | None, tuple[str, ...]], str] = {}
+        # the drop-downs of the questions by (link, block) and of the Kind cells by the links of
+        # their row (not by the row key: it holds the kind, which the box changes)
+        self._ask_boxes: dict[tuple[str, str], QComboBox] = {}
+        self._kind_boxes: dict[tuple[str, ...], QComboBox] = {}
         self.ticks: dict[tuple[str | None, tuple[str, ...]], bool] = {}
         self.jobs = ProposalJobs(self)
         self.jobs.done.connect(self._answer)
@@ -1055,8 +1059,10 @@ class ProposePanel(QWidget):
 
     # ---- showing -------------------------------------------------------------------------------
     def fill(self, p: Proposal) -> None:
+        held = self._held_focus()
         self._fill_asks(p)
         kinds: list[QComboBox] = []
+        self._kind_boxes = {}
         self.table.blockSignals(True)
         refill_rows(self.table, len(p.rows))
         for n, r in enumerate(p.rows):
@@ -1084,6 +1090,7 @@ class ProposePanel(QWidget):
                 kind = self._kind_box(r)
                 self.table.setCellWidget(n, self.COL_KIND, kind)
                 kinds.append(kind)
+                self._kind_boxes[r.links] = kind
             else:
                 self.table.removeCellWidget(n, self.COL_KIND)
         self.table.blockSignals(False)
@@ -1110,6 +1117,41 @@ class ProposePanel(QWidget):
         if self.first.text().strip():
             self.renumber()  # the series typed holds for the next proposal too
         self._count()
+        self._give_back_focus(held)
+
+    def _held_focus(self) -> tuple[str, tuple[str, ...]] | None:
+        """Which drop-down of the questions or of a Kind cell has the focus, by its key: `fill`
+        makes them again, and Qt gave the focus of the deleted one to the last Kind box, where
+        the next Down arrow changed the kind of that harness (WIN42-01)."""
+        focus = self.window().focusWidget()  # also when the window is not the active one
+        if focus is None:
+            return None
+        for ask, box in self._ask_boxes.items():
+            if box is focus or box.isAncestorOf(focus):
+                return ("ask", ask)
+        for links, box in self._kind_boxes.items():
+            if box is focus or box.isAncestorOf(focus):
+                return ("kind", links)
+        return None
+
+    def _give_back_focus(self, held: tuple[str, tuple[str, ...]] | None) -> None:
+        """The focus on the new drop-down of the same question or row (or of the row that took
+        a link of it); when there is none, on its table, where an arrow moves only the current
+        row."""
+        if held is None:
+            return
+        what, key = held
+        box: QComboBox | None
+        if what == "ask":
+            box = next((b for k, b in self._ask_boxes.items() if k == key), None)
+        else:  # the row of the same links, else one that took one of them
+            box = self._kind_boxes.get(key) or next(
+                (b for links, b in self._kind_boxes.items() if set(links) & set(key)), None
+            )
+        target: QWidget = box if box is not None else self.asks if what == "ask" else self.table
+        if not target.isVisibleTo(self):
+            target = self.table
+        target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def renumber(self) -> None:
         """The names of the rows from the first name typed: it and the next numbers of its
@@ -1174,6 +1216,7 @@ class ProposePanel(QWidget):
         self.asks.blockSignals(True)
         refill_rows(self.asks, len(p.asks))
         combos: list[QComboBox] = []
+        self._ask_boxes = {}
         for n, a in enumerate(p.asks):
             for col, text in enumerate((a.label, f"{a.block} ({a.device})")):
                 item = QTableWidgetItem(text)
@@ -1193,6 +1236,7 @@ class ProposePanel(QWidget):
             )
             self.asks.setCellWidget(n, 2, combo)
             combos.append(combo)
+            self._ask_boxes[(a.link, a.block)] = combo
         chain: list[QWidget] = [self.asks, *combos, self.table]
         for x, y in zip(chain, chain[1:], strict=False):
             QWidget.setTabOrder(x, y)
@@ -1310,6 +1354,9 @@ class ProposePanel(QWidget):
             self._error(S.PROP_NO_ROW)
             return None
         menu = QMenu(self)
+        menu.setAccessibleName(
+            S.PROP_CHANGE_MENU.format(name=self.names.get(row.key, row.name) or row.name)
+        )
         # only harnesses that share a block: a harness is one piece, so a link moved to a
         # harness it does not touch would come back as a harness of its own
         others = [r for r in self.rows() if r.key != row.key and r.kind == row.kind]

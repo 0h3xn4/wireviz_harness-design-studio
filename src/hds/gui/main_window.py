@@ -104,7 +104,7 @@ from PySide6.QtWidgets import (
 from hds.connection_list import ViewCache
 from hds.device_pins import ProjectPinsCache
 from hds.git_author import last_author
-from hds.gui import recent, untitled, window_base
+from hds.gui import graphviz_check, recent, untitled, window_base
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
@@ -373,8 +373,12 @@ class MainWindow(WindowActions):
         self._show_dropped()
         sample = self.sample_example()
         card.set_sample(sample.about if sample is not None else None)
-        # Graphviz can stop the work (Preview, Export): asked once the window shows
-        QTimer.singleShot(GRAPHVIZ_CHECK_MS, self, self.check_graphviz)
+        # Graphviz can stop the work (Preview, Export): asked once the window shows, in a
+        # worker, so that a `dot` that does not answer does not hold the window (WIN42-02)
+        self.graphviz_asked = 0  # the number of the newest check of Graphviz
+        self.graphviz_checked = None  # its answer; None: none came yet
+        self.graphviz_jobs = graphviz_check.StartChecks(self, self._graphviz_answered)
+        QTimer.singleShot(GRAPHVIZ_CHECK_MS, self, self.check_graphviz_later)
         # the version of Graphviz (provenance) in the background: a window that checks the
         # outputs never waits for a `dot` that does not answer (HF10-02)
         read_graphviz_version_later()

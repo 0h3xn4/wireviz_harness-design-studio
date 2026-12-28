@@ -7,11 +7,15 @@ start of the Workbench. Asking for a format (not `dot -V`) loads the plug-ins of
 `dot` that runs but finds none (in a folder whose name it cannot read on Windows, PATHS-02) is
 found at the start, and the text says why (`hds.dot_names`). `hds.dot_limit` and `hds.git_show`
 (the local `git show` of `diff`) are the only hds modules that start a process;
-`tests/test_offline.py` checks it."""
+`tests/test_offline.py` checks it. The check of the start runs in a worker (`StartChecks`,
+WIN42-02), as the check of the Preview runs in the worker of its drawing."""
 
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
+
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 
 from hds import dot_limit, dot_names
 from hds.gui.strings import GRAPHVIZ_MISSING, START_DOT_NO_ANSWER, START_NO_DOT
@@ -90,3 +94,45 @@ def start_text(found: str, timeout: float) -> str:
     if found == NO_ANSWER:
         return START_DOT_NO_ANSWER.format(seconds=f"{timeout:g}")
     return folder_text() or START_NO_DOT
+
+
+class _Relay(QObject):
+    done = Signal(int, str, str)  # the number of the check, what `state` found, the card's text
+
+
+class _Check(QRunnable):
+    def __init__(self, relay: _Relay, number: int, timeout: float) -> None:
+        super().__init__()
+        self.relay, self.number, self.timeout = relay, number, timeout
+
+    def run(self) -> None:
+        try:
+            found = state(timeout=self.timeout)  # looked up now: the tests put their own in
+            text = start_text(found, self.timeout)
+        except Exception:  # noqa: BLE001  nothing to say on the card; the drawings say it
+            return
+        try:
+            self.relay.done.emit(self.number, found, text)
+        except RuntimeError:  # the window was closed meanwhile: nobody waits for it
+            pass
+
+
+class StartChecks(QObject):
+    """The check of the start in a worker (WIN42-02): a `dot` that does not answer took two
+    tries of 2 s each in the window thread, and the Workbench froze for 4 s on every start.
+    `done(number, found, text)` comes in the window thread; the number tells a newer check
+    from an older one. One check at a time."""
+
+    def __init__(self, parent: QObject, done: Callable[[int, str, str], None]) -> None:
+        super().__init__(parent)
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._relay = _Relay(self)
+        self._relay.done.connect(done, Qt.ConnectionType.QueuedConnection)
+
+    def start(self, number: int, timeout: float) -> None:
+        self._pool.start(_Check(self._relay, number, timeout))
+
+    def wait(self) -> None:
+        """Wait for the check on its way (the tests; the end of the program)."""
+        self._pool.waitForDone()

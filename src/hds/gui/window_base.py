@@ -62,6 +62,7 @@ from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, config_line, undo_keys
 from hds.gui.fill_count import window_busy, window_free
+from hds.gui.graphviz_check import StartChecks
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.inspector import Inspector
 from hds.gui.lookup import FilterOption, filter_options
@@ -300,6 +301,9 @@ class WindowBase(QMainWindow):
     pin_matrix: PinMatrixTab
     inspector: Inspector
     start_card: StartCard
+    graphviz_jobs: StartChecks  # the check of Graphviz at the start, in a worker (WIN42-02)
+    graphviz_asked: int  # the number of the newest check
+    graphviz_checked: bool | None  # what the newest check found; None: no answer yet
     harness_page: QStackedWidget
     tabs: Tabs
     system: SystemTab

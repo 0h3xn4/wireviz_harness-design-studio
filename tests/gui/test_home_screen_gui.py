@@ -309,19 +309,20 @@ def test_the_window_asks_for_graphviz_after_it_shows(
     tmp_path: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked: list[bool] = []
-    real = MainWindow.check_graphviz
+    real = MainWindow.check_graphviz_later
 
-    def check(self: MainWindow) -> bool:
+    def check(self: MainWindow) -> None:
         asked.append(True)
-        return real(self)
+        real(self)  # in a worker (WIN42-02)
 
-    monkeypatch.setattr(MainWindow, "check_graphviz", check)
+    monkeypatch.setattr(MainWindow, "check_graphviz_later", check)
     monkeypatch.setattr(graphviz_check, "state", lambda timeout=5.0: graphviz_check.MISSING)
     win = MainWindow()
     qtbot.addWidget(win)  # type: ignore[attr-defined]
     assert not asked  # the window is made without waiting for `dot`
     win.show()
     qtbot.waitUntil(lambda: bool(asked))  # type: ignore[attr-defined]
+    qtbot.waitUntil(lambda: win.graphviz_checked is not None)  # type: ignore[attr-defined]
     assert win.start_card.status_box.isVisibleTo(win)
 
 
