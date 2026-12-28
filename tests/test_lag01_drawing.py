@@ -9,9 +9,9 @@ and the line list of the canvas once per drawing.
 
 Nothing that is drawn or written changes: `DRAWINGS` holds the SHA-256 of the SVG of generated
 diagrams (straight and right-angle lines, with a status, a halo and connector names at the line
-ends) as 6.38.1 drew them, before the change,
-also after one block moved twice and back (the kept places). A deliberate change of the drawing
-refreshes them with `HDS_UPDATE_GOLDEN=1 pytest tests/test_lag01_drawing.py`."""
+ends) as 6.38.1 drew them, before the change (the right-angle ones as the steadier lines of R254
+draw them), also after one block moved twice and back (the kept places). A deliberate change of
+the drawing refreshes them with `HDS_UPDATE_GOLDEN=1 pytest tests/test_lag01_drawing.py`."""
 
 from __future__ import annotations
 

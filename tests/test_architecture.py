@@ -780,6 +780,7 @@ SPLIT_PACKAGES = {
         "placement",
         "lanes",
         "router",
+        "routes",
         "jumps",
         "labels",
         "picture",

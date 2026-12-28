@@ -31,7 +31,7 @@ from hds.block_outputs import (
     text_width,
 )
 from hds.block_outputs.jumps import _crossings
-from hds.block_outputs.router import _lines
+from hds.block_outputs.routes import _lines
 from hds.blocks import FILE_NAME, RIGHT_ANGLE, STRAIGHT, Block, Box, Diagram, Interface, load_blocks
 
 ROOT = Path(__file__).resolve().parents[1]

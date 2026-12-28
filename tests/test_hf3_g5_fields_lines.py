@@ -23,7 +23,7 @@ import pytest
 
 from hds import types_edit
 from hds.block_outputs import layout, shared_tracks
-from hds.block_outputs.router import _lines
+from hds.block_outputs.routes import _lines
 from hds.blocks import FILE_NAME, Diagram, blocks_from_text, load_blocks
 from hds.cli import main
 from hds.vocabulary import FieldDef, load_types

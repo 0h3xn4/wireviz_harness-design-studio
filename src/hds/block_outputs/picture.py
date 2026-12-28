@@ -80,7 +80,7 @@ from hds.block_outputs.placement import (
     layout,
     subsystem_view,
 )
-from hds.block_outputs.router import _lines
+from hds.block_outputs.routes import _lines
 from hds.blocks import RIGHT_ANGLE, Box, Diagram, Interface, Subsystem
 from hds.vocabulary import SHIPPED, Types
 

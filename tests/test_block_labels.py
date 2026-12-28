@@ -20,7 +20,7 @@ import pytest
 
 from hds.block_outputs import Rect, Text, drawing, layout, text_width
 from hds.block_outputs.jumps import _crossing
-from hds.block_outputs.router import _lines
+from hds.block_outputs.routes import _lines
 from hds.block_verify import link_status, verify
 from hds.blocks import (
     FILE_NAME,
