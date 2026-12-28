@@ -38,7 +38,7 @@ from hds.files import (
     write_pair,
     write_protected,
 )
-from hds.yaml_writer import HarnessDoc
+from hds.yaml_writer import HarnessDoc, same_data_text
 
 ROOT = Path(__file__).resolve().parents[1]
 FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
@@ -223,6 +223,61 @@ def test_a_save_without_a_data_change_keeps_the_sidecar(fs: Path) -> None:
     doc.set_wire("W1", 1, label="W1-EXAMPLE")  # now the sidecar data changes
     doc.save(w002)
     assert meta.read_bytes() != before and backup_path(meta).read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("k: 1\n", "k: true\n"),  # Python finds 1 == True
+        ("k: 1\n", "k: 1.0\n"),  # and 1 == 1.0
+        ("k: 0\n", "k: false\n"),
+        ("k: [0, 1]\n", "k: [0.0, 1]\n"),  # also inside a list
+        ("a: 1\nb: 2\n", "b: 2\na: 1\n"),  # the same keys in another order
+        ("x:\n  a: 1\n  b: 2\n", "x: {b: 2, a: 1}\n"),  # also in another layout
+        ("{1: a}\n", "{true: a}\n"),  # a key of another type
+    ],
+)
+def test_a_save_of_another_type_or_key_order_writes_the_file(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    """WA-03: the compare that keeps a file whose data did not change (CHK-B10) found these equal,
+    so the save kept the old file and the edit was lost. The order of the keys is data too: the
+    connectors are drawn in the order of the file."""
+    path = tmp_path / "W001.yml"
+    path.write_text(old, encoding="utf-8")
+    assert same_data_text(path, new) == new
+
+
+def test_the_same_data_in_another_layout_keeps_the_file(tmp_path: Path) -> None:
+    """WA-03 keeps CHK-B10: flow or block style and quotes are layout, not data."""
+    path = tmp_path / "W001.yml"
+    old = "x: {a: 1, b: [true, 1.5, '2']}\n"
+    path.write_text(old, encoding="utf-8")
+    assert same_data_text(path, 'x:\n  a: 1\n  b:\n  - true\n  - 1.5\n  - "2"\n') == old
+
+
+def test_a_sidecar_keeps_its_file_for_key_order_and_number_form(tmp_path: Path) -> None:
+    """WA-03: the writer of a sidecar sorts its keys and writes `1.0` as `1`, so those are no edit
+    there and a sidecar written by hand stays (CHK-B10); `true` for `1` is written."""
+    path = tmp_path / "W001.meta.yaml"
+    old = "pins:\n  J1: {'2': {current_a: 1.0}, '1': {current_a: 1}}\n"
+    path.write_text(old, encoding="utf-8")
+    same = "pins:\n  J1:\n    '1':\n      current_a: 1\n    '2':\n      current_a: 1\n"
+    assert same_data_text(path, same, exact=False) == old
+    other = same.replace("current_a: 1\n", "current_a: true\n", 1)
+    assert same_data_text(path, other, exact=False) == other
+
+
+def test_a_save_of_connectors_in_another_order_writes_the_harness(fs: Path) -> None:
+    """WA-03: the connectors of a harness in another order are another drawing; a save wrote
+    nothing and the new order was lost."""
+    w002 = fs / "W002.yml"
+    shutil.copy(FIX / "bench.yml", w002)
+    doc = HarnessDoc.load(w002)
+    connectors = doc.data["connectors"]
+    connectors["J1"] = connectors.pop("J1")  # J1 last
+    doc.save(w002)
+    assert list(HarnessDoc.load(w002).data["connectors"]) == ["J2", "S1", "J1"]
 
 
 def test_a_file_with_windows_line_ends_is_not_rewritten_for_them(tmp_path: Path) -> None:

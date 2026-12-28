@@ -36,6 +36,7 @@ This repository is a fork of WireViz. Harness Design Studio calls WireViz for ea
 | [openpyxl](https://openpyxl.readthedocs.io) and et-xmlfile | The openpyxl authors | MIT | Reads `.xlsx` parts lists and wire lists |
 | [defusedxml](https://github.com/tiran/defusedxml) | Christian Heimes | PSF-2.0 | Reads the XML of `.ods` files safely |
 | colorama (Windows only, used by click) | Jonathan Hartley | BSD-3-Clause | Colours on the Windows console |
+| [typing_extensions](https://github.com/python/typing_extensions) (imported by click) | Guido van Rossum, Jukka Lehtosalo, Łukasz Langa, Michael Lee and the typing_extensions contributors | PSF-2.0 | Typing helpers that click imports; the frozen programs hold it |
 
 The exact version of each Python package of a release is in its SBOM (`sbom-*.cdx.json` in the release bundle). `tools/collect_licences.py` reads the licence of each package from the package itself and stops the build when a licence cannot be combined with GPL-3.0-only.
 

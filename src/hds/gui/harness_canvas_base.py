@@ -137,6 +137,9 @@ class CanvasBase(QGraphicsView):
         self._extents: dict[str, QRectF] = {}  # connector -> the area its block covers
         self._renamed: dict[str, str] = {}  # old -> new name of a block kept by the last sync
         self._tag_dirty: list[QRectF] = []  # where blocks went or left since the last full pass
+        # cables with a wire that took another way at the same ends (led round a splice or no
+        # more): the middle of the cable moved, so its tag is placed again (WA-04)
+        self._tag_reshaped: set[str] = set()
         self._tag_detail: bool | None = None  # the pin rows shown at the last full pass
         self._grid: dict[tuple[int, int], list[QRectF]] = {}  # the blocks, for the tag search
         self.editor: _InlineEditor | None = None
@@ -368,6 +371,8 @@ class CanvasBase(QGraphicsView):
             path.moveTo(pa)
             path.lineTo(pa + QPointF(STUB, 0))
             path.addEllipse(pa + QPointF(STUB, 0), 2.5, 2.5)
+        if key[0] not in self._tag_reshaped and item.path() != path:
+            self._tag_reshaped.add(key[0])
         item.prepareGeometryChange()
         item.setPath(path)
 
@@ -546,13 +551,16 @@ class CanvasBase(QGraphicsView):
                 everywhere
                 or self._tag_keys.get(cable) != key
                 or span is None
+                or cable in self._tag_reshaped
                 or any(span.intersects(r) for r in dirty)
             ):
                 place, self._tag_spans[cable] = self._tag_place(items, label.boundingRect())
                 label.setPos(place)
                 self._tag_keys[cable] = key
+            self._tag_reshaped.discard(cable)
         if only is None:
             self._tag_dirty, self._tag_detail = [], self.detail
+            self._tag_reshaped.clear()
 
     def _block_grid(self) -> dict[tuple[int, int], list[QRectF]]:
         """The area of each block (`_extents`) in the cells of a grid that it touches: the tag

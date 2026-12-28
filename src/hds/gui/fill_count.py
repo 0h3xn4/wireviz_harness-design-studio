@@ -28,6 +28,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
+from hds import count_cache
 from hds.adapter import HarnessView
 from hds.open_values import count_values
 
@@ -98,6 +99,16 @@ def window_busy() -> None:
 def window_free() -> None:
     """The main window has handled an event (`window_busy`)."""
     _busy[0] = max(_busy[0] - 1, 0)
+
+
+def window_goes_first() -> None:
+    """For a reader in the background, between two harnesses: wait while the window paints or
+    was used a moment ago (`after_window`)."""
+    after_window(_never)
+
+
+def _never() -> bool:
+    return False
 
 
 def after_window(stopped: Callable[[], bool]) -> bool:
@@ -177,11 +188,20 @@ def _switched() -> Iterator[None]:
 
 def _count(view: HarnessView, config: Any) -> int | None:
     """The values to fill in of `view` with `config` (None: the view as read), or None when its
-    plan cannot be built (the rules of the harness say why; named, not 0, CHK-07)."""
+    plan cannot be built (the rules of the harness say why; named, not 0, CHK-07). A count of
+    the same view and config kept from an earlier session is taken as it is (LAG3-05,
+    `hds.count_cache`); a harness that cannot be counted is not kept."""
+    whole = replace(view, config=config) if config is not None else view
+    key = count_cache.key_of(whole)
+    if key is not None and (kept := count_cache.get(key)) is not None:
+        return kept
     try:
-        return count_values(replace(view, config=config) if config is not None else view)
+        n = count_values(whole)
     except (OSError, ValueError):
         return None
+    if key is not None:
+        count_cache.put(key, n)
+    return n
 
 
 class _Relay(QObject):
@@ -291,6 +311,7 @@ class FillCount(QObject):
             self._take()
         while self._todo:
             self._count_one()
+        count_cache.save()
 
     def wait(self) -> None:
         """Wait for the harness counted in the worker (its count comes in the window thread)."""
@@ -362,4 +383,5 @@ class FillCount(QObject):
                 self._progress()
         else:
             self._todo = []
+            count_cache.save()  # for the next session (LAG3-05)
             self._done()

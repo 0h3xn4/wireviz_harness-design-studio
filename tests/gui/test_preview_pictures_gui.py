@@ -419,3 +419,52 @@ def test_the_counts_in_the_background_wait_while_the_preview_draws(
     fill_count.window_waits()
     assert waited.wait(5)
     reader.join(5)
+
+
+def test_a_first_large_picture_made_out_of_sight_waits_for_its_drawing(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-91 (LAG3-06): the first large picture made while the tab of the Preview is not
+    shown (an edit and a save on the Harness tab) stays held: at the switch to the tab the view
+    shows empty and its first paint asks for the drawing, instead of the SVG item drawing the
+    whole SVG in the window thread (115-125 ms for 1,244 wires here, 359 ms on Windows). The
+    SVG item never paints; the drawing is the picture of the item."""
+    monkeypatch.setattr(pp, "SVG_IN_WINDOW", 10)
+    view = pane.svg_widget
+    QApplication.processEvents()
+    pane.hide()  # another tab
+    _connectors(store, 2)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    QApplication.processEvents()
+    assert view.waiting and not view._item.isVisible()
+    items: list[bool] = []
+    view.painted.connect(lambda: items.append(view._item.isVisible()))
+    pane.show()
+    qtbot.waitUntil(lambda: view.has_drawing and not pane._redrawing, timeout=5000)
+    assert items and not any(items)  # the item did not draw
+    assert view.fits(view._drawing)
+    drawn = _grab(pane)
+    view._drop_drawing()
+    assert view._item.isVisible() and _grab(pane) == drawn
+
+
+def test_a_new_picture_made_out_of_sight_is_drawn_for_the_view(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-91: once the view was shown, a new picture made while the tab is not shown is
+    drawn beside the window for that view; the switch shows the drawing at once."""
+    monkeypatch.setattr(pp, "SVG_IN_WINDOW", 10)
+    view = pane.svg_widget
+    _connectors(store, 2)
+    pane.refresh()
+    qtbot.waitUntil(lambda: view.has_drawing and not pane._redrawing, timeout=5000)
+    pane.hide()
+    _connectors(store, 3)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    qtbot.waitUntil(lambda: view.has_drawing and not pane._redrawing, timeout=5000)
+    pane.show()
+    QApplication.processEvents()
+    assert view.has_drawing and view.fits(view._drawing) and not view._item.isVisible()
+    assert view.renderer().defaultSize().width() == 120

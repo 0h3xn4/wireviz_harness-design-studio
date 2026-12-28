@@ -181,6 +181,9 @@ def test_the_linux_plan_holds_each_ubuntu_source_package_once_and_qtwayland(
         ("libpyside6.abi3.so.6.12", ""),
         ("Qt/lib/libQt6Quick.so.6", None),
         ("plugins/sqldrivers/qsqlite.dll", None),
+        ("Qt/translations/qtbase_de.qm", "qttranslations"),  # Linux; tools/freeze.py drops them
+        ("translations/qt_fr.qm", "qttranslations"),  # Windows
+        ("Qt/other/x.qm", None),
     ],
 )
 def test_each_qt_file_has_its_module(rel: str, module: str | None) -> None:
@@ -292,6 +295,126 @@ def test_fetch_writes_a_reproducible_archive_with_manifest_and_readme(
     with pytest.raises(S.SourceError, match=r"A 1: the download of https://example.org/a-1"):
         S.fetch(plan, tmp_path / "out4", tmp_path / "w4")
     assert not (tmp_path / "out4").exists()
+
+
+def test_a_file_comes_from_its_mirror_when_its_host_does_not_answer_and_keeps_its_hash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    good, mirror = b"cairo source", "http://mirror.example.org/c_1.orig.tar.xz"
+    blobs = {mirror: good}
+    tried: list[str] = []
+
+    def curl(url: str, out: Path | None = None) -> str:
+        tried.append(url)
+        if url not in blobs:
+            raise S.SourceError("curl: (28) Failed to connect")
+        assert out is not None
+        out.write_bytes(blobs[url])
+        return ""
+
+    monkeypatch.setattr(S, "_curl", curl)
+    item = S.Item("C", "1", "LGPL-2.1-only", "https://example.org/c-1.tar.xz", "c-1.tar.xz",
+                  sha256=hashlib.sha256(good).hexdigest(), mirrors=(mirror,))  # fmt: skip
+    plan = S.Plan("9.1.0", "windows", "6.12.1", [item], [])
+    archive = S.fetch(plan, tmp_path / "out", tmp_path / "w")
+    assert tried == [item.url, mirror]
+    with tarfile.open(archive) as t:
+        manifest = t.extractfile(f"{plan.name}/MANIFEST.tsv").read().decode()  # type: ignore[union-attr]
+    row = manifest.splitlines()[1].split("\t")
+    assert row[5] == mirror and row[6] == "SHA-256 pinned in packaging/sources-windows.json"
+    # the mirror's file is checked against the same pinned hash: another file stops the run
+    blobs[mirror] = b"something else"
+    with pytest.raises(S.SourceError, match="SHA-256"):
+        S.fetch(plan, tmp_path / "out2", tmp_path / "w2")
+    del blobs[mirror]
+    with pytest.raises(S.SourceError, match=r"C 1: the download of https://example.org/c-1"):
+        S.fetch(plan, tmp_path / "out3", tmp_path / "w3")
+
+
+def test_the_mirrors_are_official_places_of_the_same_file_and_need_a_pinned_hash(
+    tmp_path: Path,
+) -> None:
+    assert S.mirrors_of("https://ftp.gnu.org/pub/gnu/gettext/g-1.tar.gz", "g-1.tar.gz", "1") == (
+        "https://ftpmirror.gnu.org/gettext/g-1.tar.gz",
+        "https://mirrors.kernel.org/gnu/gettext/g-1.tar.gz",
+    )
+    assert S.mirrors_of("https://ftp.gnu.org/gnu/libiconv/l-1.tar.gz", "l-1.tar.gz", "1")[0] == (
+        "https://ftpmirror.gnu.org/libiconv/l-1.tar.gz"
+    )
+    sf = "https://sourceforge.net/projects/gts/files/gts/0.7.6/gts-0.7.6.tar.gz/download"
+    assert S.mirrors_of(sf, "gts-0.7.6.tar.gz", "0.7.6") == (
+        "https://downloads.sourceforge.net/project/gts/gts/0.7.6/gts-0.7.6.tar.gz",
+    )
+    cairo = "https://cairographics.org/releases/cairo-1.18.0.tar.xz"
+    assert S.mirrors_of(cairo, "cairo-1.18.0.tar.xz", "1.18.0") == (
+        f"{S.UBUNTU_POOL}/c/cairo/cairo_1.18.0.orig.tar.xz",
+    )
+    assert S.mirrors_of("https://example.org/a-1.tar.xz", "a-1.tar.xz", "1") == ()
+    # a part whose hash comes only from a checksum file of its own host gets no mirror
+    pkg = _zip(tmp_path / "w.zip", _windows_components(), WIN_QT)
+    items = {i.part: i for i in S.plan(pkg, _write_table(tmp_path)).items}
+    assert items["cairo"].sha256_from and items["cairo"].mirrors == ()
+
+
+def test_every_windows_part_with_a_second_place_has_a_pinned_hash() -> None:
+    table = S.windows_table()
+    for name in ("cairo", "Pango"):  # pinned from the checksum files their projects publish
+        part = next(p for p in table["parts"] if p["part"] == name)
+        assert re.fullmatch(r"[0-9a-f]{64}", part["source"]["sha256"]), name
+    for p in table["parts"]:
+        src = p["source"]
+        if S.mirrors_of(src["url"], src["file"], p["version"]):
+            assert src.get("sha256") or src.get("sha512"), p["part"]
+
+
+def test_a_qt_archive_and_its_checksum_also_come_from_the_qt_master_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pkg = _zip(tmp_path / "w.zip", _windows_components(), WIN_QT)
+    qtbase = next(i for i in S.plan(pkg, _write_table(tmp_path)).items if i.part == "Qt qtbase")
+    master = qtbase.url.replace(S.QT_BASE, S.QT_MASTER)
+    assert qtbase.mirrors == (master,) and qtbase.sha256_mirrors == (master + ".sha256",)
+    data = b"qtbase source"
+    blobs = {
+        master: data,
+        master + ".sha256": f"{hashlib.sha256(data).hexdigest()}  {qtbase.file}\n".encode(),
+    }
+
+    def curl(url: str, out: Path | None = None) -> str:
+        if url not in blobs:
+            raise S.SourceError("curl: (28) Failed to connect")
+        if out is None:
+            return blobs[url].decode()
+        out.write_bytes(blobs[url])
+        return ""
+
+    monkeypatch.setattr(S, "_curl", curl)
+    plan = S.Plan("9.1.0", "windows", "6.12.1", [qtbase], [])
+    with tarfile.open(S.fetch(plan, tmp_path / "out", tmp_path / "w")) as t:
+        manifest = t.extractfile(f"{plan.name}/MANIFEST.tsv").read().decode()  # type: ignore[union-attr]
+    row = manifest.splitlines()[1].split("\t")
+    assert row[5] == master and row[6] == f"SHA-256 published at {qtbase.sha256_from}"
+
+
+def test_a_failed_git_fetch_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def run(cmd: list[str], cwd: Path | None = None) -> str:
+        calls.append(cmd)
+        if len(calls) < 3:
+            raise S.SourceError("could not resolve host")
+        return "ok"
+
+    monkeypatch.setattr(S, "_run", run)
+    monkeypatch.setattr(S.time, "sleep", lambda _s: None)
+    assert S._retry(["git", "fetch"]) == "ok" and len(calls) == 3
+
+    def fail(cmd: list[str], cwd: Path | None = None) -> str:
+        raise S.SourceError("could not resolve host")
+
+    monkeypatch.setattr(S, "_run", fail)
+    with pytest.raises(S.SourceError, match="resolve"):
+        S._retry(["git", "fetch"], tries=2)
 
 
 def test_the_command_stops_with_a_clear_message(

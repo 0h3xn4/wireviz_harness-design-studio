@@ -296,7 +296,7 @@ class DocBase:
                 path,
                 same_data_text(path, yml),
                 mp,
-                None if meta is None else same_data_text(mp, meta),
+                None if meta is None else same_data_text(mp, meta, exact=False),
             )
         except PairError as exc:
             raise DocError(_pair_message(exc, path)) from exc
@@ -319,7 +319,7 @@ class DocBase:
         meta = self.to_meta()
         try:
             if meta is not None:
-                atomic_write(mp, same_data_text(mp, meta))
+                atomic_write(mp, same_data_text(mp, meta, exact=False))
             elif mp.exists():
                 remove_with_backup(mp)
         except OSError as exc:
@@ -621,13 +621,14 @@ class DocBase:
         )
 
 
-def same_data_text(path: Path, text: str) -> str:
+def same_data_text(path: Path, text: str, *, exact: bool = True) -> str:
     """`text`, or the text of the file `path` when that holds the same data and only its layout
     differs (a sidecar written by hand in flow style, `reqs: [REQ-1]`): then a save does not
     write the file, makes no `.bak` of it and does not show it as changed on disk to another
     Workbench (CHK-B10, "a file that did not change is not written"). The comment lines at the
     top count as data: a changed header is written. Only a plain file is read: on Windows a
-    name such as `CON.yml` is a device, and reading it would wait on the console."""
+    name such as `CON.yml` is a device, and reading it would wait on the console. `exact`: see
+    `same_data`; False for a sidecar, whose writer sorts the keys and writes `1.0` as `1`."""
     if not path.is_file():
         return text
     try:
@@ -637,7 +638,52 @@ def same_data_text(path: Path, text: str) -> str:
     if old == text or leading_comments(old) != leading_comments(text):
         return text
     try:  # read as `yaml.safe_load` reads, with the C parser where it reads the same (LAG3-02)
-        same = safe_load(old) == safe_load(text)
+        same = same_data(safe_load(old), safe_load(text), exact=exact)
     except yaml.YAMLError:
         return text
     return old if same else text
+
+
+def same_data(a: object, b: object, *, exact: bool = True) -> bool:
+    """True when `a` and `b` are the same data as a file holds it. `true` is never `1`, though
+    Python finds them equal. `exact` (a harness, which WireViz reads as it is): also `1` and
+    `1.0` differ, and the keys of each mapping are in the same order (the connectors are drawn
+    in the order of the file). A save that changed only these wrote nothing, and the edit was
+    lost (WA-03). Not `exact` (a sidecar, whose writer sorts the keys and writes `1.0` as `1`):
+    the keys in any order, and numbers by their value."""
+    if not exact and _kind(a) == _kind(b) == "number":
+        return a == b
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        assert isinstance(b, dict)
+        if len(a) != len(b):
+            return False
+        if not exact:
+            keyed = {_loose_key(k): v for k, v in b.items()}
+            return len(keyed) == len(b) and all(
+                _loose_key(k) in keyed and same_data(v, keyed[_loose_key(k)], exact=False)
+                for k, v in a.items()
+            )
+        return all(
+            ka == kb and type(ka) is type(kb) and same_data(va, vb)
+            for (ka, va), (kb, vb) in zip(a.items(), b.items(), strict=True)
+        )
+    if isinstance(a, list):
+        assert isinstance(b, list)
+        return len(a) == len(b) and all(
+            same_data(x, y, exact=exact) for x, y in zip(a, b, strict=True)
+        )
+    return a == b
+
+
+def _kind(value: object) -> str:
+    """`bool` apart from the numbers, though Python counts `True` as `1`."""
+    if isinstance(value, bool):
+        return "bool"
+    return "number" if isinstance(value, int | float) else type(value).__name__
+
+
+def _loose_key(key: object) -> tuple[str, object]:
+    """A key of a mapping for `same_data` when not exact: `true` is not the key `1`, `1.0` is."""
+    return (_kind(key), key)

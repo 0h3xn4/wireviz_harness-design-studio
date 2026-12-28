@@ -46,6 +46,7 @@
       "source": {
         "url": "https://cairographics.org/releases/cairo-1.18.0.tar.xz",
         "file": "cairo-1.18.0.tar.xz",
+        "sha256": "243a0736b978a33dee29f9cca7521733b78a65b5418206fef7bd1c3d4cf10b64",
         "sha256_from": "https://cairographics.org/releases/cairo-1.18.0.tar.xz.sha256sum"
       },
       "port": {
@@ -72,6 +73,7 @@
       "source": {
         "url": "https://download.gnome.org/sources/pango/1.50/pango-1.50.14.tar.xz",
         "file": "pango-1.50.14.tar.xz",
+        "sha256": "1d67f205bfc318c27a29cfdfb6828568df566795df0cb51d2189cde7f2d581e8",
         "sha256_from": "https://download.gnome.org/sources/pango/1.50/pango-1.50.14.sha256sum"
       },
       "port": {
