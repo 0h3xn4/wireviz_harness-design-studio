@@ -12,6 +12,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
@@ -139,4 +140,138 @@ def test_list_the_project_changes_by_keys_as_the_se_day_says(
     out = tmp_path / "changes-since-review-1.ods"
     assert dialog.export(out) is not None
     assert out.is_file()
+    dialog.close()
+
+
+# ---- R238 (HF10): the keyboard steps of the new SE tasks ---------------------------------------
+
+
+def _gps_links(folder: Path) -> None:
+    """The GPS of tasks 1 and 2 and the two links that se_propose draws."""
+    import yaml
+
+    path = folder / "system.blocks.yaml"
+    blocks = yaml.safe_load(path.read_text(encoding="utf-8"))
+    blocks["blocks"]["GPS"] = {
+        "type": "flight",
+        "models": ["Flatsat"],
+        "subsystem": "Avionics",
+        "x": 540,
+        "y": 480,
+        "width": 160,
+        "height": 56,
+    }
+    blocks["interfaces"] += [
+        {"id": "IF-17", "from": "GPS", "to": "OBC", "name": "RS422 GPS data", "type": "data"},
+        {"id": "IF-18", "from": "PCDU", "to": "GPS", "name": "28 V power GPS", "type": "power"},
+        {"id": "IF-19", "from": "GPS", "to": "OBC", "name": "PPS", "type": "discrete"},
+    ]
+    path.write_text(yaml.safe_dump(blocks, sort_keys=False), encoding="utf-8")
+
+
+def test_propose_the_gps_harnesses_by_keys_as_the_se_day_says(qtbot: Any, copy: Path) -> None:
+    """se_propose: the window starts in Goals with the goals of the team; Down, Space unticks One
+    link type; End, Space ticks Inside one subsystem below the others; Ctrl+Up puts it before
+    Fewest harnesses; the proposal is W108 (IF-17, IF-19) and W109 (IF-18) with IF-19 not
+    judged; Enter does not create, and Tab reaches Create 2."""
+    from hds.gui.block_editor import BlockEditor
+    from hds.gui.proposal_dialog import ProposeDialog
+
+    _gps_links(copy)
+    blocks = BlockEditor(copy, lock_files=False)
+    qtbot.addWidget(blocks)
+    blocks.load()
+    blocks.read_harnesses()
+    facts = blocks.proposal_facts()
+    assert facts is not None
+    dialog = ProposeDialog(copy, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    def settled() -> None:
+        dialog.jobs.wait()
+        qtbot.waitUntil(lambda: not dialog.working.text())
+
+    settled()
+    assert dialog.focusWidget() is dialog.goals
+    goals = dialog.goals
+
+    def order() -> list[str]:
+        return [goals.item(n).text() for n in range(goals.count())]
+
+    assert order()[:4] == [
+        "1. Power and signals apart",
+        "2. One link type per harness",
+        "3. At most N plugs per harness",
+        "4. Fewest harnesses",
+    ]
+    for key, mods in (
+        (Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier),
+        (Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier),
+        (Qt.Key.Key_End, Qt.KeyboardModifier.NoModifier),
+        (Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier),
+        (Qt.Key.Key_Up, Qt.KeyboardModifier.ControlModifier),
+    ):
+        QTest.keyClick(goals, key, mods)
+    assert order() == [
+        "1. Power and signals apart",
+        "2. At most N plugs per harness",
+        "3. Inside one subsystem",
+        "4. Fewest harnesses",
+        "One link type per harness",
+    ]
+    settled()
+    assert dialog.proposal is not None
+    assert [(r.name, list(r.links)) for r in dialog.proposal.rows] == [
+        ("W108", ["IF-17", "IF-19"]),
+        ("W109", ["IF-18"]),
+    ]
+    assert "not judged: IF-19 (discrete)" in dialog.score.text()
+    QTest.keyClick(goals, Qt.Key.Key_Return)
+    assert dialog.isVisible()  # Enter never creates
+    assert _tab_stops(goals, dialog.ok, most=20)[-1] is dialog.ok
+    assert dialog.ok.text() == "Create 2" and dialog.ok.isEnabled()
+    dialog.reject()
+
+
+def test_the_types_window_takes_the_category_by_keys_as_the_se_day_says(
+    qtbot: Any, copy: Path
+) -> None:
+    """se_category: four Tabs from the first field reach Section, I chooses Interface types, Tab
+    reaches the table and two more Tabs Edit…; in the Edit window Tab reaches Category."""
+    from hds.gui.types_dialog import EntryDialog, TypesDialog
+
+    dialog = TypesDialog(copy, copy / "config")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    stops = _tab_stops(dialog.joint_prefix, dialog.section)
+    assert len(stops) == 4
+    QTest.keyClicks(dialog.section, "I")
+    assert dialog.section.currentText() == "Interface types"
+    assert _tab_stops(dialog.section, dialog.table) == [dialog.table]
+    assert _tab_stops(dialog.table, dialog.edit_button) == [dialog.add_button, dialog.edit_button]
+    rows = [dialog.table.item(n, 0).text() for n in range(dialog.table.rowCount())]
+    assert "discrete" in rows
+    dialog.table.setCurrentCell(rows.index("discrete"), 0)
+    entry = dialog.selected()
+    assert entry is not None
+    edit = EntryDialog("interface_types", entry, dialog, copy / "config")
+    qtbot.addWidget(edit)
+    edit.show()
+    assert _tab_stops(edit.text, edit.category_field)[-1] is edit.category_field
+    edit.reject()
+    dialog.close()
+
+
+def test_the_team_standards_window_by_keys_as_the_se_day_says(qtbot: Any, copy: Path) -> None:
+    """se_team_goals: in Team standards, Tab goes from the table to Change folder… and on to
+    Save this config as standard…, and from the table to Apply to this config…."""
+    from hds.gui.standards_dialog import StandardsDialog
+
+    dialog = StandardsDialog(lambda: copy / "config")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert _tab_stops(dialog.table, dialog.folder_button) == [dialog.folder_button]
+    assert _tab_stops(dialog.folder_button, dialog.save_button) == [dialog.save_button]
+    assert _tab_stops(dialog.save_button, dialog.apply_button) == [dialog.apply_button]
     dialog.close()

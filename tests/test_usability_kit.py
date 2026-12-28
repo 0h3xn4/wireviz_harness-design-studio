@@ -14,6 +14,7 @@ from fractions import Fraction
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from unittest import mock
 
 import pytest
 import yaml
@@ -181,6 +182,8 @@ def test_the_days_hold_the_tasks_of_the_audit_days() -> None:
         "ait_signal",
         "ait_part",
         "ait_yaml",
+        "ait_fill",
+        "ait_graphviz",
     ]
     assert [t.id for t in k.SE_KIT.tasks] == [
         "se_unit",
@@ -193,6 +196,9 @@ def test_the_days_hold_the_tasks_of_the_audit_days() -> None:
         "se_rename",
         "se_project",
         "se_boundary",
+        "se_propose",
+        "se_category",
+        "se_team_goals",
     ]
     ids = [t.id for x in k.KITS for t in x.tasks]
     assert len(ids) == len(set(ids))  # a table of answers names its set by its columns
@@ -265,8 +271,8 @@ def test_a_table_of_answers_is_scored_by_its_own_set(
     answers = tmp_path / "se-day-answers.csv"
     answers.write_text(
         head
-        + "\nP01,4,2,4,2,4,2,4,2,4,2,1,0,1,1,1,1,1,1,1,0"
-        + "\nP02,3,3,3,3,3,3,3,3,3,3,1,0,1,1,1,0,,,,\n",
+        + "\nP01,4,2,4,2,4,2,4,2,4,2,1,0,1,1,1,1,1,1,1,0,,,"
+        + "\nP02,3,3,3,3,3,3,3,3,3,3,1,0,1,1,1,0,,,,,,,\n",
         encoding="utf-8",
     )
     assert k.main(["score", str(answers), "--json"]) == 0
@@ -731,3 +737,176 @@ def test_the_supplier_file_holds_the_words_of_the_task() -> None:
     assert all(f"   {line}" in setup for line in text.splitlines() if line)
     yaml_task = next(t for t in k.AIT_KIT.tasks if t.id == "ait_yaml")
     assert "'NO' in quotes and the pin 10" in yaml_task.success and "K1.yml" in yaml_task.goal
+
+
+# ---- R238: tasks for the features of 6.39 to 6.41 (human factors audit HF10) ------------------
+
+
+def test_the_days_hold_the_tasks_of_the_features_since_6_38() -> None:
+    """R-USE-16: the AIT day gets the values still to fill in and Graphviz that does not answer;
+    the SE day (keyboard only) Propose harnesses, the category of an interface type and the goals
+    of the team. Each copies its own steps of the guide, and the keyboard steps name their keys
+    as the walk of HF10 did them in the Workbench."""
+    k = kit()
+    tasks = {t.id: t for x in k.KITS for t in x.tasks}
+    assert tasks["ait_fill"].heading == "Fill in the values still to fill in"
+    assert tasks["ait_graphviz"].heading == "Start the Workbench"
+    assert tasks["se_propose"].heading == "Propose harnesses for the links not built yet"
+    assert tasks["se_category"].lead == (
+        "To mark an interface type as power or signal, also by keyboard:"
+    )
+    assert tasks["se_team_goals"].lead.startswith("To give the goals of **Propose harnesses**")
+    fill = "\n".join(_steps_of(tasks["ait_fill"]))
+    assert "drc --project . --to-fill-in" in fill and "*To fill in*" in fill
+    assert "by hand on the printed plan" in fill and "`11 values to fill in`" in fill
+    start = "\n".join(_steps_of(tasks["ait_graphviz"]))
+    assert "*Graphviz did not answer within 2 s, also on a second try*" in start
+    propose = "\n".join(_steps_of(tasks["se_propose"]))
+    assert "`Alt+G`" in propose and "type `propose`" in propose and "`Ctrl+Up`" in propose
+    assert "not judged: IF-19 (discrete)" in propose
+    assert "Tab to **Create n** and press Space" in propose
+    category = "\n".join(_steps_of(tasks["se_category"]))
+    assert "four times" in category and "type `I`" in category
+    assert "Shift+Tab to **Change** and press Space" in category
+    team = "\n".join(_steps_of(tasks["se_team_goals"]))
+    assert "`Alt+T`" in team and "`Alt+Y`" in team and "Shift+Tab to **Write**" in team
+    ait, se = _sheet(k.AIT_KIT), _sheet(k.SE_KIT)
+    assert "## Task 14: Bring down the values to fill in (`task_ait_fill`)" in ait
+    assert "## Task 15: Work on while Graphviz does not answer (`task_ait_graphviz`)" in ait
+    assert "## Task 11: Let the Workbench propose the harnesses (`task_se_propose`)" in se
+    assert "## Task 13: Give your goals to the team (`task_se_team_goals`)" in se
+    assert "Part C, *Write the project report*" in ait  # the second section of ait_fill
+    assert "Part C, *Work on the diagram by keyboard*" in se  # the links of se_propose
+
+
+def test_the_setup_prepares_the_new_tasks() -> None:
+    """R-USE-17: the moderator makes the program whose Graphviz does not answer (task 15 of the
+    AIT day: the dot of the .tar.gz, where the frozen program starts it) and, for the SE day,
+    the second seat without the goals of the team and the empty standards folder (task 13)."""
+    import importlib.util
+
+    k = kit()
+    ait = " ".join(k.AIT_SETUP)
+    assert "Before task 15" in ait and "`graphviz/bin/dot` to `dot.real`" in ait
+    assert "`exec sleep 600`" in ait and "leave task 15 out" in ait
+    spec = importlib.util.spec_from_file_location(
+        "frozen_entry", ROOT / "packaging" / "frozen_entry.py"
+    )
+    assert spec is not None and spec.loader is not None
+    entry = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(entry)
+    home = Path("/opt/harness-design-studio")
+    if sys.platform != "win32":  # the program starts exactly the file that the setup replaces
+        with mock.patch("os.path.isfile", return_value=True):
+            assert entry.bundled_dot(str(home)) == str(home / "graphviz" / "bin" / "dot")
+    se = " ".join(k.SE_SETUP)
+    assert "`P01-seat2`" in se and "`config/proposal.json` of `P01-seat2`" in se
+    assert "`P01-standards`" in se
+    assert json.loads((FLATSAT / "config" / "proposal.json").read_text("utf-8"))["goals"] == [
+        "apart",
+        "one-type",
+        "plugs",
+        "fewest",
+    ]  # the goals of the team that se_propose changes and se_team_goals saves
+
+
+def test_the_values_to_fill_in_fall_as_the_task_says(tmp_path: Path) -> None:
+    """R-USE-18: the flatsat holds 3 values to fill in (only on the printed plan); the rework of
+    task 9 (W1:2 of W203 to PCDU_J8:2) makes 13, 10 of them in W203; the Signal RTN_BAT and the
+    Level 0V of PCDU_J8:2 bring them to 11 (W203.yml 8), as the criterion of ait_fill says."""
+    import shutil
+
+    from hds.open_values import read_open_values
+
+    k = kit()
+    folder = tmp_path / "P01-flatsat"
+    shutil.copytree(FLATSAT, folder)
+    assert read_open_values(folder).summary().startswith("3 values to fill in, in 3 of 14")
+    yml, meta = folder / "W203.yml", folder / "W203.meta.yaml"
+    text = yml.read_text(encoding="utf-8")
+    assert text.count("  - PCDU_J8: [1, 3]") == 1
+    yml.write_text(text.replace("  - PCDU_J8: [1, 3]", "  - PCDU_J8: [1, 2]"), encoding="utf-8")
+    assert (
+        read_open_values(folder)
+        .summary()
+        .startswith(
+            "13 values to fill in, in 4 of 14 harnesses (W104.yml 1, W201.yml 1, W203.yml 10, "
+        )
+    )
+    harness = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    harness["connectors"]["PCDU_J8"]["pinlabels"][1] = "RTN_BAT"
+    yml.write_text(yaml.safe_dump(harness, sort_keys=False), encoding="utf-8")
+    side = yaml.safe_load(meta.read_text(encoding="utf-8"))
+    side["pins"]["PCDU_J8"]["2"] = {"level": "0V"}
+    meta.write_text(yaml.safe_dump(side, sort_keys=False), encoding="utf-8")
+    assert (
+        read_open_values(folder)
+        .summary()
+        .startswith(
+            "11 values to fill in, in 4 of 14 harnesses (W104.yml 1, W201.yml 1, W203.yml 8, "
+        )
+    )
+    task = next(t for t in k.AIT_KIT.tasks if t.id == "ait_fill")
+    assert "count 13" in task.success and "reads 11 (W203.yml 8)" in task.success
+    assert "13 values to fill in, in 4 of 14 harnesses" in task.start
+
+
+def _gps_links(folder: Path) -> None:
+    """The GPS of tasks 1 and 2 of the SE day and the two links that se_propose draws."""
+    path = folder / "system.blocks.yaml"
+    blocks = yaml.safe_load(path.read_text(encoding="utf-8"))
+    blocks["blocks"]["GPS"] = {
+        "type": "flight",
+        "models": ["Flatsat"],
+        "subsystem": "Avionics",
+        "x": 540,
+        "y": 480,
+        "width": 160,
+        "height": 56,
+    }
+    blocks["interfaces"] += [
+        {"id": "IF-17", "from": "GPS", "to": "OBC", "name": "RS422 GPS data", "type": "data"},
+        {"id": "IF-18", "from": "PCDU", "to": "GPS", "name": "28 V power GPS", "type": "power"},
+        {"id": "IF-19", "from": "GPS", "to": "OBC", "name": "PPS", "type": "discrete"},
+    ]
+    path.write_text(yaml.safe_dump(blocks, sort_keys=False), encoding="utf-8")
+
+
+def test_the_proposal_of_the_gps_links_is_the_one_the_task_names(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R-USE-19: with the goals of the team the three GPS links give three harnesses; with Inside
+    one subsystem in place of One link type (before or after Fewest harnesses) they give W108
+    (IF-17, IF-19) and W109 (IF-18), and the score names IF-19 as not judged: the type discrete
+    has no category in the flatsat, while data and power have one."""
+    import shutil
+
+    from hds.cli import main
+
+    folder = tmp_path / "P01-flatsat"
+    shutil.copytree(FLATSAT, folder)
+    _gps_links(folder)
+    types = json.loads((folder / "config" / "types.json").read_text("utf-8"))["interface_types"]
+    assert types["data"]["category"] == "signal" and types["power"]["category"] == "power"
+    assert "category" not in types.get("discrete", {})
+
+    def propose(*goals: str) -> dict[str, Any]:
+        args = ["blocks", "propose", str(folder), "--json"]
+        if goals:
+            args += ["--goals", ",".join(goals), "--max-plugs", "4"]
+        capsys.readouterr()
+        assert main(args) == 0
+        return json.loads(capsys.readouterr().out)  # type: ignore[no-any-return]
+
+    team = propose()
+    assert [h["links"] for h in team["harnesses"]] == [["IF-17"], ["IF-18"], ["IF-19"]]
+    for order in (("apart", "plugs", "subsystem", "fewest"), ("apart", "plugs", "fewest")):
+        got = propose(*order, *(() if "subsystem" in order else ("subsystem",)))
+        assert [(h["name"], h["links"]) for h in got["harnesses"]] == [
+            ("W108", ["IF-17", "IF-19"]),
+            ("W109", ["IF-18"]),
+        ]
+        apart = next(s["text"] for s in got["score"] if s["goal"] == "apart")
+        assert "not judged: IF-19 (discrete): no category" in apart
+    task = next(t for t in kit().SE_KIT.tasks if t.id == "se_propose")
+    assert "W108.yml with IF-17 and IF-19" in task.success and "W109.yml with IF-18" in task.success

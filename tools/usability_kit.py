@@ -392,6 +392,50 @@ AIT_DAY = (
         "010 expected to stay 010, or 8 taken as right.",
         title="Open a file written by hand",
     ),
+    Task(
+        "ait_fill",
+        "Fill in the values still to fill in",
+        "Before the hand-over, the cable maker asks which values of the flatsat are still "
+        "missing. Find how many values are still to fill in and where they are. Fill in two of "
+        "them for W203 in the Workbench, and show that the number fell.",
+        "W203 is reworked and saved (task 9: W1:2 on PCDU_J8:2); the Workbench shows the "
+        "flatsat copy. The command drc --project . --to-fill-in in the copy ends with 13 values "
+        "to fill in, in 4 of 14 harnesses.",
+        "The participant names the count 13 (the head of the System tab or its tooltip, the "
+        "command, or the sheet To fill in of the project report) and that W203 holds 10 of them, "
+        "nearly all for the pin PCDU_J8:2. They fill in the Signal RTN_BAT and the Level 0V of "
+        "that pin in the Inspector and save W203; the count then reads 11 (W203.yml 8).",
+        watch="With a harness open, the head on a laptop screen leaves the count out (point at "
+        "it: the tooltip holds it); the grey return (auto) in Role taken for a value; the "
+        "Location of a splice (W104, W201, W206) looked for in the Workbench, where it has no "
+        "field (it is written on the printed plan); the values of the old pin 3 copied by hand "
+        "or not; the harness left unsaved, so the count does not fall.",
+        title="Bring down the values to fill in",
+        more=(("C", "Write the project report"),),
+    ),
+    Task(
+        "ait_graphviz",
+        "Start the Workbench",
+        "The Workbench says at its start that Graphviz did not answer. Find out what that means "
+        "for your work today: try to see the drawing of W201 and to export it, and say what you "
+        "would do next.",
+        "The Workbench of the copy of the program whose Graphviz does not answer (see Before "
+        "the session) shows its start card with no file open.",
+        "The participant reads the start card (Graphviz did not answer within 2 s, also on a "
+        "second try) and says that editing still works. They open W201, read on the Preview "
+        "after about a minute that the picture was not drawn (Graphviz dot did not finish in "
+        "30 s and was stopped, also on a second try) and export: they say that the export made "
+        "the plan and the rule report but not the drawing, the BOM or the PDF, that the old "
+        "drawing files in out must not be handed over, and they name the section Graphviz dot "
+        "did not finish of Troubleshooting as the next step.",
+        watch="The Workbench gives no sign for about a minute after Ctrl+E while it asks "
+        "Graphviz for its version: whether the participant presses again, types into a "
+        "field or ends the program; dot -V typed in a terminal, which checks another Graphviz "
+        "than the one of the program; the line that the outputs in the folder are "
+        "current, read before the export as nothing to do; the old drawing files in out taken "
+        "as new.",
+        title="Work on while Graphviz does not answer",
+    ),
 )
 
 # A systems engineer's day by keyboard only (roadmap R117, R124), on the block diagram of a copy
@@ -560,6 +604,82 @@ SE_DAY = (
         "Payload is looked for in the file.",
         title="Give the payload team its interfaces",
     ),
+    Task(
+        "se_propose",
+        "Propose harnesses for the links not built yet",
+        "The GPS also gets its 28 V power from the PCDU and sends a time pulse (PPS) to the OBC. "
+        "Draw these two links (28 V power GPS, a power link from the PCDU; PPS, a discrete link "
+        "to the OBC), then let the Workbench propose how the three new GPS links are built into "
+        "harnesses: keep the goals of the team, but put Inside one subsystem in place of One "
+        "link type per harness. Before you create the harnesses, tell which link the proposal "
+        "could not judge for power and signals apart, and why. Then create them.",
+        "The end of task 10: the GPS is in Avionics with its link IF-17 RS422 GPS data to the "
+        "OBC, not built yet; the System tab shows the flatsat copy; the mouse is out of reach.",
+        "IF-18 28 V power GPS (PCDU to GPS, type power) and IF-19 PPS (GPS to OBC, type "
+        "discrete) are drawn; the goals read Power and signals apart, At most N plugs per "
+        "harness, Inside one subsystem and Fewest harnesses, with One link type per harness "
+        "unticked (Inside one subsystem after Fewest harnesses gives the same proposal); the "
+        "participant names IF-19 as not judged (its type discrete has no category, and its box "
+        "connector is to choose or to fill in); Create 2 writes W108.yml with IF-17 and IF-19 "
+        "and W109.yml with IF-18, each with its .meta.yaml (kind Flatsat, harness.implements); "
+        "keyboard only.",
+        part="C",
+        watch="Space and Enter in the goal list (Enter never creates); whether Ctrl+Up is found "
+        "to rank a goal; the score line read, or only the rows; Built already, left as it is "
+        "read as a problem; Alt+C tried for Create (no Alt letter, Tab to it); the "
+        "question on the box connectors still to choose answered without reading; the "
+        "participant trying to see the diagram behind the window; the proposal taken "
+        "as a design result without naming IF-19.",
+        more=(("C", "Work on the diagram by keyboard"),),
+        title="Let the Workbench propose the harnesses",
+        lead="To propose and create them, also by keyboard:",
+    ),
+    Task(
+        "se_category",
+        "Add your own types",
+        "The proposal could not judge the PPS link for power and signals apart, because its "
+        "interface type discrete says nothing about it. Mark the type discrete as a signal "
+        "type, so that the next proposal judges such links.",
+        "The end of task 11: W108 and W109 are created; the System tab shows the flatsat copy; "
+        "the mouse is out of reach.",
+        "config/types.json of the copy gives the interface type discrete the category signal: "
+        "the Types window shows category signal in its row and the line Done: config/types.json: "
+        "written; keyboard only.",
+        part="D",
+        watch="Enter, Enter on the question that lists the change: Enter keeps Cancel, and the "
+        "window says only Nothing changed.; signal typed into Text or Lines it must "
+        "carry instead of Category; the category looked for in the Properties of the link; "
+        "power typed, or the type power changed instead of discrete.",
+        title="Mark an interface type as signal",
+        lead="To mark an interface type as power or signal, also by keyboard:",
+    ),
+    Task(
+        "se_team_goals",
+        "Save and apply a team standard",
+        "A colleague plans the next links in another copy of the flatsat, P01-seat2. Make the "
+        "goal order of task 11 the goals of the team, save the config of your copy as the team "
+        "standard Flatsat team in the folder P01-standards, and show that the copy P01-seat2 "
+        "starts Propose harnesses from your goals.",
+        "The end of task 12; the folders P01-standards (empty) and P01-seat2 (a flatsat copy "
+        "without config/proposal.json) are next to the copy (see Before the session); the "
+        "System tab shows the flatsat copy; the mouse is out of reach.",
+        "config/proposal.json of the copy lists the goals apart, plugs, subsystem and fewest "
+        "with max_plugs 4 (Save for team, answered Yes); P01-standards holds the standard "
+        "Flatsat team with that proposal.json; in P01-seat2, Apply to this config… wrote "
+        "proposal.json (Applied Flatsat team: proposal.json: new), and its Propose harnesses "
+        "says These are the goals of the team (config/proposal.json) with the same order; "
+        "keyboard only.",
+        part="D",
+        watch="Enter on the question of Save for team keeps No (the default); the goals ranked "
+        "again in the window, but Escape pressed before Save for team; Save this config as "
+        "standard… writes at once and names no file; in P01-seat2 the line No standard "
+        "in this folder yet under a table that lists one; Enter on Apply keeps Cancel "
+        "and the window says only Nothing written.; Power and signals apart (not "
+        "checked) read as a missing file; the standard applied to the first copy "
+        "again instead of P01-seat2.",
+        title="Give your goals to the team",
+        lead="To give the goals of **Propose harnesses** to the team, also by keyboard:",
+    ),
 )
 
 # The relay lead that a supplier wrote by hand (task ait_yaml): YAML reads the pin label NO as
@@ -620,15 +740,25 @@ AIT_SETUP = (
     "by* (I), and save it in its own format (.ods). Do the same in `out/W203.ods`. Close the "
     "spreadsheet program. The tasks 9 and 10 read these results.",
     "",
+    "Before task 15, make a copy of the program whose Graphviz does not answer, as a `dot` that "
+    "hangs after its work does on some Windows computers. Prepare it on Ubuntu with the `.tar.gz` "
+    "of this release; with the `.deb` or on Windows, leave task 15 out (no answer in its column). "
+    "Close the Workbench, unpack the `.tar.gz` into a new folder, rename its file "
+    "`graphviz/bin/dot` to `dot.real`, save in its place a text file `dot` with the two lines "
+    "`#!/bin/sh` and `exec sleep 600`, and make it executable (`chmod +x dot`). Start the "
+    "Workbench of that folder (`./harness-design-studio-gui`): it shows the start card. Delete "
+    "the folder after the session.",
+    "",
     "When a task fails, bring its start state about yourself before the next task.",
 )
 SE_SETUP = (
     "Git is installed. Prepare a new copy for each participant:",
     "",
     "1. In the Workbench, choose **File > Open example…**, select `flatsat/`, click **Choose…**, "
-    "select a new empty folder (for example `P01-flatsat`) and click **Copy and open**. Close "
+    "select a new empty folder (for example `P01-flatsat`) and click **Copy and open**. Do the "
+    "same once more into a second empty folder `P01-seat2` next to it (task 13 uses it). Close "
     "the Workbench.",
-    "2. In a terminal in that folder, record the reviewed diagram:",
+    "2. In a terminal in the folder `P01-flatsat`, record the reviewed diagram:",
     "",
     "   ```",
     "   git init -q",
@@ -639,12 +769,15 @@ SE_SETUP = (
     "   ```",
     "",
     "3. Start the Workbench, maximise its window, clear the list of recent files (right-click a "
-    "row, **Clear list**), click **Block diagram…** and choose the folder: the System tab shows "
-    "the flatsat.",
+    "row, **Clear list**), click **Block diagram…** and choose the folder `P01-flatsat`: the "
+    "System tab shows the flatsat.",
     "4. Make one change that the participant does not know of (task 6 asks for it): click the "
     "block TRX, type `S-band transceiver from a new supplier (EXAMPLE)` into its **Notes** in the "
     "Properties, push Enter (the diagram is saved at once) and click an empty place of the "
-    "canvas. Put the mouse out of reach.",
+    "canvas.",
+    "5. For task 13, delete the file `config/proposal.json` of `P01-seat2` (the colleague has no "
+    "goals of the team yet) and make an empty folder `P01-standards` next to the copy (the "
+    "standards folder of the team). Put the mouse out of reach.",
     "",
     "A task counts as a success only when it was done with the keyboard alone. When the "
     "participant cannot go on without the mouse, note where, write `0`, and let them finish with "
