@@ -413,6 +413,9 @@ class HarnessCommands(CanvasCommands):
     # was worked out from, and the timer that makes it follow a change
     proposal_panel: ProposePanel | None
     _side_sizes: list[int] | None
+    # the goals in their order and the most plugs of the panel closed last: the next one starts
+    # from them, Close lost the ranked goals (PROP6-03)
+    _proposal_goals: tuple[tuple[str, ...], int | None] | None
     _proposal_of: tuple[Diagram, object] | None
     _proposal_timer: QTimer
 
@@ -598,7 +601,7 @@ class HarnessCommands(CanvasCommands):
         """A double-click on `key`: a link opens its harness, or starts it when it has none; a
         block or a frame puts the cursor in its Name."""
         if kind_of(key) != "interface":
-            self.properties.focus_name()
+            self.show_properties()
             return
         iid = name_of(key)
         names = self.harnesses_of(iid)
@@ -868,6 +871,7 @@ class HarnessCommands(CanvasCommands):
                 shown if shown else None,
                 lambda ids: self.canvas.select([item_key("interface", i) for i in ids]),
                 self.create_proposed,
+                goals=self._proposal_goals,
             )
             panel.closed.connect(self.close_proposal)
             panel.back.connect(lambda: self.canvas.setFocus(Qt.FocusReason.ShortcutFocusReason))
@@ -876,6 +880,8 @@ class HarnessCommands(CanvasCommands):
             self._side_sizes = self.splitter.sizes()
         elif self._proposal_stale():
             panel.set_facts(self.diagram, facts)
+        if panel.outdated:  # created, then the diagram changed: propose again (PROP6-05)
+            panel.refresh()
         self._proposal_of = (self.diagram, self._views_key)
         self.side.setCurrentWidget(panel)
         total = sum(self.splitter.sizes()) or self.splitter.width() or 1000
@@ -892,6 +898,7 @@ class HarnessCommands(CanvasCommands):
             return
         self._proposal_timer.stop()
         panel.jobs.wait()
+        self._proposal_goals = panel.kept_goals()
         self.proposal_panel = None
         self._proposal_of = None
         self.side.setCurrentIndex(0)
@@ -902,6 +909,26 @@ class HarnessCommands(CanvasCommands):
         self._side_sizes = None
         self.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
         self.show_message(S.PROP_CLOSED)
+
+    def show_properties(self) -> None:
+        """Enter on the canvas, a double-click on a block: the Properties with the cursor in the
+        Name. While Propose harnesses… shows, it gives them its place and stays open behind
+        them, with its goals; Diagram > Propose harnesses… brings it back. The Properties were
+        out of reach and the cursor went into a hidden field (PROP6-03)."""
+        panel = self.proposal_panel
+        if panel is not None and self.side.currentWidget() is panel:
+            self.side.setCurrentIndex(0)
+            if self._side_sizes and sum(self._side_sizes) > 0:
+                self.splitter.setSizes(self._side_sizes)
+            self.show_message(S.PROP_BEHIND)
+        super().show_properties()
+
+    def _side_named(self, _index: int = -1) -> None:
+        """The side panel is named for what it shows: a screen reader never said Propose
+        harnesses when the panel took the place of the Properties (PROP6-07)."""
+        panel = self.proposal_panel
+        shown = panel is not None and self.side.currentWidget() is panel
+        self.side.setAccessibleName(panel.heading.text() if shown and panel else S.SYS_SIDE)
 
     def _proposal_stale(self) -> bool:
         """Whether the diagram or the harness files changed since the proposal was worked
@@ -1032,7 +1059,7 @@ class HarnessCommands(CanvasCommands):
             )
         else:
             self.show_message(S.BLK_PORT_LINKED_UNNAMED.format(id=iid, ends=ends))
-            self.properties.focus_name()
+            self.name_focus()
         return iid
 
     # ---- the state of a link for the Properties, the ports of a link (moved from EditorBase by

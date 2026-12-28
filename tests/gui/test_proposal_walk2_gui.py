@@ -158,9 +158,11 @@ def test_the_score_line_is_not_drawn_over_the_table(qtbot: Any, plan: Path) -> N
     _settled(qtbot, dialog)
     qtbot.waitUntil(lambda: dialog.score.text() != "")
     dialog.layout().activate()
-    table, score = dialog.table.geometry(), dialog.score.geometry()
-    assert score.top() >= table.bottom()
-    assert score.height() >= dialog.score.heightForWidth(score.width())
+    # in the panel's own coordinates: the table and the score lines are in parts of their own
+    table = dialog.table.mapTo(dialog, dialog.table.rect().bottomLeft()).y()
+    score = dialog.score.mapTo(dialog, dialog.score.rect().topLeft()).y()
+    assert score >= table
+    assert dialog.score.height() >= dialog.score.heightForWidth(dialog.score.width())
 
 
 # ---- PRW-14 and PRW-22: the Category of a link type ----

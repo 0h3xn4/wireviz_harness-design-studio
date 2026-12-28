@@ -196,6 +196,7 @@ class BlockEditor(EditorActions):
         # it, and what it was worked out from (it follows a change)
         self.proposal_panel = None
         self._side_sizes = None
+        self._proposal_goals = None
         self._proposal_of = None
         self._proposal_timer = QTimer(self)
         self._proposal_timer.setSingleShot(True)
@@ -248,6 +249,7 @@ class BlockEditor(EditorActions):
         self.side.setObjectName("system_side")
         self.side.setAccessibleName(S.SYS_SIDE)
         self.side.addWidget(scroll)
+        self.side.currentChanged.connect(self._side_named)
         split.addWidget(self.side)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
@@ -324,7 +326,7 @@ class BlockEditor(EditorActions):
         # the keyboard (R86): arrows move, Enter goes to the Properties, Esc there comes back
         self.canvas.nudge_requested.connect(self.nudge)
         self.canvas.nudge_ended.connect(self.end_nudge)
-        self.canvas.properties_requested.connect(self.properties.focus_name)
+        self.canvas.properties_requested.connect(self.show_properties)
         self.canvas.link_selected_action = self.actions_["link_selected"]
         back = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.properties)
         back.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
