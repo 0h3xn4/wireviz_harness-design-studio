@@ -199,13 +199,15 @@ def windows_open(window: MainWindow, flatsat: Path) -> Iterator[MainWindow]:
         model = view.model()
         if model is None or model.rowCount() == 0:
             continue
-        for col in range(model.columnCount()):
-            index = model.index(0, col)
-            if model.flags(index) & Qt.ItemFlag.ItemIsEditable:
-                view.setCurrentIndex(index)
-                view.edit(index)
-                QApplication.processEvents()
-                break
+        editable = [
+            model.index(0, col)
+            for col in range(model.columnCount())
+            if model.flags(model.index(0, col)) & Qt.ItemFlag.ItemIsEditable
+        ]
+        if editable:
+            view.setCurrentIndex(editable[0])
+            view.edit(editable[0])
+            QApplication.processEvents()
     yield window
     for dialog in list(window.dialogs.values()):
         if dialog is not None:
