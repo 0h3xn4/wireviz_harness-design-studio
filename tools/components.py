@@ -1050,6 +1050,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.theme.tokens": ("—", "Colours, type sizes, gaps and radii"),
     "hds.gui.theme.vision": ("Two colours", "Their distance in simulated colour blindness"),
     "hds.gui.wires_table": ("The document, pasted rows", "The Wires tab; edits; copied rows"),
+    "hds.gui.wheel_guard": (
+        "A mouse wheel event over a drop-down, number field or slider",
+        "The event handed to the panel under it (it scrolls); the value unchanged",
+    ),
     "hds.library": (
         "A library folder of WireViz `.yml` entries and their sidecars; a document; a device "
         "table (CSV, `.ods`); a KiCad netlist",
