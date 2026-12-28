@@ -13,6 +13,7 @@ harnesses… writes them (`hds.block_harness.make_harnesses`)."""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import partial
@@ -38,6 +39,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSpinBox,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -53,7 +55,13 @@ from hds.block_harness import (
 )
 from hds.blocks import Diagram
 from hds.gui import strings as S
-from hds.gui.a11y import announce, name_controls, refill_rows
+from hds.gui.a11y import (
+    announce,
+    field_help,
+    name_controls,
+    refill_rows,
+    set_text,
+)
 from hds.gui.dialogs import note_label
 from hds.proposal import (
     FILL_IN,
@@ -77,6 +85,9 @@ from hds.proposal import (
 )
 
 MAX_PLUGS_TOP = 99  # the spin box of the most plugs; 0 shows "not set"
+PROPOSAL_ROWS_LEAST = 4  # the proposal table keeps room for this many rows (VIS9-01)
+WIDTH_MOST = 1280  # px, the start width of the window on a wide screen
+ASK_ROWS_MOST = 3  # the table of box connectors to choose grows with its rows up to this
 
 
 def _act(menu: QMenu, text: str, slot: Callable[[], None]) -> QAction:
@@ -157,13 +168,20 @@ class CompareDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setWordWrap(True)
         for col, p in enumerate(proposals):
-            cells = [goals_sentence(p.settings), str(p.count)]
+            count = (
+                S.PROP_COMPARE_COUNT_ONE if p.count == 1 else S.PROP_COMPARE_COUNT.format(n=p.count)
+            )
+            cells = [goals_sentence(p.settings), count]
             for g in goals:
                 r = next((x for x in p.results if x.goal == g), None)
                 cells.append("" if r is None else r.text)
             for row, text in enumerate(cells):
                 self.table.setItem(row, col, QTableWidgetItem(text))
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        # the rows follow the width of their columns: sized once before the window showed,
+        # "One link type per harness: met" was cut before "met" (VIS9-02)
+        header.sectionResized.connect(lambda *_a: self.table.resizeRowsToContents())
         self.table.resizeRowsToContents()
         box.addWidget(self.table, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -180,6 +198,25 @@ class CompareDialog(QDialog):
         box.addWidget(buttons)
         self.resize(820, 360)
         name_controls(self)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt)
+        super().showEvent(event)
+        self.fit_rows()
+
+    def fit_rows(self) -> None:
+        """Rows as high as their wrapped text at the width of now, and the window as high as
+        its rows, up to the screen: the last goal row was behind a scroll bar (VIS9-02)."""
+        table = self.table
+        table.resizeRowsToContents()
+        rows = sum(table.rowHeight(n) for n in range(table.rowCount()))
+        need = table.horizontalHeader().height() + rows + 2 * table.frameWidth()
+        if table.horizontalScrollBar().isVisible():
+            need += table.horizontalScrollBar().height()
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        top = 10_000 if screen is None else int(screen.availableGeometry().height() * 0.9)
+        height = min(top, self.height() - table.height() + need)
+        if height > self.height():
+            self.resize(self.width(), height)
 
     def _use(self, order: tuple[str, ...]) -> None:
         self.chosen = order
@@ -220,8 +257,11 @@ class ProposeDialog(QDialog):
         self.jobs.done.connect(self._answer)
         self._asked = 0
         self._compare = 0
+        self._ask_rows = 0  # the questions shown: the line above the proposal moves on a change
         box = QVBoxLayout(self)
         box.addWidget(note_label(S.PROP_INTRO.format(folder=folder.name or folder)))
+        # For model and First name beside the goals, with the most plugs: one band of settings,
+        # so that a laptop screen keeps room for the rows of the proposal (VIS9-01)
         form = QFormLayout()
         self.model_box = QComboBox()
         self.model_box.setObjectName("propose_model")
@@ -243,18 +283,17 @@ class ProposeDialog(QDialog):
         else:
             self.first.setVisible(False)
         self.first.editingFinished.connect(self.renumber)
-        box.addLayout(form)
-        box.addLayout(self._goals_area())
+        box.addLayout(self._goals_area(form))
         self.sentence = note_label("")
         self.sentence.setObjectName("propose_sentence")
         box.addWidget(self.sentence)
         self.team_note = note_label("")
         self.team_note.setObjectName("propose_team_note")
         box.addWidget(self.team_note)
-        box.addWidget(self._asks_area())
         self.table = QTableWidget(0, 5)
         self.table.setObjectName("propose_table")
         self.table.setAccessibleName(S.PROP_TABLE)
+        field_help(self.table, S.PROP_TABLE_HELP)
         self.table.setHorizontalHeaderLabels(list(S.PROP_COLUMNS))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -265,8 +304,18 @@ class ProposeDialog(QDialog):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
-        self.table.setMinimumHeight(self.table.verticalHeader().defaultSectionSize() * 3)
-        box.addWidget(self.table, 1)
+        rows = self.table.verticalHeader().defaultSectionSize() * PROPOSAL_ROWS_LEAST
+        self.table.setMinimumHeight(rows + header.sizeHint().height())
+        # the box connectors to choose above the proposal, the line between them movable: a
+        # person with many questions or many harnesses gives the room to the one they work on
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split.setObjectName("propose_split")
+        self.split.setChildrenCollapsible(False)
+        self.split.addWidget(self._asks_area())
+        self.split.addWidget(self.table)
+        self.split.setStretchFactor(0, 0)
+        self.split.setStretchFactor(1, 1)
+        box.addWidget(self.split, 1)
         self.working = note_label("")
         self.working.setObjectName("propose_working")
         box.addWidget(self.working)
@@ -290,7 +339,9 @@ class ProposeDialog(QDialog):
         self.goals.setFocus()
 
     # ---- the parts of the window ------------------------------------------------------------
-    def _goals_area(self) -> QHBoxLayout:
+    def _goals_area(self, more: QFormLayout) -> QHBoxLayout:
+        """The goals with Up, Down and Save for team, and beside them `more` (For model, First
+        name) with the most plugs and Same harnesses."""
         row = QHBoxLayout()
         self.goals = QListWidget()
         self.goals.setObjectName("propose_goals")
@@ -337,7 +388,6 @@ class ProposeDialog(QDialog):
         row.addWidget(self.goals, 1)
         self.up.setAutoDefault(False)
         self.down.setAutoDefault(False)
-        more = QFormLayout()
         self.max_plugs = QSpinBox()
         self.max_plugs.setObjectName("propose_max_plugs")
         self.max_plugs.setRange(0, MAX_PLUGS_TOP)
@@ -364,12 +414,11 @@ class ProposeDialog(QDialog):
         self.asks = QTableWidget(0, 3)
         self.asks.setObjectName("propose_asks")
         self.asks.setAccessibleName(S.PROP_ASKS)
+        field_help(self.asks, S.PROP_ASKS_HELP)
         self.asks.setHorizontalHeaderLabels(list(S.PROP_ASK_COLUMNS))
         self.asks.verticalHeader().setVisible(False)
         self.asks.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.asks.horizontalHeader().setStretchLastSection(True)
-        row = self.asks.verticalHeader().defaultSectionSize()
-        self.asks.setMaximumHeight(row * 3 + self.asks.horizontalHeader().sizeHint().height() + 4)
         lay.addWidget(self.asks)
         self.asks_box.setVisible(False)
         return self.asks_box
@@ -379,6 +428,9 @@ class ProposeDialog(QDialog):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        # the text and the screen reader name go together: the name stayed "OK" (A11Y4-02)
+        set_text(self.ok, S.PROP_CREATE_WAIT)
+        self.ok.setToolTip(S.PROP_CREATE_TIP)
         self.change = buttons.addButton(S.PROP_CHANGE, QDialogButtonBox.ButtonRole.ActionRole)
         self.change.setObjectName("propose_change")
         self.change.setToolTip(S.PROP_CHANGE_TIP)
@@ -400,7 +452,9 @@ class ProposeDialog(QDialog):
         screen = self.screen() or QGuiApplication.primaryScreen()
         free = screen.availableGeometry() if screen is not None else None
         height = 680 if free is None else max(480, int(free.height() * 0.9))
-        width = 1000 if free is None else min(1100, int(free.width() * 0.9))
+        # wide enough that the notes of a row seldom wrap: each wrapped line made a row taller,
+        # and a laptop showed one row of the proposal (VIS9-01)
+        width = 1000 if free is None else min(WIDTH_MOST, int(free.width() * 0.9))
         self.resize(width, height)
 
     def _tab_order(self) -> None:
@@ -481,30 +535,41 @@ class ProposeDialog(QDialog):
         ]
 
     def _place(self, order: Sequence[str], ticked: Sequence[str], current: str | None) -> None:
-        """Show the goals in `order`, `ticked` ticked with their rank (`1. Fewest harnesses`)."""
+        """Show the goals in `order`, `ticked` ticked with their rank (`1. Fewest harnesses`).
+        The items are changed in place, never built anew: a screen reader read the whole window
+        again (its intro, the list and its 45-word help) after each tick or move of a goal when
+        the list was cleared, and said the rank of the goal only at the end (A11Y4-01; P-A3, a
+        plain Qt list does the same). Only what changed is said: the item and its state."""
         unchecked = (
             {} if self.proposal is None else {r.goal for r in self.proposal.results if r.unchecked}
         )
         self.goals.blockSignals(True)
-        self.goals.clear()
-        for g in order:
+        for n, g in enumerate(order):
             name = GOAL_NAMES[g]
             if g in ticked:
                 name = f"{list(ticked).index(g) + 1}. {name}"
                 if g in unchecked:
                     name = S.PROP_GOAL_NOT_CHECKED.format(goal=name)
-            item = QListWidgetItem(name)
-            item.setData(Qt.ItemDataRole.UserRole, g)
-            item.setToolTip(GOAL_TIPS[g])
-            item.setFlags(
-                Qt.ItemFlag.ItemIsEnabled
-                | Qt.ItemFlag.ItemIsSelectable
-                | Qt.ItemFlag.ItemIsUserCheckable
-            )
-            item.setCheckState(Qt.CheckState.Checked if g in ticked else Qt.CheckState.Unchecked)
-            self.goals.addItem(item)
+            item = self.goals.item(n)
+            if item is None:  # the goals of the window are fixed; only the first fill adds
+                item = QListWidgetItem()
+                item.setFlags(
+                    Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                    | Qt.ItemFlag.ItemIsUserCheckable
+                )
+                self.goals.addItem(item)
+            state = Qt.CheckState.Checked if g in ticked else Qt.CheckState.Unchecked
+            if item.data(Qt.ItemDataRole.UserRole) != g:
+                item.setData(Qt.ItemDataRole.UserRole, g)
+                item.setToolTip(GOAL_TIPS[g])
+            if item.text() != name:
+                item.setText(name)
+            if item.checkState() != state:
+                item.setCheckState(state)
         row = list(order).index(current) if current is not None and current in order else 0
-        self.goals.setCurrentRow(row)
+        if self.goals.currentRow() != row:
+            self.goals.setCurrentRow(row)
         self.goals.blockSignals(False)
 
     def _start_goals(self) -> None:
@@ -693,6 +758,7 @@ class ProposeDialog(QDialog):
     # ---- showing -------------------------------------------------------------------------------
     def fill(self, p: Proposal) -> None:
         self._fill_asks(p)
+        kinds: list[QComboBox] = []
         self.table.blockSignals(True)
         refill_rows(self.table, len(p.rows))
         for n, r in enumerate(p.rows):
@@ -717,10 +783,16 @@ class ProposeDialog(QDialog):
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
                 self.table.setItem(n, col, item)
             if r.free_kind:
-                self.table.setCellWidget(n, self.COL_KIND, self._kind_box(r))
+                kind = self._kind_box(r)
+                self.table.setCellWidget(n, self.COL_KIND, kind)
+                kinds.append(kind)
             else:
                 self.table.removeCellWidget(n, self.COL_KIND)
         self.table.blockSignals(False)
+        # the Kind choices right after their table, not after Cancel (A11Y4-04)
+        chain: list[QWidget] = [self.table, *kinds]
+        for x, y in zip(chain, chain[1:], strict=False):
+            QWidget.setTabOrder(x, y)
         self.table.resizeRowsToContents()
         lines = [p.summary(), *(r.cost for r in p.results if r.cost), *p.notes]
         if not p.rows:
@@ -765,7 +837,7 @@ class ProposeDialog(QDialog):
     def _kind_box(self, row: Row) -> QComboBox:
         """The kind of a harness to test equipment, which the person may choose (PRW-02)."""
         box = QComboBox()
-        box.setAccessibleName(S.PROP_KIND_NAME.format(name=row.name))
+        self._name_kind(box, self.names.get(row.key, row.name) or row.name)
         if row.kind is None:
             box.addItem(S.PROP_KIND_CHOOSE, None)
         for k in self.kind_choices:
@@ -775,6 +847,16 @@ class ProposeDialog(QDialog):
         free = [x for x in row.links if self._free(x)]
         box.currentIndexChanged.connect(lambda _i, b=box, ids=free: self._kind_chosen(ids, b))
         return box
+
+    @staticmethod
+    def _name_kind(box: QComboBox, name: str) -> None:
+        """Name the Kind choice of the harness `name`; on Linux in its description too, which
+        Orca reads after the value (it takes the value as the name of a combo without a label:
+        three times "Bench combo box", A11Y4-04)."""
+        text = S.PROP_KIND_NAME.format(name=name)
+        box.setAccessibleName(text)
+        if sys.platform.startswith("linux"):
+            box.setAccessibleDescription(text)
 
     def _free(self, link: str) -> bool:
         i = self.diagram.interface(link)
@@ -817,7 +899,26 @@ class ProposeDialog(QDialog):
             QWidget.setTabOrder(x, y)
         self.asks.blockSignals(False)
         self.asks.resizeColumnsToContents()
+        self.asks.resizeRowsToContents()
+        self._fit_asks()
+        shown = self.asks_box.isVisibleTo(self)
         self.asks_box.setVisible(bool(p.asks))
+        if p.asks and (not shown or len(p.asks) != self._ask_rows):
+            # the questions at their least height, all other room to the proposal
+            least = self.asks_box.minimumSizeHint().height()
+            self.split.setSizes([least, max(1, self.split.height() - least)])
+        self._ask_rows = len(p.asks)
+
+    def _fit_asks(self) -> None:
+        """The questions table as high as its rows, up to `ASK_ROWS_MOST` (the line above the
+        proposal moves it further, up to all rows): a fixed 3-row table hid its fourth
+        question behind a scroll bar on every screen (VIS9-01)."""
+        table = self.asks
+        heights = [table.rowHeight(n) for n in range(table.rowCount())]
+        frame = table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+        table.setMinimumHeight(frame + sum(heights[:ASK_ROWS_MOST]))
+        bar = table.horizontalScrollBar().sizeHint().height()  # when the columns are wide
+        table.setMaximumHeight(frame + max(sum(heights), 1) + bar)
 
     def _port_chosen(self, key: tuple[str, str], box: QComboBox) -> None:
         data = box.currentData()
@@ -829,7 +930,7 @@ class ProposeDialog(QDialog):
 
     def _count(self) -> None:
         n = sum(r.tick for r in self.rows())
-        self.ok.setText(S.PROP_CREATE.format(n=n))
+        set_text(self.ok, S.PROP_CREATE.format(n=n))
         self.ok.setEnabled(n > 0 and not self.working.text())
 
     def _edited(self, item: QTableWidgetItem) -> None:
@@ -838,8 +939,19 @@ class ProposeDialog(QDialog):
             return
         r = p.rows[item.row()]
         self.names[r.key] = item.text().strip()
-        self.ticks[r.key] = item.checkState() == Qt.CheckState.Checked
+        tick = item.checkState() == Qt.CheckState.Checked
+        was = self.ticks.get(r.key, r.tick)
+        self.ticks[r.key] = tick
+        kind = self.table.cellWidget(item.row(), self.COL_KIND)
+        if isinstance(kind, QComboBox):  # the Kind choice follows a renamed harness
+            self._name_kind(kind, self.names[r.key] or r.name)
         self._count()
+        if tick != was:
+            # Orca says nothing when a checkable cell is toggled (P-A1), and neither reader said
+            # the new count of Create (A11Y4-03)
+            text = S.PROP_ROW_TICKED if tick else S.PROP_ROW_LEFT_OUT
+            n = sum(x.tick for x in self.rows())
+            announce(self.table, text.format(name=self.names[r.key] or r.name, n=n))
 
     def _row_shown(self) -> None:
         row = self.current_row()
