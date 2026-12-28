@@ -1,0 +1,234 @@
+name: lag4-probe
+# THROWAWAY (R241, thread "Measure HDS 6.41.1 speed on Windows", 2026-12-28): the published 6.41.1
+# against 6.40.1 on Windows with the probes of R229 (same runner, same projects for both versions),
+# plus the open rows of R241: the drawing of 400 right-angle links after a move (router vs labels),
+# the second WireViz read of a generator file, the YAML resolver, and how often `dot` hangs at its
+# exit and the early end saves the drawing. NVDA once more on 6.41.1 (LAG3-07..09 fixed in 6.41.0).
+# Never merged (main.yml is removed on this branch only, so that a push starts no upstream build).
+on:
+  push:
+    branches: [claude/project-thread-1uu2wm]
+permissions:
+  contents: read
+jobs:
+  timing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Graphviz
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Machine
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution | Format-List
+      - name: Install 6.40.1 and 6.41.1
+        run: |
+          foreach ($pair in @(@("401", "v6.40.1"), @("411", "v6.41.1"))) {
+            $v = $pair[0]; $ref = $pair[1]
+            git worktree add "C:\wt$v" $ref
+            python -m venv "C:\v$v"
+            & "C:\v$v\Scripts\python" -m pip install -q -c "C:\wt$v\packaging\constraints.txt" -e "C:\wt$v[gui]"
+            & "C:\v$v\Scripts\python" -c "import hds, PySide6, yaml; print(hds.__version__, hds.__file__, PySide6.__version__, yaml.__with_libyaml__)"
+          }
+      - name: Projects (generator and plans of 6.40.1, the same files for every version, as R229)
+        run: C:\v401\Scripts\python .github/lag4/make_projects.py C:\wt401 C:\p ex s030 m150 w2000 l400 l400r
+      - name: Release zips 6.40.1 and 6.41.1
+        run: |
+          foreach ($v in "6.40.1", "6.41.1") {
+            gh api "repos/${{ github.repository }}/releases/tags/v$v" --jq '.assets[] | select(.name | endswith("windows-x86_64.zip")) | .url' | ForEach-Object {
+              gh api $_ -H "Accept: application/octet-stream" > "C:\hds-$v.zip"
+            }
+            Expand-Archive "C:\hds-$v.zip" "C:\frozen-$v"
+          }
+      - name: Installed program, start and start with a file
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory C:\out -Force | Out-Null
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($v in "6.40.1", "6.41.1") {
+            foreach ($i in 1, 2, 3) { python .github/lag4/frozen.py "C:\frozen-$v" "C:\out\frozen-start-$v-$i.json" - 8 }
+            foreach ($p in "ex", "s030", "m150", "l400") {
+              Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "C:\p\$p" "C:\run"
+              $big = Get-ChildItem "C:\run\*.yml" | Sort-Object Length -Descending | Select-Object -First 1
+              $watch = 40; if ($p -eq "l400") { $watch = 90 }
+              python .github/lag4/frozen.py "C:\frozen-$v" "C:\out\frozen-open-$p-$v.json" $big.FullName $watch
+            }
+          }
+      - name: Start (pip install)
+        continue-on-error: true
+        run: |
+          foreach ($v in "401", "411") { foreach ($i in 1, 2, 3) { & "C:\v$v\Scripts\python" .github/lag4/lag.py --start "C:\out\start-$v-$i.json" } }
+      - name: Six actions (pip install, Qt windows platform)
+        continue-on-error: true
+        run: |
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($p in "ex", "s030", "w2000", "m150", "l400") {
+            foreach ($v in "401", "411") {
+              Write-Host "=== $p $v"
+              Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "C:\p\$p" "C:\run"
+              & "C:\v$v\Scripts\python" .github/lag4/lag.py C:\run "C:\out\$p-$v.json"
+            }
+          }
+      - name: Reopen 400 harnesses with the count cache of 6.41.1 filled (PR 904)
+        continue-on-error: true
+        run: |
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+          Copy-Item -Recurse "C:\p\l400" "C:\run"
+          C:\v411\Scripts\python .github/lag4/lag.py C:\run "C:\out\l400-411-cold.json" --system-only
+          Get-ChildItem $cache -ErrorAction SilentlyContinue | Format-Table Name, Length
+          Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
+          Copy-Item -Recurse "C:\p\l400" "C:\run"
+          C:\v411\Scripts\python .github/lag4/lag.py C:\run "C:\out\l400-411-warm.json" --system-only
+      - name: Right-angle lines, 400 links (System tab only)
+        continue-on-error: true
+        run: |
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($v in "401", "411") {
+            Write-Host "=== l400r $v"
+            Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+            Copy-Item -Recurse "C:\p\l400r" "C:\run"
+            & "C:\v$v\Scripts\python" .github/lag4/lag.py C:\run "C:\out\l400r-$v.json" --system-only
+          }
+      - name: The drawing alone after a move (router vs labels), 400 links right-angle and straight
+        continue-on-error: true
+        run: |
+          foreach ($v in "401", "411") {
+            foreach ($p in "l400r", "l400") {
+              & "C:\v$v\Scripts\python" .github/lag4/radraw.py "C:\p\$p" "C:\out\radraw-$p-$v.json" 3
+            }
+          }
+      - name: Reads of a generator file and of a normal-form file (1,244 wires)
+        continue-on-error: true
+        run: |
+          foreach ($v in "401", "411") {
+            Remove-Item -Recurse -Force "C:\rd", "C:\rd-normal" -ErrorAction SilentlyContinue
+            Copy-Item -Recurse "C:\p\w2000" "C:\rd"
+            & "C:\v$v\Scripts\python" .github/lag4/reads.py C:\rd "C:\out\reads-w2000-$v.json"
+          }
+      - name: YAML resolver share and a memo prototype
+        continue-on-error: true
+        run: C:\v411\Scripts\python .github/lag4/resolver.py C:\out\resolver-411.json C:\rd C:\rd-normal C:\p\l400 C:\p\m150
+      - name: dot exit hangs and early ends (6.41.1, 3000 drawings, 4 at once)
+        continue-on-error: true
+        run: C:\v411\Scripts\python .github/lag4/dotrate.py C:\out\dotrate-411.json 3000 4
+      - name: Results
+        if: always()
+        run: |
+          Get-ChildItem C:\out\*.json | ForEach-Object {
+            Write-Host "@@@RESULT $($_.Name)"
+            $j = Get-Content $_.FullName -Raw | ConvertFrom-Json
+            if ($j.PSObject.Properties.Name -contains 'profiles') { $j.profiles.PSObject.Properties | ForEach-Object { $_.Value.PSObject.Properties.Remove('own_top') } }
+            ($j | ConvertTo-Json -Depth 8 -Compress)
+          }
+
+  nvda:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: "Install 6.41.1 into the runner Python (no venv, so reader.py watches the real pid)"
+        run: |
+          git worktree add "C:\wt411" v6.41.1
+          python -m pip install -q -c "C:\wt411\packaging\constraints.txt" -e "C:\wt411[gui]"
+          python -m pip install -q comtypes
+          python -c "import hds, sys; print(hds.__version__, hds.__file__, sys.executable)"
+      - name: Graphviz
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Projects
+        run: python .github/lag4/make_projects.py C:\wt411 C:\p w2000 l400 l400r
+      - name: Install NVDA 2026.1
+        run: |
+          $exe = "$env:RUNNER_TEMP\nvda_2026.1.exe"
+          Invoke-WebRequest "https://download.nvaccess.org/releases/2026.1/nvda_2026.1.exe" -OutFile $exe
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "sha256 $h"
+          if ($h -ne "8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28") { throw "checksum" }
+          $p = Start-Process $exe -ArgumentList "--install-silent" -PassThru -Wait
+          "installer exit $($p.ExitCode)"
+      - name: Probe with NVDA
+        env:
+          LAG_PROJECTS: C:\p
+          A11Y_REPO: C:\wt411
+        run: |
+          $out = "$env:RUNNER_TEMP\nvda"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $nvda = @("C:\Program Files\NVDA\nvda.exe", "C:\Program Files (x86)\NVDA\nvda.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          "nvda: $nvda"
+          Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+          $cfg = "$env:RUNNER_TEMP\nvdacfg"
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          @"
+          [general]
+          	showWelcomeDialogAtStartup = False
+          [update]
+          	autoCheck = False
+          	startupNotification = False
+          	askedAllowUsageStats = True
+          	allowUsageStats = False
+          [speech]
+          	synth = silence
+          "@ | Set-Content "$cfg\nvda.ini" -Encoding utf8
+          foreach ($s in "w10_async", "w11_drawing") {
+            "=== $s on 6.41.1"
+            $log = "$out\$s-nvda.log"
+            Start-Process $nvda -ArgumentList "-m", "--log-level=12", "--log-file=$log", "-c", $cfg
+            Start-Sleep 12
+            python .github/probe/uia/reader.py ".github/probe/uia/$s.py" "$out\$s"
+            "reader exit $LASTEXITCODE"
+            Start-Process $nvda -ArgumentList "-q" -Wait
+            Start-Sleep 4
+            Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+            if (-not (Test-Path $log)) { "no NVDA log" }
+          }
+          exit 0
+      - name: Print the results (artifacts cannot be fetched from the audit container)
+        if: always()
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Recurse -Include events.log, app.out, *.tree.txt | Sort-Object FullName | ForEach-Object {
+            "@@@@ FILE $($_.FullName.Substring($env:RUNNER_TEMP.Length))"
+            Get-Content $_.FullName -Encoding utf8
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Filter *-nvda.log | Sort-Object Name | ForEach-Object {
+            "@@@@ NVDA $($_.Name)"
+            Select-String -Path $_.FullName -Pattern "^Speaking|^ERROR|^WARNING|^CRITICAL" -Context 1,0 | ForEach-Object {
+              "@@ " + $_.Context.PreContext[0]; $_.Line
+            }
+          }
