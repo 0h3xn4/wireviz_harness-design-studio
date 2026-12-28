@@ -337,8 +337,9 @@ def test_the_sheet_lists_the_processes_and_a_review_per_splice(wk: Path, tmp_pat
     start = {r[0]: r for r in sheets["Start here"][3:] if r}
     assert "Workmanship 3" in str(start["Values to fill in for manufacture"][2])
     assert "Workmanship 8" in str(start["Other values to fill in"][2])
-    review = [r for r in sheets["Review"] if r and r[0] == "value to fill in"]
-    assert sum(str(r[1]).startswith("Workmanship ") for r in review) == 11
+    review = [r for r in sheets["Review"] if r and r[0] == "values to fill in"]
+    work = [r for r in review if str(r[1]).startswith("Workmanship ")]
+    assert sum(int(str(r[4]).rsplit(": ", 1)[1].split()[0]) for r in work) == 11
     out = write_plan(view, tmp_path / "wk.ods")
     assert verify_plan(out, view) == []
 

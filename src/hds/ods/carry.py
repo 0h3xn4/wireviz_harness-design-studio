@@ -25,7 +25,10 @@ tool value written over, a row or a column that the plan does not have, a cell o
 *Change_Register*: the register is kept in the sidecar) is not carried: `left` names it by its
 cell in the filled plan, which the export keeps as `<stem>.results-<date>.ods`. Formula cells
 are not compared (the spreadsheet computes them again). *Start here* and *Provenance* are written
-from the open items and the input files of this export and are not compared.
+from the open items and the input files of this export and are not compared. A plan written up to
+6.41 lists each `to fill in` cell on its own row of *Review*, where the plan of now groups them by
+sheet and heading (LAG-08): those rows are the tool's and are passed over; a text typed into one
+of their empty columns is not carried and named.
 
 `plan_carry` gives None, so that the export refuses without --force as before, when a typed cell
 cannot be matched reliably: two rows of the plan fit it, two typed rows fit one row, the column
@@ -43,7 +46,16 @@ from hds.adapter import HarnessView
 from hds.odf_read import OdsError, ods_rows, ods_sheet_names
 from hds.ods.layout53 import REGISTER
 from hds.ods.odf import Cell, Sheet, Workbook, column, number
-from hds.ods.plan import HEAD, PROVENANCE, START, TEST, TO_FILL, plan_workbook
+from hds.ods.plan import (
+    HEAD,
+    OLD_VALUE_KIND,
+    PROVENANCE,
+    REVIEW,
+    START,
+    TEST,
+    TO_FILL,
+    plan_workbook,
+)
 from hds.ods.results import CHECKED_HEAD, RESULT_HEAD, plan_path, test_carry, written_results
 
 Spot = tuple[int, int]  # (row, column) of a sheet, from 0
@@ -267,6 +279,23 @@ class _Compare:
         return out
 
 
+def _old_value_rows(
+    old: list[tuple[int, list[str]]],
+) -> tuple[list[tuple[int, list[str]]], list[str]]:
+    """The rows of *Review* of a plan without those that a plan written up to 6.41 has for each
+    `to fill in` cell (LAG-08): the plan of now lists these cells grouped by sheet and heading,
+    so such a row is the tool's own and not typed. A text typed into one of its empty columns
+    (Rule, Requirement, a column after Text) is not carried and named (`F15`)."""
+    kept, typed = [], []
+    for n, cells in old:
+        if not cells or cells[0] != OLD_VALUE_KIND:
+            kept.append((n, cells))
+            continue
+        empty = [j for j in range(2, len(cells)) if j != 4]  # the columns the tool left empty
+        typed += [f"{column(j)}{n}" for j in empty if cells[j].strip()]
+    return kept, typed
+
+
 def _keyed(row: list[tuple[str, int]]) -> bool:
     return any(k == KEY for _, k in row)
 
@@ -306,6 +335,10 @@ def plan_carry(
             if name in SKIPPED:
                 continue
             old = list(ods_rows(p, name))
+            if name == REVIEW:  # a plan of 6.41 or older: a row per open cell
+                old, typed = _old_value_rows(old)
+                for ref in typed:
+                    d.leave(name, ref)
             if name not in then_sheets:
                 if any(t.strip() for _, cells in old for t in cells):
                     d.leave(name, WHOLE_SHEET)

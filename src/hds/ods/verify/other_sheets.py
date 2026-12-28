@@ -220,8 +220,47 @@ def _review(view: HarnessView, report: DrcReport, open_cells: list[tuple[str, st
         for w in report.ignored_waivers
     ]  # fmt: skip
     rows += [("not checked", "", n.rule_id, n.requirement, n.reason) for n in report.not_checked]
-    rows += [("value to fill in", f"{s} {cell}", "", "", h) for s, cell, h in open_cells]
+    rows += _open_rows(open_cells)
     return rows + _sources(view)
+
+
+def _open_rows(open_cells: list[tuple[str, str, str]]) -> Rows:
+    """One row per sheet and heading of the `to fill in` cells, where the sheet and heading first
+    come: the sheet with its cells (each column on its own, a run of rows as `E6:E9`) and the
+    heading with the count (`Label: 368 cells`, LAG-08)."""
+    order: list[tuple[str, str]] = []
+    cells: dict[tuple[str, str], list[str]] = {}
+    for s, cell, h in open_cells:
+        if (s, h) not in cells:
+            order.append((s, h))
+            cells[s, h] = []
+        cells[s, h].append(cell)
+    rows: Rows = []
+    for s, h in order:
+        found = cells[s, h]
+        noun = "cell" if len(found) == 1 else "cells"
+        rows.append(
+            ("values to fill in", f"{s} {_runs(found)}", "", "", f"{h}: {len(found)} {noun}")
+        )
+    return rows
+
+
+def _runs(cells: list[str]) -> str:
+    """`E6:E9, E11, F2`: the rows of each column, in the order the columns come."""
+    columns: dict[str, list[int]] = {}
+    for cell in cells:
+        letters = cell.rstrip("0123456789")
+        columns.setdefault(letters, []).append(int(cell[len(letters) :]))
+    out = []
+    for letters, numbers in columns.items():
+        first = last = numbers[0]
+        for n in numbers[1:]:
+            if n != last + 1:
+                out.append(letters + (f"{first}" if first == last else f"{first}:{letters}{last}"))
+                first = n
+            last = n
+        out.append(letters + (f"{first}" if first == last else f"{first}:{letters}{last}"))
+    return ", ".join(out)
 
 
 def _register_rows(view: HarnessView, names: tuple[str, ...]) -> list[str]:

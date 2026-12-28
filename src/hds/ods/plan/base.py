@@ -164,6 +164,12 @@ TEST_SEARCH = (2, 3, 4, 5)  # Wires, From, To, Signal
 REVIEW_HEAD = ("Kind", "Item", "Rule", "Requirement", "Text")
 REVIEW_WIDTHS = (30, 36, 40, 50, 170)
 REVIEW_SEARCH = (1, 2, 4)  # Item, Rule, Text
+# The Kind of a row of *Review* that lists the `to fill in` cells of one column heading of one
+# sheet (its Item: the sheet and the cells, `Labels E6:E189`; its Text: the heading and the
+# count). Up to 6.41 *Review* had a row per cell, of the Kind OLD_VALUE_KIND: half of the plan of
+# a 184-wire harness (LAG-08). A plan of then still opens; `hds.ods.carry` passes over its rows.
+VALUES_KIND = "values to fill in"
+OLD_VALUE_KIND = "value to fill in"
 REQUIREMENTS_HEAD = ("Harness", "Requirement", "Title", "Item")
 REQUIREMENTS_WIDTHS = (50, 40, 110, 40)
 REQUIREMENTS_SEARCH = (1, 2, 3)  # Requirement, Title, Item
