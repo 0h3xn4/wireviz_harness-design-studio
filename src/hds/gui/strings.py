@@ -584,9 +584,18 @@ UNSAVED_TITLE: Final = "Unsaved changes"
 UNSAVED_TEXT: Final = "{name} has changes that are not saved."
 #: before the question when Windows, a setup or the end of the desktop session closes the
 #: Workbench (UPG-16): a person who comes back to the box knows that an update waits on it
-SESSION_END_WINDOWS: Final = "Windows or a setup wants to close Harness Design Studio."
-SESSION_END_DESKTOP: Final = (
-    "The desktop session is ending and wants to close Harness Design Studio."
+#: (past tense: a setup that runs without its windows gives up after about 5 s, and the box
+#: still stood, WIN42-06)
+SESSION_END_WINDOWS: Final = "Windows or a setup asked to close Harness Design Studio."
+SESSION_END_DESKTOP: Final = "The desktop session is ending and asked to close Harness Design Studio."
+#: the status line when the Workbench still runs some seconds after that answer (WIN42-06)
+SESSION_GONE_WINDOWS: Final = (
+    "Harness Design Studio was not closed after all: the sign-out, restart or setup that asked "
+    "stopped. A setup that stopped did not update the program: close the Workbench and run the "
+    "setup again."
+)
+SESSION_GONE_DESKTOP: Final = (
+    "Harness Design Studio was not closed after all: the desktop session goes on."
 )
 WAITING_TITLE: Final = "Pasted rows not added"
 WAITING_TEXT: Final = (
