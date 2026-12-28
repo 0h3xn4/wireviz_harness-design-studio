@@ -790,7 +790,13 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
     before = dict(editor.views)
     side = big_project / "H120.meta.yaml"
     side.write_text(side.read_text(encoding="utf-8") + "# saved again\n", encoding="utf-8")
-    timed_project("System tab again", run(lambda: window.system.refresh()), "one harness saved")
+
+    def again() -> None:  # until the lines show the new status (read in a worker, LAG4-04)
+        window.system.refresh()
+        assert editor.reading_harnesses()
+        _status_shown(window, qapp)
+
+    timed_project("System tab again", again, "one harness saved")
     after = dict(editor.views)
     assert after["H120.yml"] is not before["H120.yml"]
     assert all(after[n] is before[n] for n in before if n != "H120.yml")  # read once (R55)
