@@ -1210,15 +1210,16 @@ See [What changed in the project since a revision](CLI.md#what-changed-in-the-pr
 
 ### Propose harnesses for the links not built yet
 
-When several links are not built yet, let HDS propose which of them go together into one harness (see [Propose harnesses](BLOCKS_FORMAT.md#propose-harnesses)). It writes nothing until you create the harnesses.
+When several links are not built yet, let HDS propose which of them go together into one harness (see [Propose harnesses](BLOCKS_FORMAT.md#propose-harnesses)). The proposal opens beside the diagram, in the place of the Properties, so that you see the links it groups. It writes nothing until you create the harnesses.
 
 To propose and create them, also by keyboard:
 
-1. On the **System** tab press `Alt+G` (**Diagram**), type `propose` and push Enter (**Propose harnesses…**). The focus is in **Goals**: the goals of the team (`config/proposal.json`) are ticked in their order, and the line under the list says so.
+1. On the **System** tab press `Alt+G` (**Diagram**), type `propose` and push Enter (**Propose harnesses…**). The panel opens beside the canvas. The focus is in **Goals**: the goals of the team (`config/proposal.json`) are ticked in their order, and the line under the list says so.
 2. Press Down or Up to a goal and Space to tick or untick it: a goal you tick goes below the goals ticked before it. `Ctrl+Up` and `Ctrl+Down` move the selected goal; the first counts most. The line under the list says the order in words.
 3. Read the score under the proposal. A goal that is *met as far as known* names each link it could not judge and why, for example *not judged: IF-19 (discrete): no category, and a box connector to choose or to fill in*: give the type a category (see [Add your own types](#add-your-own-types)) or choose the box connector. **Built already, left as it is** names the links that have a harness.
-4. Read the rows: each gives the harness name, its links, its plugs and **Why and notes** (*together: for fewer harnesses (all at GPS, OBC)*). A box connector that HDS cannot tell is under **Box connectors to choose**: Tab to its list and press Down to choose one, or leave *(choose)* for a connector to fill in.
-5. Tab to **Create n** and press Space (Enter never creates). While box connectors are still to choose, it asks first: push Enter (**Yes**) to write those ends as connectors to fill in. Each ticked row becomes a harness file with its end connectors, `harness.kind` and `harness.implements`, and no wires.
+4. Read the rows: each gives the harness name, its links, its plugs and **Why and notes** (*together: for fewer harnesses (all at GPS, OBC)*). The canvas selects the links of the row you are on, so that you see them in the diagram. A box connector that HDS cannot tell is under **Box connectors to choose**: Tab to its list and press Down to choose one, or leave *(choose)* for a connector to fill in. `Esc` goes to the canvas and keeps the panel; **Diagram > Propose harnesses…** brings the focus back to the goals.
+5. Press `Alt+C` (**Create n**; Enter never creates). While box connectors are still to choose, it asks first: push Enter (**Yes**) to write those ends as connectors to fill in. Each ticked row becomes a harness file with its end connectors, `harness.kind` and `harness.implements`, and no wires. The proposal stays in the panel, with a line that names the harnesses created from it.
+6. Press `Alt+X` (**Export…**), type the file name `proposal.txt` and push Enter: the file keeps the goal order, the harnesses with why their links are together, the score and the harnesses created, for the review. Tab to **Close** and press Space to bring the Properties back.
 
 ### Build the harnesses from the diagram (AIT)
 

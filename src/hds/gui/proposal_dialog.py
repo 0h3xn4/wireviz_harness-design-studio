@@ -4,15 +4,25 @@
 connectors to choose, the proposed harnesses with why their links are together, the score, and
 Compare….
 
-The proposal is worked out in a worker thread (`ProposalJobs`), so the window does not freeze on
-a big project; the newest request wins, an older answer is dropped. While it works, the head
+A panel beside the canvas, in the place of the Properties (`ProposePanel`, HF10-13, decision
+D3; design D10): the window over the whole diagram hid the links a row groups, so a proposal was
+judged blind. The canvas stays usable; a row selects its links there, a link selected there
+selects its row, and a change of the diagram or of the harnesses gives a new proposal
+(`set_facts`). Esc goes back to the canvas; Close takes the panel away.
+
+The proposal is worked out in a worker thread (`ProposalJobs`), so the panel does not freeze on
+a big project; the newest request wins, an older answer is dropped. While it works, the panel
 says so and Create waits. Every change (a goal, its order, the most plugs, a box connector, a
 link moved or kept alone) asks for a new proposal; the names and ticks the person changed stay
 with their rows. Nothing is written until Create; then the editor writes the ticked rows as New
-harnesses… writes them (`hds.block_harness.make_harnesses`)."""
+harnesses… writes them (`hds.block_harness.make_harnesses`). The proposal created stays shown,
+with the harnesses made from it, until the person changes it (HF10-20), and **Export…** writes
+it as a record for the review (`hds.proposal.record_text`, decision D4)."""
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -28,7 +38,9 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -38,6 +50,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QSplitter,
     QTableWidget,
@@ -46,6 +59,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds import __version__
 from hds.block_harness import (
     NewHarnessError,
     check_names,
@@ -63,6 +77,7 @@ from hds.gui.a11y import (
     set_text,
 )
 from hds.gui.dialogs import note_label
+from hds.gui.theme import current_theme, mark
 from hds.proposal import (
     FILL_IN,
     GOAL_NAMES,
@@ -81,12 +96,13 @@ from hds.proposal import (
     goal_name,
     goals_sentence,
     propose,
+    record_dict,
+    record_text,
     write_team_goals,
 )
 
 MAX_PLUGS_TOP = 99  # the spin box of the most plugs; 0 shows "not set"
 PROPOSAL_ROWS_LEAST = 4  # the proposal table keeps room for this many rows (VIS9-01)
-WIDTH_MOST = 1280  # px, the start width of the window on a wide screen
 ASK_ROWS_MOST = 3  # the table of box connectors to choose grows with its rows up to this
 
 
@@ -223,10 +239,29 @@ class CompareDialog(QDialog):
         self.accept()
 
 
-class ProposeDialog(QDialog):
-    """Propose harnesses… (see the module)."""
+class _Parts(QWidget):
+    """The parts of the panel in its scroll area: only as high as they need at the least, so
+    that the scroll area gives the room of a low screen to the table of the proposal (its
+    stretch) rather than to the preferred height of every part (the table fell below the
+    bottom of a laptop screen)."""
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt)
+        lay = self.layout()
+        return (
+            lay.minimumHeightForWidth(width) if lay is not None else super().heightForWidth(width)
+        )
+
+
+class ProposePanel(QWidget):
+    """Propose harnesses… beside the canvas (see the module). `create(rows)` writes the ticked
+    rows and gives the names of the files written (None: nothing written, the editor said
+    why); `closed` asks the editor to take the panel away, `back` to put the focus on the
+    canvas."""
 
     COL_NAME, COL_KIND, COL_LINKS, COL_PLUGS, COL_WHY = range(5)
+
+    closed = Signal()
+    back = Signal()
 
     def __init__(
         self,
@@ -236,12 +271,20 @@ class ProposeDialog(QDialog):
         kinds: list[str],
         model: str | None,
         show_links: Callable[[list[str]], None] | None = None,
+        create: Callable[[list[Row]], list[str] | None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(S.PROP_TITLE)
         self.setObjectName("block_propose_harnesses")
+        self.setAccessibleName(S.PROP_TITLE)
         self.folder, self.diagram, self.facts = folder, diagram, facts
+        self.on_create = create
+        # the harnesses created from the proposal shown: it stays shown, Create waits for a
+        # change (HF10-20); () while the proposal shown is not created
+        self.created: tuple[str, ...] = ()
+        self.created_rows: list[Row] | None = None  # the rows of the last Create (the tests)
+        self._creating = False  # Create writes: the editor follows, the proposal stays
+        self.held = ""  # why no proposal can be worked out now (the diagram has errors)
         self.team = facts.team  # the goals of config/proposal.json now (D7)
         self.team_saved = False  # Save for team wrote the goals shown: the note says so
         self.show_links = show_links
@@ -258,8 +301,31 @@ class ProposeDialog(QDialog):
         self._asked = 0
         self._compare = 0
         self._ask_rows = 0  # the questions shown: the line above the proposal moves on a change
-        box = QVBoxLayout(self)
-        box.addWidget(note_label(S.PROP_INTRO.format(folder=folder.name or folder)))
+        # the parts scroll on a low screen (a laptop beside the canvas); Create, Export… and
+        # Close stay in sight under them
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        inner = _Parts()
+        inner.setObjectName("propose_inner")
+        box = QVBoxLayout(inner)
+        theme = current_theme()
+        box.setContentsMargins(theme.space(8), theme.space(4), theme.space(8), theme.space(4))
+        self.body = QScrollArea()
+        self.body.setObjectName("propose_body")
+        self.body.setWidget(inner)
+        self.body.setWidgetResizable(True)
+        self.body.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(self.body, 1)
+        # the heading names the folder; what the panel does is its tooltip and the description
+        # of the panel, so that a laptop screen keeps room for the proposal (HF10-13)
+        intro = S.PROP_INTRO.format(folder=folder.name or folder)
+        self.heading = QLabel(S.PROP_HEADING.format(folder=folder.name or folder))
+        self.heading.setObjectName("propose_heading")
+        self.heading.setToolTip(intro)
+        mark(self.heading, "heading")
+        box.addWidget(self.heading)
+        self.setAccessibleDescription(intro)
         # For model and First name beside the goals, with the most plugs: one band of settings,
         # so that a laptop screen keeps room for the rows of the proposal (VIS9-01)
         form = QFormLayout()
@@ -328,11 +394,16 @@ class ProposeDialog(QDialog):
         self.error = note_label("")
         self.error.setObjectName("propose_error")
         box.addWidget(self.error)
-        box.addWidget(self._buttons())
+        # the harnesses created from the proposal shown, and that it stays (HF10-20)
+        self.kept = note_label("")
+        self.kept.setObjectName("propose_kept")
+        box.addWidget(self.kept)
+        buttons = self._buttons()
+        buttons.setContentsMargins(theme.space(8), theme.space(4), theme.space(8), theme.space(8))
+        outer.addWidget(buttons)
         self.model_box.currentIndexChanged.connect(lambda _i: self.refresh())
         self.table.itemChanged.connect(self._edited)
         self.table.currentCellChanged.connect(lambda *_a: self._row_shown())
-        self._size()
         self._tab_order()
         name_controls(self)
         self._start_goals()  # the team's goals, else none ticked; also the first proposal
@@ -408,13 +479,15 @@ class ProposeDialog(QDialog):
         self.asks_box = QWidget()
         lay = QVBoxLayout(self.asks_box)
         lay.setContentsMargins(0, 0, 0, 0)
+        # one line beside the canvas: why HDS asks is in the tooltip and the help of the table,
+        # so that a laptop screen keeps room for the proposal (HF10-13)
         self.asks_head = QLabel(S.PROP_ASKS)
+        self.asks_head.setToolTip(S.PROP_ASKS_NOTE)
         lay.addWidget(self.asks_head)
-        lay.addWidget(note_label(S.PROP_ASKS_NOTE))
         self.asks = QTableWidget(0, 3)
         self.asks.setObjectName("propose_asks")
         self.asks.setAccessibleName(S.PROP_ASKS)
-        field_help(self.asks, S.PROP_ASKS_HELP)
+        field_help(self.asks, f"{S.PROP_ASKS_NOTE} {S.PROP_ASKS_HELP}")
         self.asks.setHorizontalHeaderLabels(list(S.PROP_ASK_COLUMNS))
         self.asks.verticalHeader().setVisible(False)
         self.asks.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -424,13 +497,15 @@ class ProposeDialog(QDialog):
         return self.asks_box
 
     def _buttons(self) -> QDialogButtonBox:
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
-        )
-        self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self.ok = buttons.addButton(S.PROP_CREATE_WAIT, QDialogButtonBox.ButtonRole.AcceptRole)
+        self.ok.setObjectName("propose_create")
         # the text and the screen reader name go together: the name stayed "OK" (A11Y4-02)
         set_text(self.ok, S.PROP_CREATE_WAIT)
         self.ok.setToolTip(S.PROP_CREATE_TIP)
+        self.close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
+        self.close_button.setObjectName("propose_close")
+        self.close_button.setToolTip(S.PROP_CLOSE_TIP)
         self.change = buttons.addButton(S.PROP_CHANGE, QDialogButtonBox.ButtonRole.ActionRole)
         self.change.setObjectName("propose_change")
         self.change.setToolTip(S.PROP_CHANGE_TIP)
@@ -439,23 +514,21 @@ class ProposeDialog(QDialog):
         self.compare.setObjectName("propose_compare_button")
         self.compare.setToolTip(S.PROP_COMPARE_TIP)
         self.compare.clicked.connect(self.ask_compare)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        # a record of the proposal for the review, also after Create (HF10-20, D4)
+        self.export_button = buttons.addButton(
+            S.PROP_EXPORT, QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.export_button.setObjectName("propose_export")
+        self.export_button.setToolTip(S.PROP_EXPORT_TIP)
+        self.export_button.setEnabled(False)
+        self.export_button.clicked.connect(lambda _c=False: self.export())
+        buttons.accepted.connect(self.create_ticked)
+        buttons.rejected.connect(self.close_panel)
         for b in buttons.buttons():
             if isinstance(b, QPushButton):
                 b.setAutoDefault(False)  # Enter in a combo or the goal list creates nothing
                 b.setDefault(False)
         return buttons
-
-    def _size(self) -> None:
-        """Wide enough for the table, and most of the screen high, so that rows show."""
-        screen = self.screen() or QGuiApplication.primaryScreen()
-        free = screen.availableGeometry() if screen is not None else None
-        height = 680 if free is None else max(480, int(free.height() * 0.9))
-        # wide enough that the notes of a row seldom wrap: each wrapped line made a row taller,
-        # and a laptop showed one row of the proposal (VIS9-01)
-        width = 1000 if free is None else min(WIDTH_MOST, int(free.width() * 0.9))
-        self.resize(width, height)
 
     def _tab_order(self) -> None:
         """As the band of settings reads from left to right: the goals, Up, Down, Save for
@@ -480,9 +553,15 @@ class ProposeDialog(QDialog):
         self.ok.setDefault(False)  # the button box makes its first accept button the default
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt)
-        """Enter does not create (Create is a click or Alt+its letter, PRW-04)."""
+        """Enter does not create (Create is a click or Alt+C, PRW-04, HF10-14); Esc goes back
+        to the canvas, as from the Properties, and keeps the panel and its goals (closing it
+        lost the ranked goals, HF10-13)."""
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape:
+            event.accept()
+            self.back.emit()
             return
         super().keyPressEvent(event)
 
@@ -498,14 +577,31 @@ class ProposeDialog(QDialog):
                 return True
         return super().eventFilter(watched, event)
 
-    def exec(self) -> int:
-        """Modal to the main window only, as New harnesses… (HF5-16)."""
-        self.setWindowModality(Qt.WindowModality.WindowModal)
-        return super().exec()
+    def close_panel(self) -> None:
+        """Close: the editor takes the panel away (nothing is written)."""
+        self.jobs.wait()  # no answer comes back into a panel taken away
+        self.closed.emit()
 
-    def done(self, r: int) -> None:
-        self.jobs.wait()  # no answer comes back into a closed window
-        super().done(r)
+    def set_facts(self, diagram: Diagram, facts: ProjectFacts) -> None:
+        """The diagram or the harnesses of the folder changed beside the panel (a link drawn,
+        a harness saved): a new proposal for them. A proposal that was created stays shown
+        until the person changes it (HF10-20); the next change works on these facts."""
+        self.diagram, self.facts = diagram, facts
+        self.held = ""
+        if self.created or self._creating:
+            return
+        self.refresh()
+
+    def hold(self, text: str) -> None:
+        """No proposal for the diagram of now (it has errors): say `text`, Create and Export…
+        wait for `set_facts`."""
+        self.held = text
+        self.jobs.wait()
+        self.working.setText("")
+        self.working.setVisible(False)
+        self._error(text)
+        self.ok.setEnabled(False)
+        self.export_button.setEnabled(False)
 
     # ---- the settings ------------------------------------------------------------------------
     def ticked_goals(self) -> list[str]:
@@ -719,7 +815,12 @@ class ProposeDialog(QDialog):
 
     def refresh(self) -> None:
         """Ask for a new proposal for the settings of now (the newest request wins)."""
+        self._keep(())
         settings = self.settings()
+        if self.held:  # the facts are of a diagram with errors: no proposal until it is fixed
+            self.sentence.setText(goals_sentence(settings))
+            self._error(self.held)
+            return
         self.sentence.setText(goals_sentence(settings))
         self._show_team(settings)
         two = len(settings.used_goals()) >= 2
@@ -728,6 +829,7 @@ class ProposeDialog(QDialog):
         self.working.setText(S.PROP_WORKING)
         self.working.setVisible(True)
         self.ok.setEnabled(False)
+        self.export_button.setEnabled(False)
         self._asked = self.jobs.start(self.work(settings))
 
     def _answer(self, number: int, result: object) -> None:
@@ -745,6 +847,7 @@ class ProposeDialog(QDialog):
         self._error("")
         self.proposal = result
         self.fill(result)
+        self.export_button.setEnabled(True)
         current = self.goals.currentItem()
         goal = None if current is None else str(current.data(Qt.ItemDataRole.UserRole))
         self._place(self.order(), self.ticked_goals(), goal)  # "(not checked)" marks
@@ -930,6 +1033,10 @@ class ProposeDialog(QDialog):
         self.refresh()
 
     def _count(self) -> None:
+        if self.created or self.held:  # created already: Create waits for a change (HF10-20)
+            set_text(self.ok, S.PROP_CREATE_WAIT)
+            self.ok.setEnabled(False)
+            return
         n = sum(r.tick for r in self.rows())
         set_text(self.ok, S.PROP_CREATE.format(n=n))
         self.ok.setEnabled(n > 0 and not self.working.text())
@@ -958,6 +1065,24 @@ class ProposeDialog(QDialog):
         row = self.current_row()
         if row is not None and self.show_links is not None:
             self.show_links(list(row.links))
+
+    def show_row_of(self, link: str) -> bool:
+        """A link selected on the canvas selects the row of its harness (design D10), without
+        selecting the links of that row back. False: no row has it."""
+        p = self.proposal
+        if p is None:
+            return False
+        current = self.current_row()
+        if current is not None and link in current.links:
+            return True
+        n = next((k for k, r in enumerate(p.rows) if link in r.links), None)
+        if n is None:
+            return False
+        self.table.blockSignals(True)
+        self.table.setCurrentCell(n, self.COL_NAME)
+        self.table.blockSignals(False)
+        self.table.viewport().update()
+        return True
 
     def current_row(self) -> Row | None:
         n = self.table.currentRow()
@@ -1095,14 +1220,17 @@ class ProposeDialog(QDialog):
     def batch(self) -> list[Any]:
         return batch_rows(self.rows())
 
-    def accept(self) -> None:
-        if self.jobs.busy() or self.proposal is None:
-            return
+    def create_ticked(self) -> bool:
+        """Create: write the ticked rows (`on_create`); the proposal stays shown, with the
+        names of the harnesses made from it, until the person changes it (HF10-20). False:
+        nothing written."""
+        if self.jobs.busy() or self.proposal is None or self.created or self.held:
+            return False
         try:
             check_names(self.folder, self.batch())
         except NewHarnessError as exc:
             self._error(str(exc))
-            return
+            return False
         rows = [r for r in self.rows() if r.tick]
         links = {i for r in rows for i in r.links}
         still = [a for a in self.proposal.asks if a.open and a.link in links]
@@ -1110,8 +1238,79 @@ class ProposeDialog(QDialog):
             text = S.PROP_CONFIRM_OPEN if len(still) > 1 else S.PROP_CONFIRM_OPEN_ONE
             ask = text.format(n=len(still), count=len(rows), folder=self.folder.name)
             if not self.confirm(ask):
-                return
-        super().accept()
+                return False
+        all_rows = self.rows()
+        self._creating = True
+        try:
+            names = [r.name for r in rows] if self.on_create is None else self.on_create(all_rows)
+        finally:
+            self._creating = False
+        if not names:
+            return False
+        self.created_rows = all_rows
+        self._keep(tuple(names))
+        return True
+
+    def _keep(self, names: tuple[str, ...]) -> None:
+        """Show that the harnesses `names` were created from the proposal shown, which stays
+        until the person changes it; () ends that."""
+        if names == self.created:
+            return
+        self.created = names
+        if names:
+            text = S.PROP_KEPT.format(names=", ".join(names))
+            self.kept.setText(text)
+            self.kept.setVisible(True)
+            announce(self.kept, text)
+        else:
+            self.kept.setText("")
+            self.kept.setVisible(False)
+        self._count()
+
+    # ---- Export… (HF10-20, decision D4) --------------------------------------------------------
+    def record(self, as_json: bool = False) -> str:
+        """The proposal shown as a record for the review: the rows as the person left them
+        (names, ticks), the harnesses created from it."""
+        p = self.proposal
+        assert p is not None
+        shown = replace(p, rows=tuple(self.rows()))
+        folder = self.folder.name or str(self.folder)
+        day = dt.date.today().isoformat()
+        if as_json:
+            data = record_dict(shown, folder, __version__, day, self.created)
+            return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        return record_text(shown, folder, __version__, day, self.created)
+
+    def export(self, path: Path | None = None) -> Path | None:
+        """Export…: write the proposal shown as text (or JSON, by the file name) where the
+        person says; the panel says where. None: nothing written."""
+        if self.proposal is None:
+            return None
+        if path is None:
+            path = self.ask_path()
+            if path is None:
+                return None
+        as_json = path.suffix.lower() == ".json"
+        try:
+            path.write_text(self.record(as_json), encoding="utf-8", newline="\n")
+        except OSError as exc:
+            self._error(S.PROP_EXPORT_FAILED.format(path=path, error=exc))
+            return None
+        self._error("")
+        text = S.PROP_EXPORTED.format(path=path)
+        self.working.setText("")
+        self.others.setText("\n".join(x for x in (self.others.text(), text) if x))
+        self.others.setVisible(True)
+        announce(self.others, text)
+        return path
+
+    def ask_path(self) -> Path | None:
+        """Where Export… writes (a test seam): a text file in the project folder by default."""
+        start = self.folder / S.PROP_EXPORT_FILE
+        name, _f = QFileDialog.getSaveFileName(
+            self, S.PROP_EXPORT_TITLE, str(start), S.PROP_EXPORT_FILTER
+        )
+        return Path(name) if name else None
 
     def confirm(self, text: str) -> bool:
         """Ask before Create while box connectors are still to choose (a test seam)."""

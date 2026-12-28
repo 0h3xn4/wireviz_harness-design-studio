@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSplitter,
+    QStackedWidget,
     QToolBar,
     QToolButton,
     QWidget,
@@ -488,6 +489,8 @@ class EditorBase(QWidget):
     canvas: BlockCanvas
     properties: Properties
     splitter: QSplitter
+    # the Properties at the right, or Propose harnesses… in their place (HF10-13, decision D3)
+    side: QStackedWidget
     title: ElidedLabel
     counts: ElidedLabel
     lock_row: QWidget
@@ -570,6 +573,7 @@ class EditorBase(QWidget):
         self.canvas.show_diagram(
             diagram, selected, self.status, self.ports(), keys, self.change_marks, boundary
         )
+        self.proposal_follows()
         # the canvas says its selection (`selection_changed`), which fills the side panel: a
         # second fill here took 20-40 ms on 150 links for nothing
         if self.canvas.signalsBlocked():
@@ -733,6 +737,10 @@ class EditorBase(QWidget):
         if self.read_only:
             return read_only_text(self)
         return S.BLK_LINK_SELECTED_WHY.format(selected=selected_words(self.canvas.selected))
+
+    def proposal_follows(self) -> None:
+        """The diagram or the status was shown again: Propose harnesses…, while it is open,
+        follows (`HarnessCommands`)."""
 
     def _selection(self) -> None:
         ids = self.selected_interfaces()
