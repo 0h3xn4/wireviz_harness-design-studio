@@ -1212,6 +1212,8 @@ See [What changed in the project since a revision](CLI.md#what-changed-in-the-pr
 
 When several links are not built yet, let HDS propose which of them go together into one harness (see [Propose harnesses](BLOCKS_FORMAT.md#propose-harnesses)). The proposal opens beside the diagram, in the place of the Properties, so that you see the links it groups. It writes nothing until you create the harnesses.
 
+![The System tab with the flatsat example before any harness is made: the canvas at the left shows every link dashed as not built yet, with the two 28 V power links of the first row selected; in the place of the Properties the panel Propose harnesses for hds-example-flatsat-plan with the goals of the team ticked in their order (Power and signals apart, One link type per harness, At most N plugs per harness, Fewest harnesses), For model, First name W101, Most plugs per harness 4 and Same harnesses for every model, the order said in words, the table Box connectors to choose with three links whose PCDU or BOB connector is still to choose, the proposal with W101 (IF-1 and IF-2, 3 plugs) and W102, and the buttons Create 12, Change…, Compare…, Export… and Close](images/propose-panel.png)
+
 To propose and create them, also by keyboard:
 
 1. On the **System** tab press `Alt+G` (**Diagram**), type `propose` and push Enter (**Propose harnesses…**). The panel opens beside the canvas. The focus is in **Goals**: the goals of the team (`config/proposal.json`) are ticked in their order, and the line under the list says so.
