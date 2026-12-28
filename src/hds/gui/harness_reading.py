@@ -7,17 +7,19 @@ When a project opens (also when the Workbench starts with a harness file of it),
 reads every harness of the folder and compares them with the block diagram for the status of its
 lines (`connection_list.ViewCache`, `block_verify.VerifyCache`). For a project of 150 harnesses
 that took 1.3 s of the 1.8 s that the window did not answer in a Linux container, and 3.7 s on a
-Windows runner. With more than `IN_WINDOW` harnesses the System tab now shows the diagram at once
-without the status, while a worker reads the harnesses and compares them with the diagram as it
-was shown; the status follows when they are read (`done`, in the window thread), and the head
-says meanwhile that the harnesses are read. Whatever needs the harnesses at once (a double-click
-on a line, the pins of a block) waits for the worker (`take`), as before the worker it waited for
-the reading. The worker uses the caches of the editor, which the window thread does not use while
-the worker runs; it writes nothing. The views and the comparison are those of the window thread."""
+Windows runner. With more than `IN_WINDOW` harnesses, or more than `IN_WINDOW_BYTES` of them
+(LAG4-02: a few very big harnesses), the System tab now shows the diagram at once without the
+status, while a worker reads the harnesses and compares them with the diagram as it was shown;
+the status follows when they are read (`done`, in the window thread), and the head says
+meanwhile that the harnesses are read. Whatever needs the harnesses at once (a double-click on a
+line, the pins of a block) waits for the worker (`take`), as before the worker it waited for the
+reading. The worker uses the caches of the editor, which the window thread does not use while
+the worker runs; it writes nothing. The views and the comparison are those of the window
+thread."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +34,10 @@ from hds.gui.fill_count import _window_first, window_goes_first, window_in_use, 
 # A folder of at most this many harnesses is read at once in the window thread, as before (the
 # example project has 14; reading and comparing them takes about 0.1 s).
 IN_WINDOW = 20
+# ... and only when their `.yml` files hold at most this many bytes in all (LAG4-02: 14 harnesses
+# of 800 to 2,000 wires, 1.1 MB, held the window 1.6 s in a Linux container and 3.1 s on a
+# Windows runner; reading takes about 1.4 s per MB there. The example project has 24 KB).
+IN_WINDOW_BYTES = 200_000
 
 Key = tuple[tuple[str, int, int], ...]  # the files of the folder (`folder_key`)
 
@@ -140,6 +146,8 @@ class HarnessReading(QObject):
             self._done()
 
 
-def many_harnesses(names: Sequence[str]) -> bool:
-    """Whether the folder with the files `names` has more harnesses than are read at once."""
-    return sum(1 for name in names if name.endswith(".yml")) > IN_WINDOW
+def many_harnesses(key: Key) -> bool:
+    """Whether the folder with the files `key` (`folder_key`: path, time, size) has more
+    harnesses, or more bytes of harnesses, than are read at once."""
+    sizes = [size for name, _, size in key if name.endswith(".yml")]
+    return len(sizes) > IN_WINDOW or sum(sizes) > IN_WINDOW_BYTES
