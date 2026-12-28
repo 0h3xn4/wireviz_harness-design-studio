@@ -15,6 +15,10 @@ says so only when all of these hold:
   drawing for `QUIET_S`;
 - `dot` used no CPU time in that time (a `dot` that still works, for example on a second graph
   of the same source, uses it);
+- for a file: `dot` used CPU time in the `WORK_S` before the whole drawing first showed there.
+  A `dot` makes its drawing just before it writes it; a `dot` that sat idle all that time (for
+  example blocked on a slow network folder) did not write the drawing that another program
+  (a second export of the same harness) put at the same path (WA-02);
 - `dot` wrote nothing to its error output except Graphviz warnings (an error line would make its
   exit code fail).
 
@@ -37,6 +41,9 @@ QUIET_S = 2.0
 # CPU time that an idle `dot` may still show in QUIET_S (the clock of Windows counts in steps of
 # 15.6 ms; a `dot` that works uses about QUIET_S of it)
 IDLE_CPU_S = 0.1
+# How far back before a whole drawing first shows in its file `dot` must have used CPU time
+# (WA-02): it lays the graph out and renders it right before it writes the file
+WORK_S = 2.0
 
 FORMATS = ("svg", "png")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -152,6 +159,10 @@ class Watch:
         self.file = file
         self.before = file_mark(file)  # a file of an earlier run is never taken for the drawing
         self._since: tuple[object, float, float] | None = None  # (state, time, CPU time)
+        # (time, CPU time) of the looks of the last WORK_S, and whether `dot` worked just
+        # before the drawing of `_since` showed (WA-02; always so for standard output)
+        self._looks: list[tuple[float, float]] = []
+        self._worked = file is None
 
     @classmethod
     def of(cls, cmd: Sequence[Any], kwargs: dict[str, Any]) -> Watch | None:
@@ -188,17 +199,34 @@ class Watch:
         """Whether the drawing looks whole and stayed so for QUIET_S while `dot` used no CPU
         time (`out`: the chunks of standard output so far; `cpu`: the CPU time of `dot`)."""
         state = self._state(out)
+        worked = self._worked_until(cpu, now)
         if state is None or cpu is None:
             self._since = None
             return False
         if self._since is None or self._since[0] != state:
             self._since = (state, now, cpu)
+            self._worked = self.file is None or worked
             return False
         _, when, cpu_then = self._since
         if cpu - cpu_then > IDLE_CPU_S:
             self._since = (state, now, cpu)  # it still works: look again from now
+            self._worked = True
             return False
-        return now - when >= QUIET_S
+        return self._worked and now - when >= QUIET_S
+
+    def _worked_until(self, cpu: float | None, now: float) -> bool:
+        """Whether `dot` used CPU time in the WORK_S up to `now`: against the last look at least
+        WORK_S old, else against the start of `dot` (no CPU time). Keeps the looks of WORK_S."""
+        if cpu is None:
+            self._looks.clear()
+            return False
+        old = [look for look in self._looks if look[0] <= now - WORK_S]
+        then = old[-1][1] if old else 0.0
+        self._looks = [look for look in self._looks if look[0] > now - WORK_S]
+        if old:
+            self._looks.insert(0, old[-1])
+        self._looks.append((now, cpu))
+        return cpu > then
 
     def whole(self, out: bytes) -> bool:
         """Whether the whole drawing (standard output `out`, or the file) is complete."""
@@ -215,6 +243,7 @@ class Watch:
 __all__ = [
     "IDLE_CPU_S",
     "QUIET_S",
+    "WORK_S",
     "Watch",
     "complete",
     "cpu_seconds",

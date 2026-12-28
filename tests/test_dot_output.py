@@ -127,12 +127,44 @@ def test_a_file_settles_only_when_this_dot_wrote_it(tmp_path: Path) -> None:
     assert not watch.whole(b"")
     path.write_bytes(SVG[:30])
     os.utime(path, ns=(1, 1))
-    assert not watch.settled([], 0.0, 6.0)  # rewritten, not whole
+    assert not watch.settled([], 0.05, 6.0)  # rewritten, not whole; dot works
     path.write_bytes(SVG + b"\n")
-    assert not watch.settled([], 0.0, 7.0)
-    assert watch.settled([], 0.0, 9.0) and watch.whole(b"")
+    assert not watch.settled([], 0.05, 7.0)
+    assert watch.settled([], 0.05, 9.0) and watch.whole(b"")
     path.unlink()
-    assert not watch.settled([], 0.0, 12.0) and not watch.whole(b"")
+    assert not watch.settled([], 0.05, 12.0) and not watch.whole(b"")
+
+
+def test_a_file_that_shows_while_dot_sits_idle_is_not_taken(tmp_path: Path) -> None:
+    """WA-02: a `dot` blocked with no CPU time (a slow network folder) while another program
+    writes a whole drawing to the same path: that drawing is not this `dot`'s."""
+    path = tmp_path / "W001.tmp.svg"
+    watch = Watch("svg", path)
+    assert not watch.settled([], 0.2, 0.0)  # it started and worked
+    assert not watch.settled([], 0.2, 3.0)  # then sat idle
+    path.write_bytes(SVG)  # another export of the same harness
+    for now in (5.0, 8.0, 20.0, 60.0):
+        assert not watch.settled([], 0.2, now)
+    assert watch.whole(b"")  # the stop after the time limit still checks the file as before
+
+
+def test_a_dot_that_worked_just_before_its_file_showed_settles(tmp_path: Path) -> None:
+    path = tmp_path / "W001.tmp.svg"
+    watch = Watch("svg", path)
+    for now, cpu in ((0.0, 0.0), (0.25, 0.1), (0.5, 0.3), (0.75, 0.31)):
+        assert not watch.settled([], cpu, now)  # dot works, then writes its drawing
+        if now == 0.5:
+            path.write_bytes(SVG)
+    assert not watch.settled([], 0.31, 1.0 + dot_output.QUIET_S - 0.5)
+    assert watch.settled([], 0.31, 1.0 + dot_output.QUIET_S)
+    # a small graph: the first look already sees the drawing, with the CPU time of the start
+    small = tmp_path / "W002.tmp.svg"
+    small.write_bytes(b"")
+    watch = Watch("svg", small)
+    small.write_bytes(SVG)
+    os.utime(small, ns=(2, 2))
+    assert not watch.settled([], 0.02, 0.25)
+    assert watch.settled([], 0.02, 0.25 + dot_output.QUIET_S)
 
 
 def test_the_cpu_time_of_a_running_process() -> None:
