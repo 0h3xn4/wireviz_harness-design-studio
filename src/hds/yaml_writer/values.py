@@ -13,7 +13,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 import yaml
 
@@ -116,6 +116,15 @@ class UngroupedPart:
 
 class DocError(ValueError):
     """An edit cannot be made. The message says why, in plain words."""
+
+
+class PinUse(NamedTuple):
+    """One thing of a harness on a pin (`HarnessDoc.pin_users`): `kind` is `wire` (`name`
+    `W1:2`), `shield` (the cable, `W1`), `mate` (the other end, `X2:3`) or `loop` (the other
+    pin, `X1:5`)."""
+
+    kind: str
+    name: str
 
 
 @dataclass(frozen=True)

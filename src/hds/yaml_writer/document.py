@@ -42,6 +42,7 @@ from hds.yaml_writer.values import (
     WIRE_PART_KEYS,
     DocError,
     GroupedPart,
+    PinUse,
     T,
     UngroupedPart,
     Wire,
@@ -592,6 +593,63 @@ class DocBase:
             if (w.from_connector, w.from_pin) == (cid, pin)
             or (w.to_connector, w.to_pin) == (cid, pin)
         ]
+
+    def pin_users(self, cid: str, pin: str) -> list[PinUse]:
+        """Everything of the harness on pin `pin` of `cid`, as WireViz reads the document (CHKK-01:
+        `wires_at` reads only the one-wire sets): each wire (`wire`, `W1:2`), each shield
+        (`shield`, `W1`: a WireViz connection of its `s`, or the sidecar `shield_pin_a` or
+        `shield_pin_b` at an end of the cable that is on `cid`), each pin mate (`mate`, the other
+        end `X2:3`) and each loop of the connector (`loop`, the other pin `X1:5`): the wires and
+        shields in the order of the cables, then the mates and the loops, each once. Raises
+        `HarnessError` when WireViz cannot read the document."""
+        harness = self.parse()
+        label = self.signals(cid).get(pin)
+        out: list[PinUse] = []
+
+        def add(kind: str, name: str) -> None:
+            if PinUse(kind, name) not in out:
+                out.append(PinUse(kind, name))
+
+        def here(name: object, at: object) -> bool:
+            return str(name) == cid and at is not None and pin_key(at) == pin
+
+        for cable in harness.cables.values():
+            for c in cable.connections:
+                if here(c.from_name, c.from_pin) or here(c.to_name, c.to_pin):
+                    if c.via_port == "s":
+                        add("shield", cable.name)
+                    else:
+                        add("wire", f"{cable.name}:{c.via_port}")
+        for cable, _end in self._sidecar_shield_ends(cid, pin):
+            add("shield", cable)
+        for m in harness.mates:
+            if not hasattr(m, "from_pin"):  # a mate of whole connectors (MateComponent)
+                continue
+            for name, at, other, its in (
+                (m.from_name, m.from_pin, m.to_name, m.to_pin),
+                (m.to_name, m.to_pin, m.from_name, m.from_pin),
+            ):
+                if str(name) == cid and str(at) in (pin, label):
+                    add("mate", f"{other}:{pin_key(its)}")
+        connector = harness.connectors.get(cid)
+        for loop in getattr(connector, "loops", None) or []:
+            ends = [pin_key(p) for p in loop]
+            if pin in ends and len(ends) == 2:
+                add("loop", f"{cid}:{ends[1] if ends[0] == pin else ends[0]}")
+        return out
+
+    def _sidecar_shield_ends(self, cid: str, pin: str) -> list[tuple[str, str]]:
+        """(cable, end) of each shield end that the sidecar lands on pin `pin` of `cid`: its
+        `shield_pin_a` (`shield_pin_b`) is `pin`, and a wire of the cable has its From (To) on
+        `cid`."""
+        out = []
+        for cable, records in self.meta.wires.items():
+            for end, side in (("a", "from_connector"), ("b", "to_connector")):
+                if not any(getattr(r, f"shield_pin_{end}", None) == pin for r in records.values()):
+                    continue
+                if any(w.cable == cable and getattr(w, side) == cid for w in self.joined_wires()):
+                    out.append((cable, end))
+        return out
 
     # ---- joints, groups of wires, the clipboard (wave 10) -----------------------------------
     def _all_or_nothing(self, what: str, edit: Callable[[], T]) -> T:

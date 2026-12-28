@@ -758,7 +758,8 @@ class ProposePanel(QWidget):
         """The diagram or the harnesses of the folder changed beside the panel (a link drawn,
         a harness saved): a new proposal for them. A proposal that was created stays shown
         until the person changes it (HF10-20); the next change works on these facts, and a
-        change of the diagram says that it is of the diagram before (PROP6-05). Facts that come
+        change of the diagram says that it is of the diagram before (PROP6-05), until the
+        change is undone (CHKK-04). Facts that come
         while Create runs ask for a new proposal once it wrote nothing (PROP6-01)."""
         self.diagram, self.facts = diagram, facts
         self.held = ""
@@ -769,8 +770,11 @@ class ProposePanel(QWidget):
             # an error line of a diagram fixed again goes, and Export… is back (PROP6-06)
             self._error("")
             self.export_button.setEnabled(self.proposal is not None)
-            if diagram is not self._kept_diagram and not self.outdated:
-                self.outdated = True
+            # by value, the types too: a change undone makes the line say so again (CHKK-04)
+            kept = self._kept_diagram
+            outdated = kept is None or diagram != kept or diagram.types != kept.types
+            if outdated != self.outdated:
+                self.outdated = outdated
                 self._show_kept()
             return
         self.refresh()

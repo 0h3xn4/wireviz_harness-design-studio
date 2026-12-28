@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication, QImage, QKeySequence, QTextDocument
-from PySide6.QtWidgets import QLabel, QTextBrowser, QTextEdit
+from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTextBrowser, QTextEdit
 
 from hds import manual
 from hds.gui.dialogs import TextDialog, about_text
@@ -27,8 +27,9 @@ def test_the_about_text_names_nothing_remote(window: MainWindow) -> None:
     assert not REMOTE.search(about_text()), REMOTE.search(about_text())
     about = window.show_about()
     assert isinstance(about, TextDialog)
-    assert about.text.textFormat() == Qt.TextFormat.PlainText  # Qt reads no HTML in it
-    assert not about.text.openExternalLinks()
+    assert isinstance(about.text, QPlainTextEdit)  # plain text: Qt reads no HTML in it
+    assert about.text.isReadOnly() and not about.text.document().toHtml().count("<a ")
+    assert not REMOTE.search(about.text.text()), about.text.text()
     assert not about.findChildren(QTextBrowser) and not about.findChildren(QTextEdit)
     for label in about.findChildren(QLabel):
         assert not REMOTE.search(label.text()), label.text()
