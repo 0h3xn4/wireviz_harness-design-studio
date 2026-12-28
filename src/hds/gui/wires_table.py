@@ -66,9 +66,10 @@ from PySide6.QtWidgets import (
 )
 
 from hds import wires_io
-from hds.adapter import config_for
+from hds.adapter import HarnessError, config_for
 from hds.clipboard import CLIPBOARD_MARK
 from hds.config import ConfigError, signal_map
+from hds.drc import pin_section
 from hds.gui import strings as S
 from hds.gui.a11y import mark_sheet
 from hds.gui.cell_table import MANY_ROWS, measured_rows, widest_hint
@@ -83,7 +84,7 @@ from hds.gui.theme import current_theme, mark
 from hds.pigtail import recolour_wire
 from hds.vocabulary import Types
 from hds.wires_io import COLUMNS, WireRow, WiresError, header
-from hds.yaml_writer import DocError, HarnessDoc, Wire, yaml_pin
+from hds.yaml_writer import DocError, HarnessDoc, PinUse, Wire, yaml_pin
 
 _ATTR = {  # column -> WireRow attribute
     "From": "from_end",
@@ -790,9 +791,51 @@ class WiresTable(QWidget):
             return None
         if not doc.pin_has_data(cid, left[1]) or doc.pin_has_data(cid, now[1]):
             return None
-        if doc.wires_at(cid, left[1]):
+        if self._pin_users(cid, left[1]) != []:  # a wire, a shield, a mate or a loop (CHKK-01)
             return None
         return self._pin_data_what(cid, left[1])
+
+    def _pin_users(self, cid: str, pin: str) -> list[PinUse] | None:
+        """What is on pin `pin` of `cid` (`HarnessDoc.pin_users`), or None when WireViz cannot
+        read the document (then nothing is offered)."""
+        try:
+            return self.store.doc.pin_users(cid, pin)
+        except HarnessError:
+            return None
+
+    def _pin_data_notes(
+        self, key: tuple[str, int], left: tuple[str, str], now: tuple[str, str], what: str
+    ) -> tuple[list[str], bool]:
+        """The sentences that the question adds, and whether Keep is the default: what else is
+        on the new pin and then shares the data (CHKK-02), and a library entry that gives the
+        old pin its data, so that the mating part still has it there (CHKK-03: Keep is the
+        default then)."""
+        doc, cid = self.store.doc, left[0]
+        notes: list[str] = []
+        me = f"{key[0]}:{key[1]}"
+        users = [u for u in self._pin_users(cid, now[1]) or [] if u != ("wire", me)]
+        if users:
+            names = S.AND.join(S.PIN_USE_WORDS[u.kind].format(name=u.name) for u in users)
+            signal = doc.signals(cid).get(left[1])
+            then = S.PIN_DATA_THEN_SIGNAL.format(signal=signal) if signal else S.PIN_DATA_THEN_DATA
+            also = S.PIN_DATA_ALSO_ONE if len(users) == 1 else S.PIN_DATA_ALSO_MANY
+            notes.append(also.format(users=names, new=f"{cid}:{now[1]}", then=then))
+        entry = self._library_gives(cid, left[1])
+        if entry is not None:
+            device = doc.meta.connector(cid).mates_device
+            words = S.PIN_DATA_LIBRARY_DEVICE if device else S.PIN_DATA_LIBRARY
+            notes.append(words.format(entry=entry, old=f"{cid}:{left[1]}", device=device, cid=cid))
+        return notes, entry is not None
+
+    def _library_gives(self, cid: str, pin: str) -> str | None:
+        """The library entry that gives pin `pin` of `cid` its label or pin data, as the sidecar
+        records it at the add or update (`library_sections` has `pin <pin>`; a sidecar with no
+        sections cannot tell, so the entry counts), else None."""
+        rec = self.store.doc.meta.connector(cid)
+        if not rec.library:
+            return None
+        sections = dict(rec.library_sections)
+        return rec.library if not sections or pin_section(pin) in sections else None
 
     def _pin_data_what(self, cid: str, pin: str) -> str:
         """`the signal RTN_BAT and the pin data (role, level)`: what pin `pin` of `cid` holds."""
@@ -827,7 +870,11 @@ class WiresTable(QWidget):
             return False
         cid, old, new = left[0], f"{left[0]}:{left[1]}", f"{now[0]}:{now[1]}"
         text = S.PIN_DATA_MOVE_TEXT.format(cable=key[0], wire=key[1], new=new, old=old, what=what)
-        if not self.confirm_pin_data(text, new, old):
+        notes, keep = self._pin_data_notes(key, left, now, what)
+        if notes:
+            first, _, rest = text.partition("\n\n")
+            text = " ".join([first, *notes]) + "\n\n" + rest
+        if not self.confirm_pin_data(text, new, old, keep=keep):
             self.store.message.emit(S.PIN_DATA_KEPT.format(old=old, what=what, cid=cid))
             return False
 
@@ -840,8 +887,9 @@ class WiresTable(QWidget):
         self.store.message.emit(S.PIN_DATA_MOVED.format(what=what, old=old, new=new))
         return True
 
-    def confirm_pin_data(self, text: str, new: str, old: str) -> bool:
-        """The question of `ask_pin_data`: Move (the default: Enter) or Keep (Esc)."""
+    def confirm_pin_data(self, text: str, new: str, old: str, *, keep: bool = False) -> bool:
+        """The question of `ask_pin_data`: Move or Keep (Esc). Move is the default (Enter),
+        Keep when `keep` (the library gives the old pin its data, CHKK-03)."""
         from PySide6.QtWidgets import QMessageBox
 
         from hds.gui.a11y import name_controls
@@ -852,11 +900,11 @@ class WiresTable(QWidget):
         box.setWindowTitle(S.PIN_DATA_MOVE_TITLE)
         box.setText(text)
         go = box.addButton(S.PIN_DATA_MOVE_GO.format(new=new), QMessageBox.ButtonRole.AcceptRole)
-        keep = box.addButton(
+        stay = box.addButton(
             S.PIN_DATA_MOVE_KEEP.format(old=old), QMessageBox.ButtonRole.RejectRole
         )
-        box.setDefaultButton(go)
-        box.setEscapeButton(keep)
+        box.setDefaultButton(stay if keep else go)
+        box.setEscapeButton(stay)
         name_controls(box)
         box.exec()
         return box.clickedButton() is go

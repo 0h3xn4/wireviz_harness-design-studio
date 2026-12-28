@@ -118,7 +118,7 @@ def test_moving_a_wire_end_offers_to_move_the_pin_data(
     asked: list[str] = []
     table = window.wires
     monkeypatch.setattr(
-        table, "confirm_pin_data", lambda text, new, old: asked.append(text) or True
+        table, "confirm_pin_data", lambda text, new, old, **_: asked.append(text) or True
     )
     assert table.edit_wire(("W1", 2), "To", "PCDU_J8:2")
     qtbot.waitUntil(lambda: bool(asked), timeout=3000)  # asked once the edit is over
@@ -143,7 +143,7 @@ def test_keep_leaves_the_pin_data_and_says_where_it_is(
     table = window.wires
     monkeypatch.setattr(table, "_offer_pin_data", lambda *args: None)  # asked by the test
     assert table.edit_wire(("W1", 2), "To", "PCDU_J8:2")
-    monkeypatch.setattr(table, "confirm_pin_data", lambda *args: False)
+    monkeypatch.setattr(table, "confirm_pin_data", lambda *args, **_: False)
     assert not table.ask_pin_data(("W1", 2), ("PCDU_J8", "3"), ("PCDU_J8", "2"))
     doc = window.store.doc
     assert doc.signals("PCDU_J8") == {"1": "+BAT", "3": "RTN_BAT"}  # nothing automatic

@@ -2104,12 +2104,34 @@ NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
 PASTED_CELLS: Final = "Pasted {n} cells."
 WIRE_CELL_DONE: Final = "{cable}:{wire}: {column} is now {value}."
 WIRE_CELL_CLEARED: Final = "{cable}:{wire}: {column} cleared."
-# a wire end moved to a pin with no data, off a pin that keeps data and no wire (HF10-04): the
-# signal name and the pin data are offered to move with it; nothing moves without a yes
+# a wire end moved to a pin with no data, off a pin that keeps data and nothing else (no wire,
+# shield, mate or loop: CHKK-01) (HF10-04): the signal name and the pin data are offered to move
+# with it; nothing moves without a yes
 PIN_DATA_MOVE_TITLE: Final = "Move the pin data too?"
 PIN_DATA_MOVE_TEXT: Final = (
-    "{cable}:{wire} now ends on {new}. {old} keeps {what}, and no wire ends on it now.\n\n"
+    "{cable}:{wire} now ends on {new}. {old} keeps {what}, and nothing else is on it now.\n\n"
     "Move them to {new} with the wire? The plan and the rules then read them on {new}."
+)
+# what else is on the new pin and then shares the data (CHKK-02); {users} joins PIN_USE_WORDS
+PIN_USE_WORDS: Final = {
+    "wire": "{name}",
+    "shield": "the shield of {name}",
+    "mate": "the mate with {name}",
+    "loop": "the loop to {name}",
+}
+PIN_DATA_ALSO_ONE: Final = "{users} also ends on {new} and is then {then}."
+PIN_DATA_ALSO_MANY: Final = "{users} also end on {new} and are then {then}."
+PIN_DATA_THEN_SIGNAL: Final = "read as {signal} too"
+PIN_DATA_THEN_DATA: Final = "read with this pin data too"
+# the library entry gives the old pin its data: the mating part still has it there, so Keep is
+# the default of the question (CHKK-03)
+PIN_DATA_LIBRARY: Final = (
+    "The library entry {entry} gives {old} this data, and the part that {cid} mates still has "
+    "it on that pin: Keep is the default."
+)
+PIN_DATA_LIBRARY_DEVICE: Final = (
+    "The library entry {entry} gives {old} this data, and {device} still has it on that pin: "
+    "Keep is the default."
 )
 PIN_DATA_SIGNAL: Final = "the signal {signal}"
 PIN_DATA_FIELDS: Final = "the pin data ({fields})"
