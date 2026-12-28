@@ -7,7 +7,7 @@ needs no harness (`no_common_model_text`)."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 
 from hds.block_icons import PictureError, load_picture
 from hds.blocks.base import is_number
@@ -119,18 +119,40 @@ def _interface_problems(d: _Structure) -> Iterator[Problem]:
                 )
 
 
+class DeviceNames(list[str]):
+    """The device names of a connector library, in its order, and the devices whose file is
+    there but cannot be read, with the reason (`unreadable`): the check then says that file
+    cannot be read, not that the library has no such device (UPG-12: a person looked for a
+    missing file, found it, and might make the device again with New device…)."""
+
+    unreadable: dict[str, str]
+
+    def __init__(
+        self, names: Iterable[str] = (), unreadable: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(names)
+        self.unreadable = dict(unreadable or {})
+
+    def __bool__(self) -> bool:
+        """A library whose only device files cannot be read is still a library to check."""
+        return bool(len(self) or self.unreadable)
+
+
 def _library_problems(d: _Structure, library: Collection[str] | None) -> Iterator[Problem]:
     if library is None:
         return
     known = set(library)
+    unreadable = getattr(library, "unreadable", {})
     for b in d.blocks:
-        if b.library is not None and b.library not in known:
-            yield Problem(
-                "error",
-                "unknown-device",
-                b.name,
-                "its library names no device of the connector library.",
-            )
+        if b.library is None or b.library in known:
+            continue
+        why = unreadable.get(b.library)
+        text = (
+            "its library names no device of the connector library."
+            if why is None
+            else f"the file of its library device {b.library} cannot be read: {why}"
+        )
+        yield Problem("error", "unknown-device", b.name, text)
 
 
 def _open_points(d: _Structure) -> Iterator[Problem]:

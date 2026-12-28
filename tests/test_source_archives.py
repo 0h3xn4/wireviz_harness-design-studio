@@ -58,7 +58,10 @@ def _windows_components(**versions: str) -> dict[str, object]:
              ("cairo", "LGPL-2.1-only OR MPL-1.1", ""),
              ("FreeType", "FTL OR GPL-2.0-or-later", "2.12.1"),
              ("zlib", "Zlib", "1.3.1"),
-             ("MSVC run time", "LicenseRef-MSVC-Redistributable", "14.0")]  # fmt: skip
+             ("MSVC run time", "LicenseRef-MSVC-Redistributable", "14.0"),
+             # embedded under its exception: no source owed (LIC-06 put it into the list)
+             ("PyInstaller bootloader", "GPL-2.0-or-later WITH Bootloader-exception", "6.22.3"),
+             ("Mesa (opengl32sw.dll)", "MIT AND NCSA", "11.2.2")]  # fmt: skip
     comps = [{"kind": "generic", "name": "CPython", "version": "3.14.2", "licence": "PSF-2.0"}]
     comps += [{"kind": "generic", "name": n, "licence": lic, "version": v} for n, lic, v in parts]
     return {"format": "hds-native-components", "platform": "windows", "components": comps}
@@ -463,3 +466,12 @@ def test_the_release_build_and_the_package_job_make_the_source_archives() -> Non
         assert "--only-upgrade $upgradable" in text
     assert "source-$p\\.tar$" in check
     assert "-source-linux.tar" in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_the_readme_names_the_tag_with_the_build_scripts() -> None:
+    """LIC-12: the sdist holds src/ and tests/, not tools/ and packaging/, which build the frozen
+    packages and belong to the corresponding source; the README says where they are."""
+    for platform in ("linux", "windows"):
+        text = S.readme(S.Plan("9.1.0", platform, "6.12.1", [], []))
+        assert "tools/, packaging/" in text
+        assert f"{S.PROJECT_URL}/tree/v9.1.0" in text

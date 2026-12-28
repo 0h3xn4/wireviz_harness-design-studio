@@ -44,6 +44,9 @@ SPDX_IDS = (ALLOWED - {"BSD"}) | {
         # the native parts of the packages (tools/freeze.py WINDOWS_GV_LICENCES, components.json)
         "EPL-1.0", "MPL-1.1", "LGPL-2.0-or-later", "FTL", "Zlib", "libpng-2.0", "bzip2-1.0.6",
         "HPND-sell-variant", "PCRE2-exception",
+        # the native parts of the wheels and the freeze (LIC-06: ICU, Mesa with LLVM, the
+        # PyInstaller bootloader)
+        "Unicode-3.0", "NCSA", "Bootloader-exception",
     )
 }  # fmt: skip
 OPERATORS = {"AND", "OR", "WITH", "(", ")"}

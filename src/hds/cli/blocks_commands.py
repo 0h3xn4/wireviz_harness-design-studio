@@ -11,7 +11,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from hds.cli.base import FAIL, OK, PROG, USAGE, UsageError, _count_of, _err, _out
 from hds.cli.blocks_base import FOLDER_HELP, _blocks_folder, _diagram
@@ -23,6 +23,9 @@ from hds.cli.blocks_edits import (
     add_edit_actions,
 )
 from hds.cli.blocks_propose import _blocks_propose, add_propose_action
+
+if TYPE_CHECKING:
+    from hds.blocks import DeviceNames
 
 
 # ---- the block diagram of a project -----------------------------------------------------------
@@ -38,9 +41,10 @@ def _number_fields(diagram: Any) -> Any:
     return numbers
 
 
-def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | None, str]:
+def _library_devices(folder: Path, config_arg: str | None) -> tuple[DeviceNames | None, str]:
     """The device names of the connector library of the project, and why they are missing
     (None: the library links are not checked)."""
+    from hds.blocks import DeviceNames
     from hds.config import LIBRARY_FILE, library_folder
     from hds.library import devices, load_library
 
@@ -54,7 +58,10 @@ def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | 
         return None, f"{config_dir / LIBRARY_FILE} gives no library folder"
     if not lib_dir.is_dir():
         return None, f"there is no library folder {lib_dir}"
-    return [d.name for d in devices(load_library(lib_dir))], ""
+    lib = load_library(lib_dir)
+    # a device file that is there but cannot be read is named as such (UPG-12)
+    unreadable = {path.stem: why for path, why in lib.problems}
+    return DeviceNames((d.name for d in devices(lib)), unreadable), ""
 
 
 def _known_requirements(folder: Path, config_arg: str | None) -> tuple[tuple[str, ...] | None, str]:
@@ -96,7 +103,7 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     }.get(args.action)
     if handler is not None:
         return handler(folder, diagram, args)
-    library: list[str] | None = None
+    library: DeviceNames | None = None
     why = "no block names a library device"
     if diagram.library_links():
         library, why = _library_devices(folder, getattr(args, "config", None))

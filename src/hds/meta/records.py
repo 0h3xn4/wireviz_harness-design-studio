@@ -41,6 +41,7 @@ from hds.meta.base import (
     _termination,
     _text,
 )
+from hds.newer_files import newer
 from hds.pin_rows import RowLayout
 
 
@@ -58,8 +59,10 @@ class _Record:
         unknown = sorted(str(k) for k in set(raw) - set(cls.CHECKS))
         if unknown:
             raise MetaError(
-                f"{path}.{unknown[0]}: unknown field {unknown[0]!r}; the fields are "
-                f"{', '.join(cls.CHECKS)}."
+                newer(
+                    f"{path}.{unknown[0]}: unknown field {unknown[0]!r}; the fields are "
+                    f"{', '.join(cls.CHECKS)}."
+                )
             )
         # a key with no value (null) is "not given": the field keeps its default
         values = {k: cls.CHECKS[k](f"{path}.{k}", v) for k, v in raw.items() if v is not None}

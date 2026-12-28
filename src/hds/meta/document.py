@@ -16,6 +16,7 @@ import yaml
 from hds.meta.base import MetaError, _num, _plain, _text_keys
 from hds.meta.changes import Change, Waiver, read_changes
 from hds.meta.records import AccessoryMeta, ConnectorMeta, HarnessMeta, PinMeta, WireMeta
+from hds.newer_files import newer
 from hds.pin_rows import natural_key
 
 
@@ -57,7 +58,9 @@ class Meta:
         unknown = sorted(str(k) for k in set(raw) - set(TOP_KEYS))
         if unknown:
             raise MetaError(
-                f"{unknown[0]}: unknown key {unknown[0]!r}; the keys are {', '.join(TOP_KEYS)}."
+                newer(
+                    f"{unknown[0]}: unknown key {unknown[0]!r}; the keys are {', '.join(TOP_KEYS)}."
+                )
             )
         m = cls()
         m.harness = HarnessMeta.read("harness", raw.get("harness"))

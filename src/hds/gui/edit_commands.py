@@ -67,6 +67,8 @@ class EditCommands(ProjectCommands):
             return None
         if self._refused_on_overview("add_splice"):  # no splice comes in unseen (HF8-09)
             return None
+        if self._refused_without_types():  # not S1 instead of the team's SP1 (UPG-09)
+            return None
 
         prefix = self.store.types().splice_prefix  # config/types.json (R111)
 
@@ -85,6 +87,8 @@ class EditCommands(ProjectCommands):
         """Cut the selected wire at a new splice (`HarnessDoc.split_wire`) in one undo step and
         select the splice. Returns its name."""
         if self._refused_on_overview("split_wire"):  # a line there selects wires (HF8-09)
+            return None
+        if self._refused_without_types():  # the new splice takes its name from them (UPG-09)
             return None
         wires = [split_id(i) for i in self.store.selection if i.startswith("wire:")]
         if len(wires) != 1 or len(self.store.selection) != 1:
@@ -436,6 +440,8 @@ class EditCommands(ProjectCommands):
         name. None on the connection overview, which writes nothing (HF8-09)."""
         if self._refused_on_overview("add_solder_joint"):  # its window may be open still
             return None
+        if self._refused_without_types():  # the joint takes its name from them (UPG-09)
+            return None
         prefix = self.store.types().joint_prefix  # config/types.json (R104 TPL-21)
 
         def edit(doc: HarnessDoc) -> str:
@@ -579,6 +585,17 @@ class EditCommands(ProjectCommands):
             self.tabs.currentWidget() is self.harness_page
             and self.harness_page.currentWidget() is self.overview
         )
+
+    def _refused_without_types(self) -> bool:
+        """True, and the status bar says why, while config/types.json cannot be read: the
+        shipped types stand in, and an edit that takes a name from them would write a name
+        outside the team's standard (a splice S1 for SP1) that is found late (UPG-09). The
+        other edits go on."""
+        problem = self.store.types_problem()
+        if problem is None:
+            return False
+        self.show_message(problem)
+        return True
 
     def _refused_on_overview(self, key: str) -> bool:
         """True, and the status bar says why, while the connection overview shows: the Add,

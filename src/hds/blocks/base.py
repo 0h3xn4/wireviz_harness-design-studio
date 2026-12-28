@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from hds.meta import INTERFACE_ID, QUOTE_HINT, REQ_ID_PATTERN
+from hds.newer_files import newer, newer_if_nested
 from hds.vocabulary import (
     SHIPPED_BLOCK_TYPES,
     SHIPPED_INTERFACE_TYPES,
@@ -86,7 +87,7 @@ def _name(path: str, v: object) -> str:
     if isinstance(v, (bool, int, float)):  # a word or a number that YAML did not read as text
         raise BlocksError(f"{path}: give a name as a text, not {_what(v)} ({QUOTE_HINT}).")
     if not isinstance(v, str):
-        raise BlocksError(f"{path}: give a name as a text, not {_what(v)}.")
+        raise BlocksError(newer_if_nested(f"{path}: give a name as a text, not {_what(v)}.", v))
     if not v.strip() or v != v.strip():
         raise BlocksError(f"{path}: give a name that is not empty and has no spaces at the ends.")
     return v
@@ -102,7 +103,7 @@ def _text(path: str, v: object) -> str:
     if isinstance(v, bool):
         raise BlocksError(f"{path}: give a text, not true or false ({QUOTE_HINT}).")
     if not isinstance(v, (str, int, float)):
-        raise BlocksError(f"{path}: give a text, not {_what(v)}.")
+        raise BlocksError(newer_if_nested(f"{path}: give a text, not {_what(v)}.", v))
     return str(v)
 
 
@@ -226,7 +227,7 @@ def _keys(path: str, raw: Mapping[Any, Any], allowed: tuple[str, ...]) -> None:
         if k not in allowed:
             where = f"{path}.{k}" if path else str(k)
             raise BlocksError(
-                f"{where}: unknown key {str(k)!r}; the keys are {', '.join(allowed)}."
+                newer(f"{where}: unknown key {str(k)!r}; the keys are {', '.join(allowed)}.")
             )
 
 

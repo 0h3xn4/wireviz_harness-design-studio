@@ -515,6 +515,12 @@ folder: `~/.config/{settings}` on Linux, `%APPDATA%\\{settings}` on Windows. It 
 `./uninstall.sh` removes `Workbench.ini` only. The `.deb`, the Windows setup and `pip uninstall`
 remove nothing of it. Copy `standards/` before you move to a new computer, and delete the folder
 when you want nothing of the tool to stay on a computer.
+
+The Workbench also keeps the file `to-fill-in-counts.json`, a store of counts of the values to
+fill in that makes reopening a project faster: in `~/.cache/{settings}` on Linux
+(`$XDG_CACHE_HOME/{settings}` when that is set), in `%LOCALAPPDATA%\\{settings}\\cache` on
+Windows. It holds only counts and checksums, no project data. No removal deletes it; delete it
+(or its folder) at any time, and the Workbench makes it again when it needs it.
 """
 
 

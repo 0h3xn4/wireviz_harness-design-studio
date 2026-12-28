@@ -18,6 +18,7 @@ from hds.blocks import Diagram
 from hds.config import CHECKS, ConfigError, load_config
 from hds.drc import box_uses
 from hds.library import Library
+from hds.newer_files import newer
 from hds.proposal.links import GOALS, PLUGS, BoxUse
 
 SEGREGATION_KEY = "category_pairs_to_separate"
@@ -173,7 +174,9 @@ def check_team_goals(raw: object, where: str = f"config/{TEAM_GOALS_FILE}") -> T
     unknown = sorted(str(k) for k in raw if k not in TEAM_GOALS_KEYS)
     if unknown:
         raise ValueError(
-            f"{where}: unknown key {unknown[0]!r}; the keys are {', '.join(TEAM_GOALS_KEYS)}."
+            newer(
+                f"{where}: unknown key {unknown[0]!r}; the keys are {', '.join(TEAM_GOALS_KEYS)}."
+            )
         )
     goals = raw.get("goals")
     if not isinstance(goals, list):
