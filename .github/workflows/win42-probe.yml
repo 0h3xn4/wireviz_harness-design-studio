@@ -1,0 +1,162 @@
+name: win42-probe
+# THROWAWAY (R246 of ROADMAP-6.50, thread "Test HDS 6.42.0 on Windows", 2026-12-28): a Windows
+# pass of the PUBLISHED 6.42.0. Findings only; never merged (main.yml is removed on this branch
+# only, so that a push starts no upstream build). One job per runner does everything:
+#   1. the 6.42.0 setup over the 6.41.1 setup (user data, cache, session end question);
+#   2. the installed 6.42.0 with a Graphviz that does not answer (start card, Ctrl+E);
+#   3. the opening speed of the frozen program, 6.41.1 (zip) against 6.42.0 (installed);
+#   4. NVDA: the Propose harnesses panel and the AIT tasks on the 6.42.0 wheel.
+on:
+  push:
+    branches: [claude/project-thread-0j20ai]
+    paths: ['.github/win42/**', '.github/workflows/win42-probe.yml']
+permissions:
+  contents: read
+concurrency:
+  group: win42-probe
+  cancel-in-progress: true
+jobs:
+  win:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 110
+    env:
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Machine
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution | Format-List
+          [System.Environment]::OSVersion.VersionString
+      - name: The published 6.41.1 and 6.42.0 files
+        shell: bash
+        run: |
+          gh release download v6.41.1 --repo "$GITHUB_REPOSITORY" -D old -p '*windows-x86_64*' -p SHA256SUMS
+          gh release download v6.42.0 --repo "$GITHUB_REPOSITORY" -D new -p '*windows-x86_64*' -p '*.whl' -p SHA256SUMS
+          (cd old && grep -E 'windows-x86_64' SHA256SUMS | sha256sum -c)
+          (cd new && grep -E 'windows-x86_64|\.whl' SHA256SUMS | sha256sum -c)
+          git worktree add /c/wt42 v6.42.0
+      - name: 1. Upgrade 6.41.1 -> 6.42.0 from the setup
+        shell: powershell
+        run: .\.github\win42\upgrade.ps1 -Old (Resolve-Path old).Path -New (Resolve-Path new).Path -Src C:\wt42
+      - name: 6.42.0 wheel into the runner Python (no venv, so reader.py watches the real pid)
+        run: |
+          python -m pip install -q -c C:\wt42\packaging\constraints.txt "$((Resolve-Path new).Path)\harness_design_studio-6.42.0-py3-none-any.whl[gui]"
+          python -m pip install -q comtypes
+          python -c "import hds, sys, PySide6; print(hds.__version__, hds.__file__, PySide6.__version__, sys.executable)"
+      - name: 2. Installed 6.42.0 with a Graphviz that does not answer
+        continue-on-error: true
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Harness Design Studio"
+          $bin = "$app\graphviz\bin"
+          "class P { static void Main() { System.Threading.Thread.Sleep(600000); } }" | Set-Content "$env:RUNNER_TEMP\hang.cs"
+          & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:"$env:RUNNER_TEMP\hang.exe" "$env:RUNNER_TEMP\hang.cs"
+          Rename-Item "$bin\dot.exe" "dot-real.exe"
+          Copy-Item "$env:RUNNER_TEMP\hang.exe" "$bin\dot.exe"
+          New-Item -ItemType Directory -Force C:\hd | Out-Null
+          Copy-Item C:\wt42\src\hds\examples\power_lead.yml C:\hd\
+          python .github/win42/hungdot.py $app C:\hd\power_lead.yml C:\out-hungdot.json
+          Get-Process dot -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          Remove-Item "$bin\dot.exe"; Rename-Item "$bin\dot-real.exe" "dot.exe"
+          & "$bin\dot.exe" -V
+      - name: 3. Frozen opening speed, 6.41.1 (zip) and 6.42.0 (installed)
+        continue-on-error: true
+        run: |
+          python .github/win42/make_projects.py C:\wt42 C:\p l400 w2000
+          Expand-Archive "old\harness-design-studio-6.41.1-windows-x86_64.zip" C:\frozen-6.41.1
+          $dirs = @{ "6.41.1" = "C:\frozen-6.41.1"; "6.42.0" = "$env:LOCALAPPDATA\Programs\Harness Design Studio" }
+          New-Item -ItemType Directory C:\out -Force | Out-Null
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($i in 1, 2, 3) {
+            foreach ($v in "6.41.1", "6.42.0") {
+              foreach ($p in "l400", "w2000") {
+                Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+                Copy-Item -Recurse "C:\p\$p" "C:\run"
+                if ($p -eq "l400") { $f = (Get-ChildItem "C:\run\*.yml" | Sort-Object Length -Descending | Select-Object -First 1).FullName; $watch = 60 }
+                else { $f = "C:\run\system.blocks.yaml"; $watch = 45 }
+                python .github/win42/frozen.py $dirs[$v] "C:\out\frozen-$p-$v-$i.json" $f $watch
+              }
+            }
+          }
+      - name: Graphviz for the wheel (the version of packaging/graphviz.txt)
+        run: |
+          $gv = (Select-String -Path C:\wt42\packaging\graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install NVDA 2026.1
+        run: |
+          $exe = "$env:RUNNER_TEMP\nvda_2026.1.exe"
+          Invoke-WebRequest "https://download.nvaccess.org/releases/2026.1/nvda_2026.1.exe" -OutFile $exe
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "sha256 $h"
+          if ($h -ne "8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28") { throw "checksum" }
+          $p = Start-Process $exe -ArgumentList "--install-silent" -PassThru -Wait
+          "installer exit $($p.ExitCode)"
+      - name: 4. NVDA on the 6.42.0 wheel
+        continue-on-error: true
+        env:
+          QT_QPA_PLATFORM: windows
+          A11Y_REPO: C:\wt42
+        run: |
+          $out = "$env:RUNNER_TEMP\nvda"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $nvda = @("C:\Program Files\NVDA\nvda.exe", "C:\Program Files (x86)\NVDA\nvda.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          "nvda: $nvda"
+          Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+          $cfg = "$env:RUNNER_TEMP\nvdacfg"
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          @"
+          [general]
+          	showWelcomeDialogAtStartup = False
+          [update]
+          	autoCheck = False
+          	startupNotification = False
+          	askedAllowUsageStats = True
+          	allowUsageStats = False
+          [speech]
+          	synth = silence
+          "@ | Set-Content "$cfg\nvda.ini" -Encoding utf8
+          foreach ($s in "w20_panel", "w21_ait") {
+            "=== $s"
+            $log = "$out\$s-nvda.log"
+            Start-Process $nvda -ArgumentList "-m", "--log-level=12", "--log-file=$log", "-c", $cfg
+            Start-Sleep 12
+            python .github/win42/reader.py ".github/win42/$s.py" "$out\$s"
+            "reader exit $LASTEXITCODE"
+            Start-Process $nvda -ArgumentList "-q" -Wait
+            Start-Sleep 4
+            Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+            if (-not (Test-Path $log)) { "no NVDA log" }
+          }
+          exit 0
+      - name: Results (artifacts cannot be fetched from the audit container)
+        if: always()
+        run: |
+          Get-ChildItem C:\out\*.json, C:\out-hungdot.json -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "@@@RESULT $($_.Name)"
+            (Get-Content $_.FullName -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 8 -Compress)
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Recurse -Include events.log, app.out, *.tree.txt -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object {
+            "@@@@ FILE $($_.FullName.Substring($env:RUNNER_TEMP.Length))"
+            Get-Content $_.FullName -Encoding utf8
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Filter *-nvda.log -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object {
+            "@@@@ NVDA $($_.Name)"
+            Select-String -Path $_.FullName -Pattern "^Speaking|^ERROR|^WARNING|^CRITICAL" -Context 1,0 | ForEach-Object {
+              "@@ " + $_.Context.PreContext[0]; $_.Line
+            }
+          }
