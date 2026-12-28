@@ -93,3 +93,16 @@ def frozen() -> int:
     `gc.get_freeze_count()` alone: Python 3.12 also puts the immortal objects that a full pass
     meets there, which are not the project's)."""
     return gc.get_freeze_count() if _moved[0] else 0
+
+
+def freeze_read(harnesses: int) -> None:
+    """For the reader of the harnesses in the background (`hds.gui.harness_reading`), in its
+    thread: move what it read so far out of the collector's passes (after a pass over the young
+    objects, so that the garbage of the reading is not kept). A full pass while it read held the
+    window 160-240 ms after a 400-harness project opened (LAG4-03). Only for a project of more
+    than `FROM_HARNESSES` harnesses."""
+    if harnesses <= FROM_HARNESSES:
+        return
+    gc.collect(1)
+    gc.freeze()
+    _moved[0] = True

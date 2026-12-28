@@ -109,7 +109,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
 from hds.gui.commands import DocStore
-from hds.gui.fill_count import window_in_use
+from hds.gui.fill_count import watch_window_thread, window_in_use
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
@@ -181,6 +181,7 @@ class _SessionGoesOn(QObject):
 class MainWindow(WindowActions):
     def __init__(self, store: DocStore | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        watch_window_thread()  # a drawing in the worker lets the window thread go first (LAG4-03)
         self.store = store if store is not None else DocStore(self)
         self.config_dir = None
         self._parts_kind = None  # the harness kind of `parts` and `roles`

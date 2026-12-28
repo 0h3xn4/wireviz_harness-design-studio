@@ -222,3 +222,39 @@ def test_the_reader_lets_the_window_go_first_before_each_harness(
     before_each = [count for count, thread in waits if thread is not threading.main_thread()]
     assert before_each[:3] == [0, 1, 2]
     assert editor.status == _expected(folder)
+
+
+def test_a_few_very_big_harnesses_are_read_beside_the_window(
+    folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-120: a folder of few harnesses whose `.yml` files hold more than
+    `IN_WINDOW_BYTES` in all is read in the worker too (LAG4-02: 14 harnesses of 800 to 2,000
+    wires, 1.1 MB, held the window 3.1 s on a Windows runner), and the lines get the status
+    that the window thread worked out before."""
+    assert hr.IN_WINDOW >= 3  # the three harnesses of the example are few by their number
+    yml = sum((folder / f"W00{n}.yml").stat().st_size for n in (1, 2, 3))
+    monkeypatch.setattr(hr, "IN_WINDOW_BYTES", yml - 1)
+    held = Held(monkeypatch)
+    editor = _open(folder, qtbot)
+    assert editor.status is None and editor.reading_harnesses()
+    held.gate.set()
+    qtbot.waitUntil(lambda: editor.status is not None, timeout=20000)
+    assert all(thread is not threading.main_thread() for _, thread in held.calls)
+    assert editor.status == _expected(folder)
+
+
+def test_which_folders_are_read_beside_by_number_and_size() -> None:
+    """R-PERF-120: more than `IN_WINDOW` harnesses, or more than `IN_WINDOW_BYTES` of them, are
+    read beside; other files of the folder count for neither; the example project (14 harnesses,
+    24 KB) is read at once."""
+    flatsat = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
+    from hds.gui.block_editor_base import folder_key
+
+    assert not hr.many_harnesses(folder_key(flatsat))
+    big = hr.IN_WINDOW_BYTES // 14 + 1
+    assert hr.many_harnesses(tuple((f"H{n:03}.yml", 0, big) for n in range(14)))
+    assert not hr.many_harnesses(tuple((f"H{n:03}.yml", 0, big - 2) for n in range(14)))
+    others = (("system.blocks.yaml", 0, 10**7), ("H001.meta.yaml", 0, 10**7))
+    assert not hr.many_harnesses((("H001.yml", 0, 100), *others))
+    many = tuple((f"H{n:03}.yml", 0, 10) for n in range(hr.IN_WINDOW + 1))
+    assert hr.many_harnesses(many)
