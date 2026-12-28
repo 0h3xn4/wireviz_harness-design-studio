@@ -108,8 +108,9 @@ def test_the_window_gets_python_back_quickly_while_the_worker_counts(
     held.gate.set()
     editor = _open(folder, qtbot)
     _counted(editor, qtbot)
-    assert {interval for _, _, interval in held.calls} == {fc.SWITCH_S}
-    assert sys.getswitchinterval() == before
+    # Python keeps the interval in whole microseconds
+    assert all(interval == pytest.approx(fc.SWITCH_S) for _, _, interval in held.calls)
+    assert held.calls and sys.getswitchinterval() == before
 
 
 def test_a_harness_read_again_while_it_is_counted_is_counted_again(
