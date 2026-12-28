@@ -980,6 +980,12 @@ def session_end_lead() -> str:
     return S.SESSION_END_WINDOWS if sys.platform == "win32" else S.SESSION_END_DESKTOP
 
 
+def session_gone_text() -> str:
+    """The status line when the Workbench still runs some seconds after the answer to the
+    questions of a session end (WIN42-06)."""
+    return S.SESSION_GONE_WINDOWS if sys.platform == "win32" else S.SESSION_GONE_DESKTOP
+
+
 def types_or_problem(config_dir: Path | None) -> tuple[Types, str | None]:
     """The types of the config folder, and None; or, when config/types.json cannot be read, the
     shipped types and why (UPG-09). The shipped types stand in so that a harness still opens and

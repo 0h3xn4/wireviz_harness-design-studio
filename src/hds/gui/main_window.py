@@ -109,6 +109,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
 from hds.gui.commands import DocStore
+from hds.gui.file_commands import session_gone_text
 from hds.gui.fill_count import watch_window_thread, window_in_use
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
@@ -133,6 +134,12 @@ AUTOSAVE_MS = 60_000
 
 #: When the start card asks whether Graphviz is there: after the window shows, not before.
 GRAPHVIZ_CHECK_MS = 300
+
+#: After an answer to the questions of a session end, the time after which a Workbench that still
+#: runs says that it was not closed: a session that ends closes it within a second or two, and a
+#: setup that runs without its windows gives up after about 5 s and leaves the old program
+#: (WIN42-06).
+SESSION_GONE_MS = 10_000
 
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
 
@@ -704,7 +711,15 @@ class MainWindow(WindowActions):
         self._keep_dropped([])
         self._session_copy = True  # answered: the close asks nothing more
         self._watch_session()
+        QTimer.singleShot(SESSION_GONE_MS, self, self._session_gone)
         return True
+
+    def _session_gone(self) -> None:
+        """The Workbench still runs some seconds after the answer: the session end that asked
+        did not close it (a setup without its windows gave up and changed nothing, another
+        program called the sign-out off). The status line says so, so that nobody takes the
+        program for updated (WIN42-06)."""
+        self.show_message(session_gone_text())
 
     def _watch_session(self) -> None:
         """After a session end that the close follows without a question: a key or mouse press
