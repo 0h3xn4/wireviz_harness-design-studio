@@ -72,7 +72,8 @@ class ThemeStyle(QProxyStyle):
         type-ahead (`hds.gui.menu_search`, HF7-12), so every window and menu follows them; a
         line edit is described by its placeholder only while it is empty (A11Y2-02); Ctrl+Space
         presses no button of the System tab (HF9-11); a list says its current row when the focus
-        comes to it (R-A11Y-112)."""
+        comes to it (R-A11Y-112); the mouse wheel over a drop-down, a number field or a slider
+        scrolls the window and changes no value (`hds.gui.wheel_guard`, AIT-01)."""
         if isinstance(target, QWidget):
             from hds.gui.a11y import (  # no theme: no cycle
                 current_on_focus,
@@ -82,7 +83,9 @@ class ThemeStyle(QProxyStyle):
                 plain_space,
             )
             from hds.gui.menu_search import type_ahead
+            from hds.gui.wheel_guard import guard
 
+            guard(target)
             keyboard_tables(target)
             current_on_focus(target)
             input_box_names(target)

@@ -36,6 +36,8 @@ The window has these parts:
 - The toolbar: the file name, **Undo** and **Redo** (icons only), **Check**, **Export**, **Add connector**, **Add splice**, **Solder joint**, **Wire**, **Connect pins** and **Block diagram**. On the **System** tab it keeps only **Undo**, **Redo** and **Check**, which act on the block diagram there; the diagram has its own toolbar under the tabs. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
 - Five tabs: **System** (the block diagram of the project, see [Part C](#part-c-the-block-diagram-for-systems-engineers)), **Harness** (the canvas), **Wires** (one row for each wire), **Pin matrix** (the review table of the pins) and **Preview** (the WireViz diagram). The Workbench starts on the Harness tab.
 - The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label**, **Harness kind**, **Implements** (the interfaces of the block diagram that the harness builds, with **Show in block diagram**) and **Harness requirements**, and the WireViz metadata of the harness. On the System tab, the **Properties** of the block diagram take its place.
+
+The mouse wheel scrolls the Inspector, the **Properties** and every window, wherever the pointer rests: it never changes a drop-down, a number field or a cell of a table, so a value cannot change while you only scroll to a field lower down. To change a value, click the box and choose, or use the keys: the arrow keys choose in a box that has the focus, and `Alt+Down` opens its list (the wheel scrolls an open list as before).
 - The menus **File**, **Edit**, **Insert**, **View**, **Design**, **Diagram** and **Help**. **Diagram** is there only while the System tab holds a project (before its diagram exists, with **Create diagram**), so the start card of an empty window has six menus. **Edit** changes what is there (Undo, Cut, Copy, Paste, Delete, Find, Go to). **Undo** and **Redo** select again what they change, for example the parts that come back after a delete, and scroll to them when they are out of view. **Redo** is `Ctrl+Shift+Z` or `Ctrl+Y`, on Linux and on Windows. `Ctrl+Z` and `Ctrl+Shift+Z` (`Ctrl+Y`) also work in the windows that add to the harness: **Devices**, **Library**, **Add connector**, **Connect pins**, **Connect**, **Solder joint** and **Change register**. **Insert** adds parts and wires (connectors, splices, solder joints, the library, the devices, wires, grouping into cables). **View** shows each tab (**System** `Ctrl+1`, **Harness** `Ctrl+2`, **Wires** `Ctrl+3`, **Pin matrix** `Ctrl+4`, **Preview** `Ctrl+5`, with the keyboard focus in it, so the next key acts there) and zooms. **File** also shows the block diagram of the project (**Block diagram…**), exports every harness of the project that is not current (**Export project…**) and writes the project report (**Project report…**). **File > New…** while the System tab shows a project makes the new harness in that project: its config and library, and Save starts in its folder. **Design** holds the rule check, the check against an ICD, the config folder, the types of the project, the team standards, the requirements, the parts of the project and the change register of the harness (**Change register…**, see [Record what changed](#record-what-changed)). **Diagram** holds the actions of the block diagram on the System tab (see [Part C](#draw-the-diagram)). **Edit > Go to…** (`Ctrl+P`) jumps to a harness, block, link, subsystem, connector of a harness (by its name or what it plugs into: `PCDU J2`) or requirement ID of the project by a part of its name: type `W104`, `OBC`, `IF-6` or `REQ-PWR`, or two words from a review comment such as `W104 IF-6`, then press Enter. A harness opens (Go to asks about unsaved work first, as **Open** does), with the connector or wire of a requirement selected; a block, link or subsystem is selected on the System tab; a requirement that nothing names opens **Design > Requirements…**. The window names the project folder and each row its file in that folder, so a harness of the same name in an old copy of the project is never offered. Go to, **Export project…** and **Project report…** take one project: the one of the System tab while it shows, else the folder of the open harness; when Go to shows a link of another project, the status bar says that the System tab now shows it. On the System tab, of the rows that match equally well, the links, blocks and subsystems come before the harnesses, so Enter on the first row stays on the tab. A row whose name is the text you typed still comes first: `W201` lists the harness W201 first. A harness whose sidecar cannot be read says so on its row, and a requirement is then *not traced in the files that can be read*. Once you type a word, Go to also lists the wires that carry a signal in every harness of the project (`+28V` lists `+28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1` and the other supplies), and Enter opens the harness with that wire selected. A wire without a signal name is found with **Edit > Find…** in the open harness. A part number lists every item of the project that holds it (`EX-DS09S-BS` lists the six D-sub sockets of the flatsat, `Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector) · also FS-DS09-F`; `EX-DS09*` takes the whole series), and Enter opens the harness with that item selected. **Help > Find command…** (`Ctrl+Shift+P`) finds any menu command by a part of its name: type `zoom` or `connector`, then press Enter to run it. **Help > User manual** (`F1`) shows this manual inside the Workbench, with a contents list and a search box: `F1` opens it at the part about the tab or window you are in (the **Wires** tab at [Add the wires](#add-the-wires), the **Types** window at [Add your own types](#add-your-own-types)). It opens no web page: a click on a web address copies it to the clipboard. Its first chapter is the [Quick start](QUICK_START.md).
 - The status bar. It shows messages. At its right it always shows the mode while one is on (*Wire mode*, *Link mode*), what is selected (for example *2 connectors, 3 wires selected*) and the zoom (*100 %*). When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
 
@@ -652,6 +654,17 @@ After a rework of a harness whose plan the bench filled in, give the bench the l
 
 For every harness of the project at once, write the project report and read its sheet *Retest* (see [Write the project report](#write-the-project-report)). What the list holds is in [Export](#export).
 
+### Fill in the values still to fill in
+
+The tool never makes up a value: a value that a harness does not hold reads `to fill in` on its plan.
+
+To find these values in the whole project and fill them in:
+
+1. Click **Block diagram…** and choose the project folder. The head of the **System** tab counts the values to fill in of all harnesses of the folder (`13 values to fill in`); while it counts, it says `values to fill in: counting (40 of 150)`. When the head is short of room, point at it: its tooltip holds the count.
+2. To see which values they are, type `harness-design-studio drc --project . --to-fill-in` in the project folder (see [List what is still to fill in](#list-what-is-still-to-fill-in)), or write the project report and open its sheet *To fill in* (see [Write the project report](#write-the-project-report)). Each line names the harness, the sheet and column of its plan, the items and where the value is filled in, for example `Pinout: Level, 1 (PCDU_J8.2); waits: Pinout of the plan. Fill in at: Inspector of the connector: Pin data, Level`.
+3. Open the harness (**Edit > Go to…**, `Ctrl+P`), select the item (a pin: click it on the canvas, or find it with **Edit > Find…**) and type the value in the Inspector, for example the **Signal** `RTN_BAT` and the **Level** `0V` of the pin. A value whose line says *Fill in at: by hand on the printed plan*, such as the *Location* of a splice on the sheet *Workmanship*, has no field in the Workbench: write it on the printed plan.
+4. Save the harness (`Ctrl+S`). The head counts again (`11 values to fill in`), and the command and the report give the same number.
+
 ### Work by keyboard and with a screen reader
 
 Every task of the Workbench can be done without a mouse, and the keyboard focus is always shown: a blue frame round the canvas, the overview, the table or the tab that has it, and a frame round the current cell of a table.
@@ -1195,6 +1208,18 @@ harness-design-studio diff --project harnesses --rev v2 --export changes-since-v
 
 See [What changed in the project since a revision](CLI.md#what-changed-in-the-project-since-a-revision).
 
+### Propose harnesses for the links not built yet
+
+When several links are not built yet, let HDS propose which of them go together into one harness (see [Propose harnesses](BLOCKS_FORMAT.md#propose-harnesses)). It writes nothing until you create the harnesses.
+
+To propose and create them, also by keyboard:
+
+1. On the **System** tab press `Alt+G` (**Diagram**), type `propose` and push Enter (**Propose harnesses…**). The focus is in **Goals**: the goals of the team (`config/proposal.json`) are ticked in their order, and the line under the list says so.
+2. Press Down or Up to a goal and Space to tick or untick it: a goal you tick goes below the goals ticked before it. `Ctrl+Up` and `Ctrl+Down` move the selected goal; the first counts most. The line under the list says the order in words.
+3. Read the score under the proposal. A goal that is *met as far as known* names each link it could not judge and why, for example *not judged: IF-19 (discrete): no category, and a box connector to choose or to fill in*: give the type a category (see [Add your own types](#add-your-own-types)) or choose the box connector. **Built already, left as it is** names the links that have a harness.
+4. Read the rows: each gives the harness name, its links, its plugs and **Why and notes** (*together: for fewer harnesses (all at GPS, OBC)*). A box connector that HDS cannot tell is under **Box connectors to choose**: Tab to its list and press Down to choose one, or leave *(choose)* for a connector to fill in.
+5. Tab to **Create n** and press Space (Enter never creates). While box connectors are still to choose, it asks first: push Enter (**Yes**) to write those ends as connectors to fill in. Each ticked row becomes a harness file with its end connectors, `harness.kind` and `harness.implements`, and no wires.
+
 ### Build the harnesses from the diagram (AIT)
 
 The AIT engineer gets the map and connects the dots:
@@ -1274,6 +1299,13 @@ harness-design-studio types list
 ```
 
 A name that a file uses and no list has still works: `blocks check` warns about it (`unknown-type`, `unknown-model`, `unknown-interface-type`; a picture file that is missing or refused: `picture-unusable`), and the design rule `termination-unknown` warns about an unknown pin termination, so a typing mistake shows. See [Your own types](BLOCKS_FORMAT.md#your-own-types).
+
+To mark an interface type as power or signal, also by keyboard:
+
+1. On the **System** tab press `Alt+G` (**Diagram**), type `types` and push Enter (**Types of the project…**).
+2. Press Tab until **Section** has the focus (four times) and type `I` (*Interface types*). Press Tab to the table and Down to the type, for example `discrete`.
+3. Press Tab twice to **Edit…** and press Space. Press Tab until **Category** has the focus and type `signal` or `power`, as `config/segregation.json` `category_pairs_to_separate` names them (see [The category of a link type](BLOCKS_FORMAT.md#the-category-of-a-link-type)). When that file keeps no category apart, the window says so: **Propose harnesses** then does not use the category.
+4. Push Enter (**OK**). The window lists the change of `config/types.json` (`interface_types.discrete.category: (not set) -> "signal"`) and asks: press Shift+Tab to **Change** and press Space. The row of the type then shows *category signal*.
 
 ### Rename or remove a type later
 
@@ -1361,6 +1393,13 @@ When a config folder fits your team (its rule values, parts, types, kind folders
 3. In a new project, choose its config folder in **Design > Config and parts…**, then open **Design > Team standards…**, select the standard and click **Apply to this config…**. New files are added. A file that the project has and that differs stays, unless you tick **Replace the files that differ too** (each replaced file keeps its `.bak`).
 
 ![The window Team standards: the standards folder, one standard Flight harness (EXAMPLE) with its version, date and description, and the buttons Change folder, Save this config as standard, Apply to this config and Close](images/team-standards.png)
+
+To give the goals of **Propose harnesses** to the team, also by keyboard:
+
+1. Open **Propose harnesses…** (`Alt+G`, type `propose`, Enter), tick and order the goals (Space, `Ctrl+Up`) and type the number in **Most plugs per harness**. Press `Alt+T` (**Save for team**): it asks before it replaces the goals of `config/proposal.json`; press `Alt+Y` (**Yes**; the default is **No**). Press Escape to close the window.
+2. Press `Alt+D` (**Design**), type `team` and push Enter (**Team standards…**). Press Tab to **Change folder…** and press Space, type the folder of the team and push Enter.
+3. Press Tab to **Save this config as standard…** and press Space. Type the **Name**, press Tab, type the **Version** (`2026-12`), press Tab, type the **Description** and push Enter. The standard holds `proposal.json` with the goals.
+4. In the other project, open its block diagram and **Team standards…** as in step 2, press Down to the standard in the table, Tab to **Apply to this config…** and press Space. The window lists the files it will write (`proposal.json: new`): press Shift+Tab to **Write** and press Space. **Propose harnesses** of that project then says *These are the goals of the team (config/proposal.json)*.
 
 On the command line:
 
