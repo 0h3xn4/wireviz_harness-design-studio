@@ -1,0 +1,1865 @@
+# EXAMPLE data for the timing of a big project; it is not a design.
+format: 1
+title: Big project of 80 blocks (EXAMPLE)
+subsystems:
+  Subsystem 1:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 0
+    y: 0
+    width: 860
+    height: 660
+  Subsystem 2:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 900
+    y: 0
+    width: 860
+    height: 660
+  Subsystem 3:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 1800
+    y: 0
+    width: 860
+    height: 660
+  Subsystem 4:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 2700
+    y: 0
+    width: 860
+    height: 660
+  Subsystem 5:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 0
+    y: 700
+    width: 860
+    height: 660
+  Subsystem 6:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 900
+    y: 700
+    width: 860
+    height: 660
+  Subsystem 7:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 1800
+    y: 700
+    width: 860
+    height: 660
+  Subsystem 8:
+    notes: EXAMPLE data for the timing of a big project; it is not a design.
+    x: 2700
+    y: 700
+    width: 860
+    height: 660
+lines: right-angle
+blocks:
+  U01:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 40
+    y: 60
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-001
+  U02:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 310
+    y: 60
+    width: 150
+    height: 70
+  U03:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 580
+    y: 60
+    width: 150
+    height: 70
+  U04:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 40
+    y: 200
+    width: 150
+    height: 70
+  U05:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 310
+    y: 200
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-005
+  U06:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 580
+    y: 200
+    width: 150
+    height: 70
+  U07:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 40
+    y: 340
+    width: 150
+    height: 70
+  U08:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 310
+    y: 340
+    width: 150
+    height: 70
+  U09:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 580
+    y: 340
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-009
+  U10:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 1
+    x: 40
+    y: 480
+    width: 150
+    height: 70
+  U11:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 940
+    y: 60
+    width: 150
+    height: 70
+  U12:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 1210
+    y: 60
+    width: 150
+    height: 70
+  U13:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 1480
+    y: 60
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-013
+  U14:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 940
+    y: 200
+    width: 150
+    height: 70
+  U15:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 1210
+    y: 200
+    width: 150
+    height: 70
+  U16:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 1480
+    y: 200
+    width: 150
+    height: 70
+  U17:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 940
+    y: 340
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-017
+  U18:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 1210
+    y: 340
+    width: 150
+    height: 70
+  U19:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 1480
+    y: 340
+    width: 150
+    height: 70
+  U20:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 2
+    x: 940
+    y: 480
+    width: 150
+    height: 70
+  U21:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 1840
+    y: 60
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-021
+  U22:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 2110
+    y: 60
+    width: 150
+    height: 70
+  U23:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 2380
+    y: 60
+    width: 150
+    height: 70
+  U24:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 1840
+    y: 200
+    width: 150
+    height: 70
+  U25:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 2110
+    y: 200
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-025
+  U26:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 2380
+    y: 200
+    width: 150
+    height: 70
+  U27:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 1840
+    y: 340
+    width: 150
+    height: 70
+  U28:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 2110
+    y: 340
+    width: 150
+    height: 70
+  U29:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 2380
+    y: 340
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-029
+  U30:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 3
+    x: 1840
+    y: 480
+    width: 150
+    height: 70
+  U31:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 2740
+    y: 60
+    width: 150
+    height: 70
+  U32:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 3010
+    y: 60
+    width: 150
+    height: 70
+  U33:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 3280
+    y: 60
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-033
+  U34:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 2740
+    y: 200
+    width: 150
+    height: 70
+  U35:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 3010
+    y: 200
+    width: 150
+    height: 70
+  U36:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 3280
+    y: 200
+    width: 150
+    height: 70
+  U37:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 2740
+    y: 340
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-037
+  U38:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 3010
+    y: 340
+    width: 150
+    height: 70
+  U39:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 3280
+    y: 340
+    width: 150
+    height: 70
+  U40:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 4
+    x: 2740
+    y: 480
+    width: 150
+    height: 70
+  U41:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 40
+    y: 760
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-001
+  U42:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 310
+    y: 760
+    width: 150
+    height: 70
+  U43:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 580
+    y: 760
+    width: 150
+    height: 70
+  U44:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 40
+    y: 900
+    width: 150
+    height: 70
+  U45:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 310
+    y: 900
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-005
+  U46:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 580
+    y: 900
+    width: 150
+    height: 70
+  U47:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 40
+    y: 1040
+    width: 150
+    height: 70
+  U48:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 310
+    y: 1040
+    width: 150
+    height: 70
+  U49:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 580
+    y: 1040
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-009
+  U50:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 5
+    x: 40
+    y: 1180
+    width: 150
+    height: 70
+  U51:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 940
+    y: 760
+    width: 150
+    height: 70
+  U52:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 1210
+    y: 760
+    width: 150
+    height: 70
+  U53:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 1480
+    y: 760
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-013
+  U54:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 940
+    y: 900
+    width: 150
+    height: 70
+  U55:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 1210
+    y: 900
+    width: 150
+    height: 70
+  U56:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 1480
+    y: 900
+    width: 150
+    height: 70
+  U57:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 940
+    y: 1040
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-017
+  U58:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 1210
+    y: 1040
+    width: 150
+    height: 70
+  U59:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 1480
+    y: 1040
+    width: 150
+    height: 70
+  U60:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 6
+    x: 940
+    y: 1180
+    width: 150
+    height: 70
+  U61:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 1840
+    y: 760
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-021
+  U62:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 2110
+    y: 760
+    width: 150
+    height: 70
+  U63:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 2380
+    y: 760
+    width: 150
+    height: 70
+  U64:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 1840
+    y: 900
+    width: 150
+    height: 70
+  U65:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 2110
+    y: 900
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-025
+  U66:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 2380
+    y: 900
+    width: 150
+    height: 70
+  U67:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 1840
+    y: 1040
+    width: 150
+    height: 70
+  U68:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 2110
+    y: 1040
+    width: 150
+    height: 70
+  U69:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 2380
+    y: 1040
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-029
+  U70:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 7
+    x: 1840
+    y: 1180
+    width: 150
+    height: 70
+  U71:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 2740
+    y: 760
+    width: 150
+    height: 70
+  U72:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 3010
+    y: 760
+    width: 150
+    height: 70
+  U73:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 3280
+    y: 760
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-033
+  U74:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 2740
+    y: 900
+    width: 150
+    height: 70
+  U75:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 3010
+    y: 900
+    width: 150
+    height: 70
+  U76:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 3280
+    y: 900
+    width: 150
+    height: 70
+  U77:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 2740
+    y: 1040
+    width: 150
+    height: 70
+    reqs:
+    - REQ-P-037
+  U78:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 3010
+    y: 1040
+    width: 150
+    height: 70
+  U79:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 3280
+    y: 1040
+    width: 150
+    height: 70
+  U80:
+    type: flight
+    models:
+    - EM
+    subsystem: Subsystem 8
+    x: 2740
+    y: 1180
+    width: 150
+    height: 70
+interfaces:
+- id: IF-1
+  from: U01
+  to: U14
+  name: 28 V power 1
+  type: power
+  reqs:
+  - REQ-P-001
+- id: IF-2
+  from: U02
+  to: U21
+  name: RS422 data 2
+  type: data
+  reqs:
+  - REQ-P-002
+- id: IF-3
+  from: U03
+  to: U28
+  name: 28 V power 3
+  type: power
+  reqs:
+  - REQ-P-003
+- id: IF-4
+  from: U04
+  to: U35
+  name: RS422 data 4
+  type: data
+  reqs:
+  - REQ-P-004
+- id: IF-5
+  from: U05
+  to: U42
+  name: 28 V power 5
+  type: power
+  reqs:
+  - REQ-P-005
+- id: IF-6
+  from: U06
+  to: U49
+  name: RS422 data 6
+  type: data
+  reqs:
+  - REQ-P-006
+- id: IF-7
+  from: U07
+  to: U56
+  name: 28 V power 7
+  type: power
+  reqs:
+  - REQ-P-007
+- id: IF-8
+  from: U08
+  to: U63
+  name: RS422 data 8
+  type: data
+  reqs:
+  - REQ-P-008
+- id: IF-9
+  from: U09
+  to: U70
+  name: 28 V power 9
+  type: power
+  reqs:
+  - REQ-P-009
+- id: IF-10
+  from: U10
+  to: U77
+  name: RS422 data 10
+  type: data
+  reqs:
+  - REQ-P-010
+- id: IF-11
+  from: U11
+  to: U04
+  name: 28 V power 11
+  type: power
+  reqs:
+  - REQ-P-011
+- id: IF-12
+  from: U12
+  to: U11
+  name: RS422 data 12
+  type: data
+  reqs:
+  - REQ-P-012
+- id: IF-13
+  from: U13
+  to: U18
+  name: 28 V power 13
+  type: power
+  reqs:
+  - REQ-P-013
+- id: IF-14
+  from: U14
+  to: U25
+  name: RS422 data 14
+  type: data
+  reqs:
+  - REQ-P-014
+- id: IF-15
+  from: U15
+  to: U32
+  name: 28 V power 15
+  type: power
+  reqs:
+  - REQ-P-015
+- id: IF-16
+  from: U16
+  to: U39
+  name: RS422 data 16
+  type: data
+  reqs:
+  - REQ-P-016
+- id: IF-17
+  from: U17
+  to: U46
+  name: 28 V power 17
+  type: power
+  reqs:
+  - REQ-P-017
+- id: IF-18
+  from: U18
+  to: U53
+  name: RS422 data 18
+  type: data
+  reqs:
+  - REQ-P-018
+- id: IF-19
+  from: U19
+  to: U60
+  name: 28 V power 19
+  type: power
+  reqs:
+  - REQ-P-019
+- id: IF-20
+  from: U20
+  to: U67
+  name: RS422 data 20
+  type: data
+  reqs:
+  - REQ-P-020
+- id: IF-21
+  from: U21
+  to: U74
+  name: 28 V power 21
+  type: power
+  reqs:
+  - REQ-P-021
+- id: IF-22
+  from: U22
+  to: U01
+  name: RS422 data 22
+  type: data
+  reqs:
+  - REQ-P-022
+- id: IF-23
+  from: U23
+  to: U08
+  name: 28 V power 23
+  type: power
+  reqs:
+  - REQ-P-023
+- id: IF-24
+  from: U24
+  to: U15
+  name: RS422 data 24
+  type: data
+  reqs:
+  - REQ-P-024
+- id: IF-25
+  from: U25
+  to: U22
+  name: 28 V power 25
+  type: power
+  reqs:
+  - REQ-P-025
+- id: IF-26
+  from: U26
+  to: U29
+  name: RS422 data 26
+  type: data
+  reqs:
+  - REQ-P-026
+- id: IF-27
+  from: U27
+  to: U36
+  name: 28 V power 27
+  type: power
+  reqs:
+  - REQ-P-027
+- id: IF-28
+  from: U28
+  to: U43
+  name: RS422 data 28
+  type: data
+  reqs:
+  - REQ-P-028
+- id: IF-29
+  from: U29
+  to: U50
+  name: 28 V power 29
+  type: power
+  reqs:
+  - REQ-P-029
+- id: IF-30
+  from: U30
+  to: U57
+  name: RS422 data 30
+  type: data
+  reqs:
+  - REQ-P-030
+- id: IF-31
+  from: U31
+  to: U64
+  name: 28 V power 31
+  type: power
+  reqs:
+  - REQ-P-031
+- id: IF-32
+  from: U32
+  to: U71
+  name: RS422 data 32
+  type: data
+  reqs:
+  - REQ-P-032
+- id: IF-33
+  from: U33
+  to: U78
+  name: 28 V power 33
+  type: power
+  reqs:
+  - REQ-P-033
+- id: IF-34
+  from: U34
+  to: U05
+  name: RS422 data 34
+  type: data
+  reqs:
+  - REQ-P-034
+- id: IF-35
+  from: U35
+  to: U12
+  name: 28 V power 35
+  type: power
+  reqs:
+  - REQ-P-035
+- id: IF-36
+  from: U36
+  to: U19
+  name: RS422 data 36
+  type: data
+  reqs:
+  - REQ-P-036
+- id: IF-37
+  from: U37
+  to: U26
+  name: 28 V power 37
+  type: power
+  reqs:
+  - REQ-P-037
+- id: IF-38
+  from: U38
+  to: U33
+  name: RS422 data 38
+  type: data
+  reqs:
+  - REQ-P-038
+- id: IF-39
+  from: U39
+  to: U40
+  name: 28 V power 39
+  type: power
+  reqs:
+  - REQ-P-039
+- id: IF-40
+  from: U40
+  to: U47
+  name: RS422 data 40
+  type: data
+  reqs:
+  - REQ-P-040
+- id: IF-41
+  from: U41
+  to: U54
+  name: 28 V power 41
+  type: power
+  reqs:
+  - REQ-P-001
+- id: IF-42
+  from: U42
+  to: U61
+  name: RS422 data 42
+  type: data
+  reqs:
+  - REQ-P-002
+- id: IF-43
+  from: U43
+  to: U68
+  name: 28 V power 43
+  type: power
+  reqs:
+  - REQ-P-003
+- id: IF-44
+  from: U44
+  to: U75
+  name: RS422 data 44
+  type: data
+  reqs:
+  - REQ-P-004
+- id: IF-45
+  from: U45
+  to: U02
+  name: 28 V power 45
+  type: power
+  reqs:
+  - REQ-P-005
+- id: IF-46
+  from: U46
+  to: U09
+  name: RS422 data 46
+  type: data
+  reqs:
+  - REQ-P-006
+- id: IF-47
+  from: U47
+  to: U16
+  name: 28 V power 47
+  type: power
+  reqs:
+  - REQ-P-007
+- id: IF-48
+  from: U48
+  to: U23
+  name: RS422 data 48
+  type: data
+  reqs:
+  - REQ-P-008
+- id: IF-49
+  from: U49
+  to: U30
+  name: 28 V power 49
+  type: power
+  reqs:
+  - REQ-P-009
+- id: IF-50
+  from: U50
+  to: U37
+  name: RS422 data 50
+  type: data
+  reqs:
+  - REQ-P-010
+- id: IF-51
+  from: U51
+  to: U44
+  name: 28 V power 51
+  type: power
+  reqs:
+  - REQ-P-011
+- id: IF-52
+  from: U52
+  to: U51
+  name: RS422 data 52
+  type: data
+  reqs:
+  - REQ-P-012
+- id: IF-53
+  from: U53
+  to: U58
+  name: 28 V power 53
+  type: power
+  reqs:
+  - REQ-P-013
+- id: IF-54
+  from: U54
+  to: U65
+  name: RS422 data 54
+  type: data
+  reqs:
+  - REQ-P-014
+- id: IF-55
+  from: U55
+  to: U72
+  name: 28 V power 55
+  type: power
+  reqs:
+  - REQ-P-015
+- id: IF-56
+  from: U56
+  to: U79
+  name: RS422 data 56
+  type: data
+  reqs:
+  - REQ-P-016
+- id: IF-57
+  from: U57
+  to: U06
+  name: 28 V power 57
+  type: power
+  reqs:
+  - REQ-P-017
+- id: IF-58
+  from: U58
+  to: U13
+  name: RS422 data 58
+  type: data
+  reqs:
+  - REQ-P-018
+- id: IF-59
+  from: U59
+  to: U20
+  name: 28 V power 59
+  type: power
+  reqs:
+  - REQ-P-019
+- id: IF-60
+  from: U60
+  to: U27
+  name: RS422 data 60
+  type: data
+  reqs:
+  - REQ-P-020
+- id: IF-61
+  from: U61
+  to: U34
+  name: 28 V power 61
+  type: power
+  reqs:
+  - REQ-P-021
+- id: IF-62
+  from: U62
+  to: U41
+  name: RS422 data 62
+  type: data
+  reqs:
+  - REQ-P-022
+- id: IF-63
+  from: U63
+  to: U48
+  name: 28 V power 63
+  type: power
+  reqs:
+  - REQ-P-023
+- id: IF-64
+  from: U64
+  to: U55
+  name: RS422 data 64
+  type: data
+  reqs:
+  - REQ-P-024
+- id: IF-65
+  from: U65
+  to: U62
+  name: 28 V power 65
+  type: power
+  reqs:
+  - REQ-P-025
+- id: IF-66
+  from: U66
+  to: U69
+  name: RS422 data 66
+  type: data
+  reqs:
+  - REQ-P-026
+- id: IF-67
+  from: U67
+  to: U76
+  name: 28 V power 67
+  type: power
+  reqs:
+  - REQ-P-027
+- id: IF-68
+  from: U68
+  to: U03
+  name: RS422 data 68
+  type: data
+  reqs:
+  - REQ-P-028
+- id: IF-69
+  from: U69
+  to: U10
+  name: 28 V power 69
+  type: power
+  reqs:
+  - REQ-P-029
+- id: IF-70
+  from: U70
+  to: U17
+  name: RS422 data 70
+  type: data
+  reqs:
+  - REQ-P-030
+- id: IF-71
+  from: U71
+  to: U24
+  name: 28 V power 71
+  type: power
+  reqs:
+  - REQ-P-031
+- id: IF-72
+  from: U72
+  to: U31
+  name: RS422 data 72
+  type: data
+  reqs:
+  - REQ-P-032
+- id: IF-73
+  from: U73
+  to: U38
+  name: 28 V power 73
+  type: power
+  reqs:
+  - REQ-P-033
+- id: IF-74
+  from: U74
+  to: U45
+  name: RS422 data 74
+  type: data
+  reqs:
+  - REQ-P-034
+- id: IF-75
+  from: U75
+  to: U52
+  name: 28 V power 75
+  type: power
+  reqs:
+  - REQ-P-035
+- id: IF-76
+  from: U76
+  to: U59
+  name: RS422 data 76
+  type: data
+  reqs:
+  - REQ-P-036
+- id: IF-77
+  from: U77
+  to: U66
+  name: 28 V power 77
+  type: power
+  reqs:
+  - REQ-P-037
+- id: IF-78
+  from: U78
+  to: U73
+  name: RS422 data 78
+  type: data
+  reqs:
+  - REQ-P-038
+- id: IF-79
+  from: U79
+  to: U80
+  name: 28 V power 79
+  type: power
+  reqs:
+  - REQ-P-039
+- id: IF-80
+  from: U80
+  to: U07
+  name: RS422 data 80
+  type: data
+  reqs:
+  - REQ-P-040
+- id: IF-81
+  from: U01
+  to: U14
+  name: 28 V power 81
+  type: power
+  reqs:
+  - REQ-P-001
+- id: IF-82
+  from: U02
+  to: U21
+  name: RS422 data 82
+  type: data
+  reqs:
+  - REQ-P-002
+- id: IF-83
+  from: U03
+  to: U28
+  name: 28 V power 83
+  type: power
+  reqs:
+  - REQ-P-003
+- id: IF-84
+  from: U04
+  to: U35
+  name: RS422 data 84
+  type: data
+  reqs:
+  - REQ-P-004
+- id: IF-85
+  from: U05
+  to: U42
+  name: 28 V power 85
+  type: power
+  reqs:
+  - REQ-P-005
+- id: IF-86
+  from: U06
+  to: U49
+  name: RS422 data 86
+  type: data
+  reqs:
+  - REQ-P-006
+- id: IF-87
+  from: U07
+  to: U56
+  name: 28 V power 87
+  type: power
+  reqs:
+  - REQ-P-007
+- id: IF-88
+  from: U08
+  to: U63
+  name: RS422 data 88
+  type: data
+  reqs:
+  - REQ-P-008
+- id: IF-89
+  from: U09
+  to: U70
+  name: 28 V power 89
+  type: power
+  reqs:
+  - REQ-P-009
+- id: IF-90
+  from: U10
+  to: U77
+  name: RS422 data 90
+  type: data
+  reqs:
+  - REQ-P-010
+- id: IF-91
+  from: U11
+  to: U04
+  name: 28 V power 91
+  type: power
+  reqs:
+  - REQ-P-011
+- id: IF-92
+  from: U12
+  to: U11
+  name: RS422 data 92
+  type: data
+  reqs:
+  - REQ-P-012
+- id: IF-93
+  from: U13
+  to: U18
+  name: 28 V power 93
+  type: power
+  reqs:
+  - REQ-P-013
+- id: IF-94
+  from: U14
+  to: U25
+  name: RS422 data 94
+  type: data
+  reqs:
+  - REQ-P-014
+- id: IF-95
+  from: U15
+  to: U32
+  name: 28 V power 95
+  type: power
+  reqs:
+  - REQ-P-015
+- id: IF-96
+  from: U16
+  to: U39
+  name: RS422 data 96
+  type: data
+  reqs:
+  - REQ-P-016
+- id: IF-97
+  from: U17
+  to: U46
+  name: 28 V power 97
+  type: power
+  reqs:
+  - REQ-P-017
+- id: IF-98
+  from: U18
+  to: U53
+  name: RS422 data 98
+  type: data
+  reqs:
+  - REQ-P-018
+- id: IF-99
+  from: U19
+  to: U60
+  name: 28 V power 99
+  type: power
+  reqs:
+  - REQ-P-019
+- id: IF-100
+  from: U20
+  to: U67
+  name: RS422 data 100
+  type: data
+  reqs:
+  - REQ-P-020
+- id: IF-101
+  from: U21
+  to: U74
+  name: 28 V power 101
+  type: power
+  reqs:
+  - REQ-P-021
+- id: IF-102
+  from: U22
+  to: U01
+  name: RS422 data 102
+  type: data
+  reqs:
+  - REQ-P-022
+- id: IF-103
+  from: U23
+  to: U08
+  name: 28 V power 103
+  type: power
+  reqs:
+  - REQ-P-023
+- id: IF-104
+  from: U24
+  to: U15
+  name: RS422 data 104
+  type: data
+  reqs:
+  - REQ-P-024
+- id: IF-105
+  from: U25
+  to: U22
+  name: 28 V power 105
+  type: power
+  reqs:
+  - REQ-P-025
+- id: IF-106
+  from: U26
+  to: U29
+  name: RS422 data 106
+  type: data
+  reqs:
+  - REQ-P-026
+- id: IF-107
+  from: U27
+  to: U36
+  name: 28 V power 107
+  type: power
+  reqs:
+  - REQ-P-027
+- id: IF-108
+  from: U28
+  to: U43
+  name: RS422 data 108
+  type: data
+  reqs:
+  - REQ-P-028
+- id: IF-109
+  from: U29
+  to: U50
+  name: 28 V power 109
+  type: power
+  reqs:
+  - REQ-P-029
+- id: IF-110
+  from: U30
+  to: U57
+  name: RS422 data 110
+  type: data
+  reqs:
+  - REQ-P-030
+- id: IF-111
+  from: U31
+  to: U64
+  name: 28 V power 111
+  type: power
+  reqs:
+  - REQ-P-031
+- id: IF-112
+  from: U32
+  to: U71
+  name: RS422 data 112
+  type: data
+  reqs:
+  - REQ-P-032
+- id: IF-113
+  from: U33
+  to: U78
+  name: 28 V power 113
+  type: power
+  reqs:
+  - REQ-P-033
+- id: IF-114
+  from: U34
+  to: U05
+  name: RS422 data 114
+  type: data
+  reqs:
+  - REQ-P-034
+- id: IF-115
+  from: U35
+  to: U12
+  name: 28 V power 115
+  type: power
+  reqs:
+  - REQ-P-035
+- id: IF-116
+  from: U36
+  to: U19
+  name: RS422 data 116
+  type: data
+  reqs:
+  - REQ-P-036
+- id: IF-117
+  from: U37
+  to: U26
+  name: 28 V power 117
+  type: power
+  reqs:
+  - REQ-P-037
+- id: IF-118
+  from: U38
+  to: U33
+  name: RS422 data 118
+  type: data
+  reqs:
+  - REQ-P-038
+- id: IF-119
+  from: U39
+  to: U40
+  name: 28 V power 119
+  type: power
+  reqs:
+  - REQ-P-039
+- id: IF-120
+  from: U40
+  to: U47
+  name: RS422 data 120
+  type: data
+  reqs:
+  - REQ-P-040
+- id: IF-121
+  from: U41
+  to: U54
+  name: 28 V power 121
+  type: power
+  reqs:
+  - REQ-P-001
+- id: IF-122
+  from: U42
+  to: U61
+  name: RS422 data 122
+  type: data
+  reqs:
+  - REQ-P-002
+- id: IF-123
+  from: U43
+  to: U68
+  name: 28 V power 123
+  type: power
+  reqs:
+  - REQ-P-003
+- id: IF-124
+  from: U44
+  to: U75
+  name: RS422 data 124
+  type: data
+  reqs:
+  - REQ-P-004
+- id: IF-125
+  from: U45
+  to: U02
+  name: 28 V power 125
+  type: power
+  reqs:
+  - REQ-P-005
+- id: IF-126
+  from: U46
+  to: U09
+  name: RS422 data 126
+  type: data
+  reqs:
+  - REQ-P-006
+- id: IF-127
+  from: U47
+  to: U16
+  name: 28 V power 127
+  type: power
+  reqs:
+  - REQ-P-007
+- id: IF-128
+  from: U48
+  to: U23
+  name: RS422 data 128
+  type: data
+  reqs:
+  - REQ-P-008
+- id: IF-129
+  from: U49
+  to: U30
+  name: 28 V power 129
+  type: power
+  reqs:
+  - REQ-P-009
+- id: IF-130
+  from: U50
+  to: U37
+  name: RS422 data 130
+  type: data
+  reqs:
+  - REQ-P-010
+- id: IF-131
+  from: U51
+  to: U44
+  name: 28 V power 131
+  type: power
+  reqs:
+  - REQ-P-011
+- id: IF-132
+  from: U52
+  to: U51
+  name: RS422 data 132
+  type: data
+  reqs:
+  - REQ-P-012
+- id: IF-133
+  from: U53
+  to: U58
+  name: 28 V power 133
+  type: power
+  reqs:
+  - REQ-P-013
+- id: IF-134
+  from: U54
+  to: U65
+  name: RS422 data 134
+  type: data
+  reqs:
+  - REQ-P-014
+- id: IF-135
+  from: U55
+  to: U72
+  name: 28 V power 135
+  type: power
+  reqs:
+  - REQ-P-015
+- id: IF-136
+  from: U56
+  to: U79
+  name: RS422 data 136
+  type: data
+  reqs:
+  - REQ-P-016
+- id: IF-137
+  from: U57
+  to: U06
+  name: 28 V power 137
+  type: power
+  reqs:
+  - REQ-P-017
+- id: IF-138
+  from: U58
+  to: U13
+  name: RS422 data 138
+  type: data
+  reqs:
+  - REQ-P-018
+- id: IF-139
+  from: U59
+  to: U20
+  name: 28 V power 139
+  type: power
+  reqs:
+  - REQ-P-019
+- id: IF-140
+  from: U60
+  to: U27
+  name: RS422 data 140
+  type: data
+  reqs:
+  - REQ-P-020
+- id: IF-141
+  from: U61
+  to: U34
+  name: 28 V power 141
+  type: power
+  reqs:
+  - REQ-P-021
+- id: IF-142
+  from: U62
+  to: U41
+  name: RS422 data 142
+  type: data
+  reqs:
+  - REQ-P-022
+- id: IF-143
+  from: U63
+  to: U48
+  name: 28 V power 143
+  type: power
+  reqs:
+  - REQ-P-023
+- id: IF-144
+  from: U64
+  to: U55
+  name: RS422 data 144
+  type: data
+  reqs:
+  - REQ-P-024
+- id: IF-145
+  from: U65
+  to: U62
+  name: 28 V power 145
+  type: power
+  reqs:
+  - REQ-P-025
+- id: IF-146
+  from: U66
+  to: U69
+  name: RS422 data 146
+  type: data
+  reqs:
+  - REQ-P-026
+- id: IF-147
+  from: U67
+  to: U76
+  name: 28 V power 147
+  type: power
+  reqs:
+  - REQ-P-027
+- id: IF-148
+  from: U68
+  to: U03
+  name: RS422 data 148
+  type: data
+  reqs:
+  - REQ-P-028
+- id: IF-149
+  from: U69
+  to: U10
+  name: 28 V power 149
+  type: power
+  reqs:
+  - REQ-P-029
+- id: IF-150
+  from: U70
+  to: U17
+  name: RS422 data 150
+  type: data
+  reqs:
+  - REQ-P-030
