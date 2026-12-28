@@ -441,6 +441,15 @@ def _fade(tree: QTreeWidget) -> QGraphicsOpacityEffect:
     return fade
 
 
+def shown_text(text: str) -> str:
+    """`text` as a `TextView` shows it: each empty line between two lines holds one space. Qt's
+    UI Automation gives the line before an empty line, with it, for the line at the caret, so
+    NVDA said "WireViz 0.4.1" again for the blank line after it (WIN42-05, Qt 6.12.1); a line of
+    one space is a line of its own, which NVDA says as "blank"."""
+    lines = text.split("\n")
+    return "\n".join([line or " " for line in lines[:-1]] + lines[-1:])
+
+
 class TextView(QPlainTextEdit):
     """The text of a `TextDialog` as a read-only text field with a caret: a screen reader reads
     it line by line with the arrows and again whenever the person wants, not once as static text
@@ -461,7 +470,7 @@ class TextView(QPlainTextEdit):
         self.setAccessibleName(name)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setPlainText(text)
+        self.setText(text)
         bar = self.verticalScrollBar().sizeHint().width()
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 70 + bar + self._frame())
 
@@ -472,10 +481,12 @@ class TextView(QPlainTextEdit):
         return margins.left() + margins.right() + 2 * doc
 
     def text(self) -> str:
-        return self.toPlainText()
+        """The text as it was given (`toPlainText` has a space on each empty line)."""
+        return self._text
 
     def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
-        self.setPlainText(text)
+        self._text = text
+        self.setPlainText(shown_text(text))
 
     def _need(self, width: int) -> int:
         """The height that the whole text needs at the width `width`."""

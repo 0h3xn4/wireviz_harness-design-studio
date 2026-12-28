@@ -596,6 +596,11 @@ StartupWMClass={DIST_NAME}-gui
 """
 
 
+#: The copyright holders of the program, in the .deb copyright file; the same line as in About
+#: (`hds.gui.strings.ABOUT`). Burki chose it on 2026-12-28 (LIC-09, LIC-11).
+COPYRIGHT = "2020-2026 Daniel Rojas and the WireViz contributors; 2026 0h3xn4"
+
+
 def stage_deb(app: Path, root: Path, version: str, docs: list[Path] | None = None) -> Path:
     """The tree of the .deb: the frozen program in /opt/harness-design-studio, the commands in
     /usr/bin (links), the menu entry, the logo, the copyright file and the PDF documents (in
@@ -622,7 +627,7 @@ def stage_deb(app: Path, root: Path, version: str, docs: list[Path] | None = Non
     (doc / "copyright").write_text(
         "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n"
         f"Upstream-Name: {DIST_NAME}\nSource: {HOMEPAGE}\n\n"
-        "Files: *\nCopyright: the WireViz and Harness Design Studio contributors\n"
+        f"Files: *\nCopyright: {COPYRIGHT}\n"
         "License: GPL-3.0-only\n"
         " On Debian and Ubuntu the full text is in /usr/share/common-licenses/GPL-3.\n\n"
         f"Files: {INSTALL_DIR_LINUX.lstrip('/')}/_internal/* "
