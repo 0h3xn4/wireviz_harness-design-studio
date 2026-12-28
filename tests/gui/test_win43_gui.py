@@ -7,7 +7,13 @@ Workbench asks about unsaved work, and leaves the old program. The question stil
 setup *wants* to close the Workbench, and after the answer nothing said that the program was not
 updated. Now the sentence says that a setup *asked*, and a Workbench that still runs some seconds
 after the answer says in its status line that it was not closed, and that a setup that stopped
-did not update the program."""
+did not update the program.
+
+WIN42-05: NVDA said the line above again for a blank line of About (Down after "WireViz 0.4.1"):
+Qt's UI Automation gives the line before an empty line, with it, as the line at the caret (the
+Windows probe of this thread: line='WireViz 0.4.1\\n\\n' on the blank line). Each empty line of a
+text window now holds one space, a line of its own that NVDA says as "blank" (the probe:
+line=' \\n')."""
 
 from __future__ import annotations
 
@@ -19,6 +25,7 @@ from PySide6.QtCore import QTimer
 
 from hds.gui import file_commands, main_window
 from hds.gui import strings as S
+from hds.gui.dialogs import TextDialog, TextView, about_text, shown_text
 from hds.gui.main_window import MainWindow
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures"
@@ -85,3 +92,28 @@ def test_win42_06_the_question_says_that_the_close_was_asked_for() -> None:
     assert "asked to close" in S.SESSION_END_DESKTOP
     assert "run the setup again" in S.SESSION_GONE_WINDOWS
     assert "not closed" in S.SESSION_GONE_DESKTOP
+
+
+def test_win42_05_each_empty_line_of_a_text_window_holds_a_space(qtbot: object) -> None:
+    text = about_text()
+    assert "\n\n" in text  # About has blank lines between its parts
+    d = TextDialog("About hds", text)
+    qtbot.addWidget(d)  # type: ignore[attr-defined]
+    view = d.text
+    doc = view.document()
+    blocks = [doc.findBlockByNumber(i).text() for i in range(doc.blockCount())]
+    assert len(blocks) == len(text.split("\n"))  # the same lines, none added
+    assert all(b for b in blocks[:-1]), blocks  # no empty line before the last one
+    assert [b.strip() for b in blocks] == [line.strip() for line in text.split("\n")]
+    assert view.text() == text  # the text as given, for whoever asks the window
+
+
+def test_win42_05_shown_text_fills_only_the_empty_lines_between_lines() -> None:
+    assert shown_text("a\n\nb") == "a\n \nb"
+    assert shown_text("a\n\n\nb\n") == "a\n \n \nb\n"  # the end stays as it was
+    assert shown_text("a") == "a"
+    assert shown_text("") == ""
+    assert shown_text("  x\n\ty") == "  x\n\ty"  # other lines stay as they are
+    v = TextView("t", "a\n\nb")
+    v.setText("c\n\nd")
+    assert v.toPlainText() == "c\n \nd" and v.text() == "c\n\nd"

@@ -587,7 +587,9 @@ UNSAVED_TEXT: Final = "{name} has changes that are not saved."
 #: (past tense: a setup that runs without its windows gives up after about 5 s, and the box
 #: still stood, WIN42-06)
 SESSION_END_WINDOWS: Final = "Windows or a setup asked to close Harness Design Studio."
-SESSION_END_DESKTOP: Final = "The desktop session is ending and asked to close Harness Design Studio."
+SESSION_END_DESKTOP: Final = (
+    "The desktop session is ending and asked to close Harness Design Studio."
+)
 #: the status line when the Workbench still runs some seconds after that answer (WIN42-06)
 SESSION_GONE_WINDOWS: Final = (
     "Harness Design Studio was not closed after all: the sign-out, restart or setup that asked "
