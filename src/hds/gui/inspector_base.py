@@ -759,7 +759,11 @@ class InspectorBase(QWidget):
         held = self.refused.pop(key, None)  # a new text: the refusal before ends
         spec = self._fields[key]
         refusal = None
-        if not (self._kind == "wire" and key == "cable"):  # a cable name is any text
+        if key in TYPE_CHOICE_KEYS and text.strip():
+            # the choices come from config/types.json: with it unreadable they are the shipped
+            # ones, and a kind or termination outside the team's would be written (UPG-09)
+            refusal = self.store.types_problem()
+        if refusal is None and not (self._kind == "wire" and key == "cable"):
             try:
                 spec.value(text)
             except DocError as exc:
@@ -794,6 +798,10 @@ class InspectorBase(QWidget):
         """Send `connector_renamed` after a rename of a connector (R43)."""
         if ok and kind == "conn" and key == "id" and text.strip() != targets[0][1]:
             self.connector_renamed.emit(targets[0][1], text.strip())
+
+
+#: the fields whose choices come from config/types.json (UPG-09)
+TYPE_CHOICE_KEYS = frozenset({"harness_kind", "termination", "splice_termination", "pigtail"})
 
 
 def _undo_text(kind: str, key: str, targets: list[tuple[str, ...]], text: str) -> str:

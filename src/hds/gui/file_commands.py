@@ -55,7 +55,7 @@ from hds.gui.window_base import WindowBase
 from hds.gui.yaml_words_note import ask_quote_words
 from hds.meta import MetaError, meta_path_for
 from hds.signal_names import BUILT_IN, Naming, naming_of
-from hds.vocabulary import SHIPPED
+from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc
 
 if TYPE_CHECKING:
@@ -943,10 +943,7 @@ class FileCommands(WindowBase):
         the reviewed role_map of naming.json, for the (auto) roles."""
         self._parts_kind = self.store.doc.meta.harness.kind
         old = (self.parts, self.roles, self.types)
-        try:
-            self.types = project_types(self.config_dir)
-        except ConfigError:
-            self.types = SHIPPED  # the message comes from config_for below
+        self.types, self.types_problem = types_or_problem(self.config_dir)
         try:
             config = config_for(self.config_dir, self.store.doc.meta)  # the files of its kind
             self.parts = dict(reviewed_parts(config))
@@ -962,12 +959,27 @@ class FileCommands(WindowBase):
             self.roles = {}
             self.pin_words = built_in_words()
             rule = None
-            self.show_message(S.PARTS_UNREADABLE.format(error=exc))
+            # the file that failed by its name: not "the parts list" for types.json (UPG-09)
+            self.show_message(self.types_problem or S.PARTS_UNREADABLE.format(error=exc))
+        else:
+            if self.types_problem is not None:
+                self.show_message(self.types_problem)
         self.canvas.set_label_rule(rule)
         if (self.parts, self.roles, self.types) != old:  # the pickers and role hints change
             self.inspector.rebuild()
         self.add_connector_parts()
         return len(self.parts)
+
+
+def types_or_problem(config_dir: Path | None) -> tuple[Types, str | None]:
+    """The types of the config folder, and None; or, when config/types.json cannot be read, the
+    shipped types and why (UPG-09). The shipped types stand in so that a harness still opens and
+    its other edits work; the edits that would write a shipped name instead of the team's (a
+    splice S1 for SP1) are refused while the reason is set (`EditCommands`, the Inspector)."""
+    try:
+        return project_types(config_dir), None
+    except ConfigError as exc:
+        return SHIPPED, S.TYPES_UNREADABLE_EDITS.format(error=exc)
 
 
 def nothing_to_save(path: Path, store: DocStore, waiting: int, held: Sequence[str]) -> str:

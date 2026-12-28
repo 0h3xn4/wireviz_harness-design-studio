@@ -59,6 +59,7 @@ from hds.config import (
 )
 from hds.file_names import device_name_message, windows_device
 from hds.files import atomic_write_bytes
+from hds.newer_files import newer
 from hds.vocabulary import TYPES_FILE, TypesError, check_name
 
 STANDARD_FILE = "standard.json"
@@ -200,8 +201,10 @@ def read_standard(folder: Path) -> Standard:
     unknown = [k for k in raw if k not in MANIFEST_KEYS]
     if unknown:
         raise StandardsError(
-            f"{folder / STANDARD_FILE}: unknown key {unknown[0]}; the keys are "
-            f"{', '.join(MANIFEST_KEYS)}."
+            newer(
+                f"{folder / STANDARD_FILE}: unknown key {unknown[0]}; the keys are "
+                f"{', '.join(MANIFEST_KEYS)}."
+            )
         )
     if raw.get("format") != FORMAT:
         raise StandardsError(f"{folder / STANDARD_FILE}: format: give {FORMAT}.")
@@ -293,6 +296,8 @@ def save_plan(
     for rel in files:
         plan.writes[target / rel] = (top / rel).read_bytes()
         plan.lines.append(f"{name}/{rel.as_posix()}")
+    if plan.clear is not None:
+        _keep_unknown(target, name, files, plan)
     manifest = {
         "format": FORMAT,
         "name": name,
@@ -310,6 +315,76 @@ def save_plan(
             "standard keeps that path, so the library must be there for everyone."
         )
     return plan
+
+
+def _unknown_files(folder: Path) -> list[Path]:
+    """The files of the standard `folder` that this version does not hold in a standard (not
+    `team_files`, not `standard.json`): a newer HDS may have saved them, as 6.41 added
+    `proposal.json`, relative to the folder."""
+    known = set(team_files(folder)) | {Path(STANDARD_FILE)}
+    return [
+        p.relative_to(folder)
+        for p in sorted(folder.rglob("*"), key=lambda q: q.as_posix())
+        if p.is_file()
+        and not any(_skip(q) for q in p.relative_to(folder).parents)
+        and not _skip(p)
+        and p.relative_to(folder) not in known
+    ]
+
+
+def _keep_unknown(target: Path, name: str, files: list[Path], plan: Plan) -> None:
+    """A replace of the standard `target` keeps the files this version does not know (UPG-10:
+    a 6.40 seat dropped the team goals `proposal.json` of a standard saved by 6.41, without a
+    word), and names the known files that the new save leaves out."""
+    for rel in _unknown_files(target):
+        plan.writes[target / rel] = (target / rel).read_bytes()
+        plan.lines.append(
+            f"{name}/{rel.as_posix()}: kept from the old standard (this version of HDS does not "
+            "know the file; a newer one may have saved it)"
+        )
+    for rel in team_files(target):
+        if rel not in files:
+            plan.lines.append(f"{name}/{rel.as_posix()}: removed (not in the config folder)")
+    newer_note = _newer_note(_saved_with(target))
+    if newer_note:
+        plan.lines.append(newer_note)
+
+
+def _saved_with(folder: Path) -> str:
+    """The `saved_with` of the standard `folder`, or "" when it does not read."""
+    try:
+        return read_standard(folder).saved_with
+    except StandardsError:
+        return ""
+
+
+def _version(text: str) -> tuple[int, ...]:
+    """The numbers of a version such as 6.41.0 or 6.42.0rc1 (only the release numbers)."""
+    out: list[int] = []
+    for part in text.strip().split(".")[:3]:
+        digits = ""
+        for ch in part:
+            if not ch.isdigit():
+                break
+            digits += ch
+        if not digits:
+            break
+        out.append(int(digits))
+    return tuple(out)
+
+
+def _newer_note(saved_with: str) -> str:
+    """A note when the standard was saved with a newer HDS than this one, else ""."""
+    if saved_with and _version(saved_with) > _version(__version__):
+        return (
+            f"Note: the standard was saved with HDS {saved_with}, which is newer than this "
+            f"{__version__}: update HDS on this PC so that nothing of it is left out."
+        )
+    return ""
+
+
+#: the first version whose standards hold the team goals of Propose harnesses (proposal.json)
+GOALS_SINCE = (6, 41, 0)
 
 
 def apply_plan(
@@ -355,6 +430,24 @@ def apply_plan(
             took[key] = before["files"].get(key, "") if before else ""
             plan.lines.append(f"{key}: kept ({why}; replace to take the standard's)")
     note = _missing_library_note(std.folder, top, plan)
+    for rel in _unknown_files(std.folder):  # not taken: said, not skipped silently (UPG-10)
+        plan.lines.append(
+            f"{rel.as_posix()}: not taken (this version of HDS does not know the file; a newer "
+            "one may have saved it: update HDS on this PC to take it)"
+        )
+    newer_note = _newer_note(std.saved_with)
+    if newer_note:
+        plan.lines.append(newer_note)
+    elif (
+        std.saved_with
+        and _version(std.saved_with) < GOALS_SINCE
+        and not (std.folder / "proposal.json").is_file()
+    ):
+        plan.lines.append(
+            f"Note: the standard was saved with HDS {std.saved_with}, which does not save the "
+            "team goals of Propose harnesses (proposal.json); save it again with this version "
+            "to pass them on."
+        )
     if plan.writes or before is None or before.get("name") != std.name:
         record = {
             "format": FORMAT,

@@ -196,6 +196,9 @@ class MainWindow(WindowActions):
         # the block types, models, interface types and harness kinds of the config folder
         self.types = SHIPPED
         self.store.types = lambda: self.types  # the pigtail colour codes of new wires (R94)
+        # why config/types.json cannot be read (UPG-09): the edits that name things from it wait
+        self.types_problem: str | None = None
+        self.store.types_problem = lambda: self.types_problem
         self.roles = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
         # the direction words and pin table headings of naming.json (R104 TPL-05)
         self.pin_words: Words = built_in_words()

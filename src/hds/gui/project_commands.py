@@ -151,7 +151,10 @@ class ProjectCommands(FileCommands):
         if not self.statusBar().currentMessage().startswith(S.SYS_ERRORS.split("{")[0]):
             # the folder as the person opened it (a mapped drive keeps its letter, PATHS-06),
             # by its last two folders, as the window title (PATHS-07)
-            opened = S.SYS_OPENED.format(folder=short_folder(kept_path(folder)))
+            shown = short_folder(kept_path(folder))
+            opened = S.SYS_OPENED.format(folder=shown)
+            if editor is None and self.system.problem is not None:
+                opened = S.SYS_OPENED_UNREADABLE.format(folder=shown)
             # a Cut of the project before, with links: they come back only there (HF5-03)
             clip = QGuiApplication.clipboard().text()
             waiting = cut_waiting(

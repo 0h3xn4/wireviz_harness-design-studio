@@ -4127,6 +4127,12 @@ TYPES_CANCELLED: Final = "Nothing changed."
 TYPES_CHOOSE: Final = "Choose a row first."
 TYPES_THERE: Final = "{key} is already there; use Edit or Rename."
 TYPES_UNREADABLE: Final = "config/types.json cannot be read: {error}"
+#: the status line of the Harness tab while config/types.json cannot be read, and the refusal of
+#: each edit that takes a name or a choice from it (UPG-09)
+TYPES_UNREADABLE_EDITS: Final = (
+    "config/types.json cannot be read, so new splices and joints, kinds, terminations and "
+    "pigtail codes wait until it can: {error}"
+)
 TYPES_SAVE_FIRST: Final = (
     "The block diagram could not be saved, so its types cannot change now (a rename changes "
     "its file too)."
@@ -4515,6 +4521,12 @@ SYS_UNREADABLE: Final = (
     "The block diagram cannot be read: {error}\nFix the file (or undo its last change in Git), "
     "then read it again."
 )
+#: the same when the error says that a newer HDS may have written the file (UPG-08): the first
+#: thing to do is to update, not to edit the file
+SYS_UNREADABLE_NEWER: Final = (
+    "The block diagram cannot be read: {error}\nRead it again after the update. If no newer HDS "
+    "wrote it, fix the file (or undo its last change in Git)."
+)
 SYS_ERRORS: Final = (
     "The block diagram has {n} errors: the status of the links shows after they are fixed "
     "(Check lists them)."
@@ -4525,6 +4537,10 @@ SYS_NO_LINK: Final = (
 )
 SYS_SEVERAL_LINKS: Final = "{a} and {b} have several links ({ids}): double-click the one to build."
 SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
+#: the status line when the block diagram of the project cannot be read (UPG-08): not "shows"
+SYS_OPENED_UNREADABLE: Final = (
+    "The block diagram of {folder} cannot be read: the System tab says why."
+)
 SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"

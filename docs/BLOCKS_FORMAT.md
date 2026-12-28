@@ -357,6 +357,8 @@ In the Workbench: **Diagram > Types of the project…**, choose *Interface types
 
 **Every seat needs HDS 6.41 or later** once a project uses the `category` key, a library connector with a list of interface names, or `config/proposal.json`: HDS 6.40 and older refuse the first two (*unknown key*, *give a text, not a list*) and do not read the third, so a colleague on an older version gets other proposals for the same project.
 
+**On a seat that refuses a file, update HDS: do not change the file.** Each message about an unknown key or field, or a list where the version reads one text, in a sidecar, a library device, `config/types.json`, another config file, `system.blocks.yaml`, `config/proposal.json` or a team standard's `standard.json` ends with *If a newer Harness Design Studio wrote this file, update HDS on this PC instead of changing the file.* The System tab then says to read the diagram again after the update, and the status line says that the block diagram cannot be read. While `config/types.json` cannot be read, the Harness tab still opens and edits a harness, but **Add splice**, **Split wire at a splice**, **Add solder joint**, **Apply pigtail colours** and the Inspector choices of kind, termination and pigtail code are refused with *config/types.json cannot be read, so new splices and joints, kinds, terminations and pigtail codes wait until it can: …*, so that no default name (a splice `S1` where the team writes `SP1`) gets into a harness.
+
 ## The check
 
 `harness-design-studio blocks check` reads the file and checks what the values mean together. An error gives code `1`; `blocks export` draws nothing while the diagram has an error.

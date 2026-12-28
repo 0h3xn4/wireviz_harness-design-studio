@@ -50,6 +50,7 @@ from hds.config.value_checks import (
     project_kinds,
     project_types,
 )
+from hds.newer_files import newer, newer_if_unknown
 from hds.pin_words import (
     DirectionWord,
     column_aliases,
@@ -211,7 +212,9 @@ def check_file(name: str, data: object, *, reading: bool = False) -> None:
     keys = file_keys(name)
     unknown = sorted(str(k) for k in data if k not in keys)
     if unknown:
-        raise ConfigError(f"{fname}: {unknown[0]}: unknown key; the keys are {', '.join(keys)}.")
+        raise ConfigError(
+            newer(f"{fname}: {unknown[0]}: unknown key; the keys are {', '.join(keys)}.")
+        )
     if not isinstance(data.get("placeholder", False), bool):
         raise ConfigError(f"{fname}: placeholder is true or false.")
     if name in STRICT_FILES:
@@ -269,7 +272,7 @@ def _check_parts(fname: str, data: dict[str, Any]) -> None:
     families = data.get("families")
     problem = family_problem(families) if families is not None else None
     if problem:
-        raise ConfigError(f"{fname}: {problem}.")
+        raise ConfigError(newer_if_unknown(f"{fname}: {problem}."))
     lib = data.get("_library")
     if lib is not None:
         if not isinstance(lib, dict):
@@ -278,8 +281,10 @@ def _check_parts(fname: str, data: dict[str, Any]) -> None:
             c = LIBRARY_CHECKS.get(str(key))
             if c is None:
                 raise ConfigError(
-                    f"{fname}: _library.{key}: unknown key; the keys are "
-                    f"{', '.join(LIBRARY_FIELDS)}."
+                    newer(
+                        f"{fname}: _library.{key}: unknown key; the keys are "
+                        f"{', '.join(LIBRARY_FIELDS)}."
+                    )
                 )
             if not c.check(value):
                 raise ConfigError(f"{fname}: _library.{key}: give {c.what}.")

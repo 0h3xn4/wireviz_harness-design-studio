@@ -16,6 +16,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from hds.newer_files import newer_if_nested
 from hds.pin_rows import RowLayout, RowsError, parse_rows
 from hds.pin_words import DIRECTIONS as PIN_DIRECTIONS
 from hds.vocabulary import (
@@ -98,7 +99,7 @@ def _text(path: str, v: object) -> str:
     if isinstance(v, bool):
         raise MetaError(f"{path}: give a text, not true or false ({QUOTE_HINT}).")
     if not isinstance(v, (str, int, float)):
-        raise MetaError(f"{path}: give a text, not {_kind(v)}.")
+        raise MetaError(newer_if_nested(f"{path}: give a text, not {_kind(v)}.", v))
     return str(v)
 
 

@@ -278,6 +278,7 @@ class WindowBase(QMainWindow):
     parts: dict[str, dict[str, object]]
     # the block types, models, interface types and harness kinds of the config folder
     types: Types
+    types_problem: str | None  # why config/types.json cannot be read (UPG-09)
     roles: dict[str, str]  # the reviewed role_map of naming.json (REQ-GUI-19)
     pin_words: Any  # direction words and pin table headings of naming.json (R104 TPL-05)
     recent: RecentFiles

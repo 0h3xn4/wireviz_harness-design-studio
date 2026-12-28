@@ -284,6 +284,10 @@ class DocStore(QObject):
         # the types of the config folder of the harness (its pigtail colour codes, R94); the
         # window sets it
         self.types: Callable[[], Types] = lambda: SHIPPED
+        # why config/types.json cannot be read, else None (UPG-09): while it is set, `types`
+        # gives the shipped types, so the edits that take a name or a choice from them are
+        # refused with this text (`types_refusal`); the window sets it
+        self.types_problem: Callable[[], str | None] = lambda: None
         # an edit in progress that is not in the document yet (a run of arrow keys on the
         # Harness tab, R109): put in at the next change, save or saved-state question
         self._pending: Callable[[], object] | None = None
@@ -720,6 +724,10 @@ def apply_pigtail_colours(store: DocStore, cid: str) -> Applied | None:
     in the pigtail colour code of the connector, in one undo step; the status line says how many
     wires changed and which. None when refused (no code; the message says why) or when nothing
     changed (no undo step then)."""
+    problem = store.types_problem()
+    if problem is not None:  # the codes of the project are not known (UPG-09)
+        store.message.emit(problem)
+        return None
     types = store.types()
     name = store.doc.meta.connector(cid).pigtail if cid in store.doc.connectors else None
     if not name:
