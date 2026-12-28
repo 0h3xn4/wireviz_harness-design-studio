@@ -146,6 +146,30 @@ def test_the_kept_proposal_says_that_the_diagram_changed(
     assert iid in {i for r in p.rows for i in r.links}
 
 
+def test_the_kept_proposal_is_current_again_after_the_change_is_undone(
+    window: MainWindow, qtbot: Any, plan: Path
+) -> None:
+    """CHKK-04: Create, a link drawn, then Undo: the diagram equals the one Create wrote from,
+    but the line still said that the diagram changed since."""
+    blocks, panel = _open(window, qtbot, plan)
+    _apart(blocks, panel, qtbot)
+    _create(blocks, panel, qtbot)
+    taken = blocks.taken_link_ids()
+    assert blocks.apply(
+        lambda d: block_edit.add_link(d, "OBC", "TRX", "RS422 spare", "data", taken)[0], "link"
+    )
+    blocks.follow_proposal()
+    assert panel.outdated
+    blocks.undo_stack.undo()
+    blocks.follow_proposal()
+    assert not panel.outdated and panel.created
+    assert "It stays here until you change it" in panel.kept.text()
+    assert "The diagram changed since" not in panel.kept.text()
+    blocks.undo_stack.redo()  # and the change again says so again
+    blocks.follow_proposal()
+    assert panel.outdated and "The diagram changed since" in panel.kept.text()
+
+
 def test_a_fixed_diagram_clears_the_error_of_the_kept_proposal(
     window: MainWindow, qtbot: Any, plan: Path
 ) -> None:
