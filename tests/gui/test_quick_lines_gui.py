@@ -9,14 +9,17 @@ All values are EXAMPLE data."""
 
 from __future__ import annotations
 
+import math
 import shutil
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication, QGraphicsPathItem
 
 from hds.block_outputs import Line, write_drawing
 from hds.blocks import FILE_NAME, load_blocks
+from hds.gui.block_canvas_base import BlockCanvasBase
 from hds.gui.block_canvas_items import KEY
 from hds.gui.block_drawing_job import DrawingRequest
 from hds.gui.block_editor import BlockEditor
@@ -64,6 +67,14 @@ def _on_edge(p: tuple[float, float], x: float, y: float, w: float, h: float) -> 
     return inside and near < 0.5
 
 
+def _away(p: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+    """How far the point `p` is from the run from `a` to `b` (along an axis or not)."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = 0.0 if dx == dy == 0 else ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+    t = min(1.0, max(0.0, t))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
 def _visible(canvas: object, key: str) -> list[QGraphicsPathItem]:
     return [
         item
@@ -105,7 +116,9 @@ def test_the_lines_of_a_moved_block_show_at_once(system: BlockEditor) -> None:
             assert any(_on_edge(p, b.x, b.y, b.width, b.height) for b in ends if b is not None)
         shown = _visible(canvas, f"interface:{iid}")
         assert shown and all(_path_points(item) == list(pts) for item in shown)
-        assert all(not item.isVisible() for item in canvas.items_of(f"interface:{iid}"))
+        hidden = BlockCanvasBase.items_of(canvas, f"interface:{iid}")  # the items of before
+        assert hidden and all(not item.isVisible() for item in hidden)
+        assert canvas.items_of(f"interface:{iid}") == shown  # what shows stands for the link
     for key, items in before.items():  # the lines of the blocks that stay are the same items
         assert _visible(canvas, key) == items
     canvas.finish_drawing()
@@ -170,4 +183,36 @@ def test_an_export_and_the_file_meanwhile_never_take_the_quick_lines(
     assert payload is not None and payload.box is not None and payload.box.y == 420
     assert [(i.id, i.route) for i in saved.interfaces] == [(f"IF-{k}", ()) for k in range(1, 5)]
     assert canvas.quick_lines_shown()  # still shown: the export did not touch the scene
+    canvas.finish_drawing()
+
+
+def test_a_selected_quick_line_glows_and_its_old_line_takes_no_click(system: BlockEditor) -> None:
+    """R-PERF-125 (PR919-03): a moved link selected while its quick line shows glows on the quick
+    line (also when it was selected before the move), and a click on its old, hidden line does
+    not pick it; the quick line does."""
+    canvas = system.canvas
+    old = [_path_points(i) for i in _visible(canvas, "interface:IF-4")]
+    canvas.slow = True
+    canvas.select(["interface:IF-4", "block:Payload"])
+    canvas.move_selection(240, 200)
+    assert canvas.drawing_follows()
+    quick = canvas.quick_lines_shown()["IF-4"]
+    glows = [m for m in canvas.overlay if isinstance(m, QGraphicsPathItem)]
+    assert glows and any(_path_points(m) == list(quick) for m in glows)
+    assert not any(_path_points(m) in old for m in glows)
+
+    def far(p: tuple[float, float]) -> bool:  # from every run of the quick line
+        return all(_away(p, a, b) > 10 for a, b in zip(quick, quick[1:], strict=False))
+
+    mids = [  # points along the old line, every 5 units
+        (a[0] + (b[0] - a[0]) * k / 20, a[1] + (b[1] - a[1]) * k / 20)
+        for path in old
+        for a, b in zip(path, path[1:], strict=False)
+        for k in range(1, 20)
+    ]
+    lone = next(p for p in mids if far(p))
+    mid = QPointF(*lone)
+    assert canvas.key_at(mid) != "interface:IF-4"
+    a, b = quick[len(quick) // 2 - 1], quick[len(quick) // 2]
+    assert canvas.key_at(QPointF((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) == "interface:IF-4"
     canvas.finish_drawing()

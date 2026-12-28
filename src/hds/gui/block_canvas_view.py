@@ -172,6 +172,7 @@ class BlockCanvasView(BlockCanvasBase):
         points = {k: tuple(v) for k, v in {**quick, **new}.items() if k in alive}
         self._drop_quick()
         self._quick_points = points
+        lines = {item_key("interface", iid) for iid in {*quick, *points}}
         for iid, pts in points.items():
             key = item_key("interface", iid)
             for s in d.shapes:
@@ -189,6 +190,14 @@ class BlockCanvasView(BlockCanvasBase):
                 if item.isVisible():
                     item.setVisible(False)
                     self._quick_hidden.append(item)
+        if lines & set(self.selected):  # the selection of a link glows on its quick line
+            self.select(list(self.selected), emit=False)
+
+    def items_of(self, key: str) -> list[QGraphicsItem]:
+        """`BlockCanvasBase.items_of`, but the quick lines of `key` in place of the items that
+        they hide: the selection glows on the line that shows (PR919-03)."""
+        quick = [item for item in self._quick_items if item.data(KEY) == key]
+        return quick or super().items_of(key)
 
     def _drop_quick(self) -> None:
         """Take the lines of `_show_quick` off the scene and show the items they stood for."""
@@ -211,7 +220,7 @@ class BlockCanvasView(BlockCanvasBase):
         area = QRectF(pos.x() - room, pos.y() - room, 2 * room, 2 * room)
         for item in self.scene().items(area, Qt.ItemSelectionMode.IntersectsItemShape):
             key = item.data(KEY)
-            if not isinstance(key, str):
+            if not isinstance(key, str) or not item.isVisible():  # (hidden by a quick line)
                 continue
             if kind_of(key) == "interface" or item.contains(item.mapFromScene(pos)):
                 return key

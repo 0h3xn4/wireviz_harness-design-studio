@@ -213,8 +213,12 @@ class DialogCommands(EditCommands):
         diagram = self._shown_diagram(folder)
         built: dict[str, tuple[str, ...]] = {}
         editor = self.system.editor
-        if diagram is not None and editor is not None and editor.verification is not None:
-            built = {p.interface.id: tuple(p.harnesses) for p in editor.verification.planned}
+        # what the worker reads after a save is waited for (PR919-01)
+        v = None
+        if editor is not None and editor.verification is not None:
+            v = editor.harness_verification()
+        if diagram is not None and v is not None:
+            built = {p.interface.id: tuple(p.harnesses) for p in v.planned}
         if diagram is None and blocks_path(folder).is_file():
             try:
                 diagram = load_blocks(blocks_path(folder), self.types if self.config_dir else None)
