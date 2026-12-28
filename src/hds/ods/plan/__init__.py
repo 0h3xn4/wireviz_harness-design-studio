@@ -113,8 +113,11 @@ search boxes and the column headings) repeated at the top of every page:
   `config/requirements.csv` (`not in config/requirements.csv` when the list does not have it;
   empty without a list) and the item (`harness`, `connector J1`, `wire W1:1`).
 - *Review*: the rule report (`hds.drc.run_drc`): the open findings, the waived findings with the
-  reason, the waivers without effect and what was not checked; then each cell that reads
-  `to fill in`, by sheet and cell; then the sources: the ICD of each connector and the link of
+  reason, the waivers without effect and what was not checked; then the cells that read
+  `to fill in`, one row per sheet and column heading (Kind `values to fill in`, Item the sheet
+  and its cells as runs, `Labels E6:E189, E191`, Text the heading and the count, `Label: 368
+  cells`; up to 6.41 a row per cell, which made the sheet half of a big plan, LAG-08); then the
+  sources: the ICD of each connector and the link of
   each part the harness uses. It has no release entry and no ticks.
 - *Provenance*: the Harness Design Studio and WireViz versions that made the plan, and the name
   and SHA-256 of each input file (`hds.provenance.stamp`): the `.yml`, the `.meta.yaml` and the
@@ -223,6 +226,7 @@ from hds.ods.plan.base import (
     NOT_WIRED_BAND,
     NOT_WIRED_LINES,
     NOTE,
+    OLD_VALUE_KIND,
     OPEN_END,
     OPEN_ENDS,
     OPEN_ENDS_BAND,
@@ -284,6 +288,7 @@ from hds.ods.plan.base import (
     TO_FILL,
     TOTAL,
     VALUES_FOR_MAKING,
+    VALUES_KIND,
     WIDEN_MAX_MM,
     WIDEN_WHOLE_MM,
     WORKMANSHIP,
@@ -361,6 +366,7 @@ from hds.ods.plan.wire_rows import (
     splice_termination,
 )
 from hds.ods.plan.workbook import (
+    cells_count,
     harness_revisions,
     not_checked_groups,
     open_items,
@@ -375,12 +381,15 @@ from hds.ods.plan.workbook import (
     searched,
     sources,
     start_body,
+    value_groups,
     with_cells,
     with_lead,
     write_plan,
 )
 
 __all__ = [
+    "cells_count",
+    "value_groups",
     "BAND",
     "BOM",
     "BOM_OPTIONAL_FROM",
@@ -516,6 +525,8 @@ __all__ = [
     "TOTAL",
     "TO_FILL",
     "VALUES_FOR_MAKING",
+    "VALUES_KIND",
+    "OLD_VALUE_KIND",
     "Value",
     "WORKMANSHIP",
     "WORKMANSHIP_HEAD",

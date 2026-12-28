@@ -31,7 +31,7 @@ from hds.ods.layout53 import (
     plan_sides,
     used_connectors,
 )
-from hds.ods.odf import Sheet
+from hds.ods.odf import Sheet, cell_runs
 from hds.ods.plan import (
     CONTINUITY,
     ISOLATION,
@@ -119,6 +119,7 @@ __all__ = [
     "PlanResults",
     "Sheet",
     "carried_results",
+    "cell_runs",
     "carries_plan",
     "carry_over",
     "changed_outputs",

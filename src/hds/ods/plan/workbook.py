@@ -18,6 +18,7 @@ from hds.ods.odf import (
     Cell,
     Sheet,
     Workbook,
+    cell_runs,
     column,
     write_ods,
 )
@@ -102,6 +103,7 @@ from hds.ods.plan.base import (
     TEST_WIDTHS,
     TO_FILL,
     VALUES_FOR_MAKING,
+    VALUES_KIND,
     WORKMANSHIP,
     WORKMANSHIP_HEAD,
     WORKMANSHIP_NOTE,
@@ -237,6 +239,22 @@ def sources(view: HarnessView) -> list[tuple[str, str]]:
     return out
 
 
+def cells_count(n: int) -> str:
+    return f"{n} cell" if n == 1 else f"{n} cells"
+
+
+def value_groups(values: Sequence[tuple[str, str, str]]) -> list[tuple[str, str, str, int]]:
+    """The cells `values` (sheet, cell, heading) grouped by sheet and column heading, in the
+    order they first come: (sheet, the cells as runs `E6:E10, E12`, heading, the count). One
+    row of *Review* each, as the list *To fill in* of a project groups them (LAG-08)."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for sheet, cell, heading in values:
+        groups.setdefault((sheet, heading), []).append(cell)
+    return [
+        (sheet, cell_runs(cells), heading, len(cells)) for (sheet, heading), cells in groups.items()
+    ]
+
+
 def review_body(
     view: HarnessView, report: DrcReport, values: Sequence[tuple[str, str, str]]
 ) -> Body:
@@ -251,8 +269,8 @@ def review_body(
         rows.append(("waiver without effect", w.waiver.target, w.waiver.rule_id, "", text))
     for n in report.not_checked:
         rows.append(("not checked", "", n.rule_id, n.requirement, n.reason))
-    for sheet, cell, heading in values:
-        rows.append(("value to fill in", f"{sheet} {cell}", "", "", heading))
+    for sheet, cells, heading, count in value_groups(values):
+        rows.append((VALUES_KIND, f"{sheet} {cells}", "", "", f"{heading}: {cells_count(count)}"))
     for item, text in sources(view):
         rows.append(("source", item, "", "", text))
     return [tuple(Cell(v, CELL) for v in row) for row in rows]
