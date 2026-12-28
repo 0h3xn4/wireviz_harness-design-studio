@@ -2,6 +2,7 @@
 # code. W422-02/-04: About opened by its action, then Down to the end with the line at the caret
 # (UIA) after each key, read with NVDA running (its speech is in the NVDA log).
 from common_win import *  # noqa: F403
+from common_win import _ki, _send
 
 app, w = window()  # noqa: F405
 from PySide6.QtCore import QTimer  # noqa: E402
