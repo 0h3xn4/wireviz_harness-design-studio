@@ -208,3 +208,8 @@ def test_inst07_the_installation_guide_has_an_update_part() -> None:
                   "`Workbench.ini`", "`standards/`", "`unsaved/`", "`workbench-errors.log`",
                   "`./uninstall.sh` removes `Workbench.ini` only"):  # fmt: skip
         assert words in remove, words
+    # UPG-17: the count cache lives in another folder, and no removal deletes it
+    for words in ("`to-fill-in-counts.json`", "`~/.cache/harness-design-studio`",
+                  "`%LOCALAPPDATA%\\harness-design-studio\\cache`",
+                  "No removal deletes it"):  # fmt: skip
+        assert words in remove, words
