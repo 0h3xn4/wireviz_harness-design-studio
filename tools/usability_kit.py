@@ -615,7 +615,8 @@ SE_DAY = (
         "to the OBC), then let the Workbench propose how the three new GPS links are built into "
         "harnesses: keep the goals of the team, but put Inside one subsystem in place of One "
         "link type per harness. Before you create the harnesses, tell which link the proposal "
-        "could not judge for power and signals apart, and why. Then create them.",
+        "could not judge for power and signals apart, and why. Then create them, and keep the "
+        "proposal for the review board in the file proposal.txt of the project folder.",
         "The end of task 10: the GPS is in Avionics with its link IF-17 RS422 GPS data to the "
         "OBC, not built yet; the System tab shows the flatsat copy; the mouse is out of reach.",
         "IF-18 28 V power GPS (PCDU to GPS, type power) and IF-19 PPS (GPS to OBC, type "
@@ -625,14 +626,15 @@ SE_DAY = (
         "participant names IF-19 as not judged (its type discrete has no category, and its box "
         "connector is to choose or to fill in); Create 2 writes W108.yml with IF-17 and IF-19 "
         "and W109.yml with IF-18, each with its .meta.yaml (kind Flatsat, harness.implements); "
-        "keyboard only.",
+        "proposal.txt names W108 and W109 as created, the goals in their order and IF-19 as not "
+        "judged; keyboard only.",
         part="C",
         watch="Space and Enter in the goal list (Enter never creates); whether Ctrl+Up is found "
         "to rank a goal; the score line read, or only the rows; Built already, left as it is "
-        "read as a problem; Alt+C tried for Create (no Alt letter, Tab to it); the "
-        "question on the box connectors still to choose answered without reading; the "
-        "participant trying to see the diagram behind the window; the proposal taken "
-        "as a design result without naming IF-19.",
+        "read as a problem; Alt+C found for Create; the question on the box connectors still "
+        "to choose answered without reading; whether the participant looks at the links the "
+        "canvas selects for a row; Esc taken for Close (it keeps the panel); the proposal "
+        "taken as a design result without naming IF-19.",
         more=(("C", "Work on the diagram by keyboard"),),
         title="Let the Workbench propose the harnesses",
         lead="To propose and create them, also by keyboard:",

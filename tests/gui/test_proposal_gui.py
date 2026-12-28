@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QWidget
 from hds.gui.a11y import unnamed
 from hds.gui.block_editor import BlockEditor
 from hds.gui.main_window import MainWindow
-from hds.gui.proposal_dialog import ProposeDialog
+from hds.gui.proposal_dialog import ProposePanel
 from hds.proposal import Proposal
 from hds.yaml_writer import HarnessDoc
 
@@ -51,7 +51,7 @@ def _one_name_each(folder: Path) -> None:
     pcdu.write_text(text, encoding="utf-8")
 
 
-def _settled(qtbot: object, dialog: ProposeDialog) -> Proposal:
+def _settled(qtbot: object, dialog: ProposePanel) -> Proposal:
     """Wait for the worker and let its answer arrive."""
     dialog.jobs.wait()
     qtbot.waitUntil(lambda: not dialog.working.text())  # type: ignore[attr-defined]
@@ -59,19 +59,19 @@ def _settled(qtbot: object, dialog: ProposeDialog) -> Proposal:
     return dialog.proposal
 
 
-def _dialog(qtbot: object, folder: Path) -> tuple[BlockEditor, ProposeDialog]:
+def _dialog(qtbot: object, folder: Path) -> tuple[BlockEditor, ProposePanel]:
     blocks = BlockEditor(folder, lock_files=False)
     qtbot.addWidget(blocks)  # type: ignore[attr-defined]
     blocks.load()
     blocks.read_harnesses()
     facts = blocks.proposal_facts()
     assert facts is not None
-    dialog = ProposeDialog(folder, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
+    dialog = ProposePanel(folder, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
     qtbot.addWidget(dialog)  # type: ignore[attr-defined]
     return blocks, dialog
 
 
-def _item(dialog: ProposeDialog, goal: str):  # type: ignore[no-untyped-def]
+def _item(dialog: ProposePanel, goal: str):  # type: ignore[no-untyped-def]
     for n in range(dialog.goals.count()):
         item = dialog.goals.item(n)
         if item.data(Qt.ItemDataRole.UserRole) == goal:
@@ -79,7 +79,7 @@ def _item(dialog: ProposeDialog, goal: str):  # type: ignore[no-untyped-def]
     raise AssertionError(goal)
 
 
-def _tab_after(dialog: ProposeDialog, widget: QWidget) -> QWidget | None:
+def _tab_after(dialog: ProposePanel, widget: QWidget) -> QWidget | None:
     """The next control Tab reaches after `widget` (its own inner parts skipped)."""
     w = widget.nextInFocusChain()
     while w is not widget:
@@ -90,7 +90,7 @@ def _tab_after(dialog: ProposeDialog, widget: QWidget) -> QWidget | None:
     return None
 
 
-def _choose(qtbot: object, dialog: ProposeDialog, link: str, conn: str) -> None:
+def _choose(qtbot: object, dialog: ProposePanel, link: str, conn: str) -> None:
     for n in range(dialog.asks.rowCount()):
         box = dialog.asks.cellWidget(n, 2)
         assert isinstance(box, QComboBox)
@@ -108,7 +108,7 @@ def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, pl
     # the start: no goal ticked, as on the command line: one harness per link, but the links
     # through one box connector together: PCDU J2 is named for IF-1 and IF-2 (PRW-11, D4)
     assert dialog.ticked_goals() == [] and p.count == 8
-    assert dialog.ok.text() == "Create 8" and dialog.ok.isEnabled()
+    assert dialog.ok.accessibleName() == "Create 8" and dialog.ok.isEnabled()
     assert dialog.focusWidget() is dialog.goals or not dialog.isVisible()
     assert not dialog.compare.isEnabled()  # one goal or none: nothing to compare (PRW-09)
     # the box connectors HDS cannot tell are asked, with "a connector to fill in"
@@ -140,13 +140,13 @@ def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, pl
     assert dialog.ticked_goals() == ["apart", "one-type", "plugs", "fewest"]
     p = _settled(qtbot, dialog)
     assert [r.links for r in p.rows][0] == ("IF-1", "IF-2") and p.count == 7
-    assert dialog.table.rowCount() == 7 and dialog.ok.text() == "Create 7"
+    assert dialog.table.rowCount() == 7 and dialog.ok.accessibleName() == "Create 7"
     assert dialog.sentence.text().startswith("Power and signals apart first")
     assert "together: IF-1 and IF-2 both pass PCDU J2" in dialog.table.item(0, 4).text()  # type: ignore[union-attr]
     # a name and a tick the person changed stay with their row on the next proposal
     dialog.table.item(0, dialog.COL_NAME).setText("W101")  # type: ignore[union-attr]
     dialog.table.item(1, dialog.COL_NAME).setCheckState(Qt.CheckState.Unchecked)  # type: ignore[union-attr]
-    assert dialog.ok.text() == "Create 6"
+    assert dialog.ok.accessibleName() == "Create 6"
     dialog.same.setChecked(False)
     _settled(qtbot, dialog)
     assert dialog.rows()[0].name == "W101" and not dialog.rows()[1].tick
@@ -244,7 +244,7 @@ def test_enter_creates_nothing_and_keys_move_the_goals(qtbot: object, plan: Path
     for widget in (dialog.model_box, dialog.goals):
         widget.setFocus()
         QTest.keyClick(widget, Qt.Key.Key_Return)
-    assert dialog.isVisible() and dialog.result() != dialog.DialogCode.Accepted
+    assert dialog.isVisible() and dialog.created_rows is None
     assert not list(plan.glob("*.yml"))
     dialog.set_goals(("apart", "fewest"))
     _settled(qtbot, dialog)
@@ -290,12 +290,12 @@ def test_create_asks_while_box_connectors_are_open(qtbot: object, plan: Path) ->
         return False
 
     dialog.confirm = no  # type: ignore[method-assign]
-    dialog.accept()
-    assert dialog.result() != dialog.DialogCode.Accepted
+    dialog.create_ticked()
+    assert dialog.created_rows is None
     assert asked and asked[0].startswith("6 box connectors are still to choose")
     dialog.confirm = lambda _t: True  # type: ignore[method-assign]
-    dialog.accept()
-    assert dialog.result() == dialog.DialogCode.Accepted
+    dialog.create_ticked()
+    assert dialog.created_rows is not None
 
 
 def test_compare_names_your_order(qtbot: object) -> None:

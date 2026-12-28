@@ -89,6 +89,8 @@ TAB_TOPICS: dict[str, Topic] = {
     "start": (manual.FIRST, ""),
     "system": (_GS, "part-c-the-block-diagram-for-systems-engineers"),
     "system_empty": (manual.FIRST, "plan-the-system"),  # no project on the System tab yet
+    # the focus in Propose harnesses…, the panel beside the canvas (HF10-13)
+    "propose": (_BF, "propose-harnesses"),
     "harness": (_GS, "part-a-the-workbench"),
     "overview": (_GS, "see-the-connection-overview"),  # View > Connection overview (HF6-22)
     "wires": (_GS, "add-the-wires"),
@@ -120,8 +122,7 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "KicadImportDialog": (_GS, "add-the-connectors-of-a-device"),
     "LibraryWindow": (_GS, "add-a-connector-from-the-library"),
     "ManyHarnessDialog": (_BF, "connect-the-dots-status-and-new-harnesses"),
-    "ProposeDialog": (_BF, "propose-harnesses"),  # Propose harnesses… (R222)
-    "CompareDialog": (_BF, "propose-harnesses"),
+    "CompareDialog": (_BF, "propose-harnesses"),  # of Propose harnesses… (R222)
     "NewDeviceDialog": (_GS, "add-the-connectors-of-a-device"),
     "NewHarnessDialog": (_GS, "start-the-workbench"),
     "PinTableDialog": (_GS, "edit-pins-cables-and-shields"),

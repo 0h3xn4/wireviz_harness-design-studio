@@ -21,7 +21,7 @@ from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore, conn_id
 from hds.gui.inspector import Inspector
 from hds.gui.new_device_dialog import NewDeviceDialog
-from hds.gui.proposal_dialog import ProposeDialog
+from hds.gui.proposal_dialog import ProposePanel
 from hds.gui.types_dialog import EntryDialog, TypesDialog
 from hds.library import read_device, save_device
 from hds.proposal import Proposal, read_team_goals
@@ -43,21 +43,21 @@ def plan(tmp_path: Path) -> Path:
     return folder
 
 
-def _settled(qtbot: Any, dialog: ProposeDialog) -> Proposal:
+def _settled(qtbot: Any, dialog: ProposePanel) -> Proposal:
     dialog.jobs.wait()
     qtbot.waitUntil(lambda: not dialog.working.text())
     assert dialog.proposal is not None
     return dialog.proposal
 
 
-def _dialog(qtbot: Any, folder: Path) -> ProposeDialog:
+def _dialog(qtbot: Any, folder: Path) -> ProposePanel:
     blocks = BlockEditor(folder, lock_files=False)
     qtbot.addWidget(blocks)
     blocks.load()
     blocks.read_harnesses()
     facts = blocks.proposal_facts()
     assert facts is not None
-    dialog = ProposeDialog(folder, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
+    dialog = ProposePanel(folder, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
     qtbot.addWidget(dialog)
     return dialog
 
