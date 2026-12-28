@@ -168,6 +168,8 @@ def test_a_laptop_screen_shows_rows_of_the_proposal_and_every_question(
     p = _settled(qtbot, dialog)
     QApplication.processEvents()
     assert len(p.asks) > ASK_ROWS_MOST
+    # For model sits beside the goals now: Tab follows the band from left to right
+    assert _tab_after(dialog, dialog.save_team) is dialog.model_box
     assert _rows_in_sight(dialog.asks) >= ASK_ROWS_MOST
     assert _rows_in_sight(dialog.table) >= PROPOSAL_ROWS_LEAST
     # the line between the questions and the proposal moves: more questions in sight, and

@@ -458,15 +458,16 @@ class ProposeDialog(QDialog):
         self.resize(width, height)
 
     def _tab_order(self) -> None:
-        """For model, the goals, Up, Down, the most plugs, Same, the questions (each combo
-        after the table, see `_fill_asks`), the proposal, the buttons."""
+        """As the band of settings reads from left to right: the goals, Up, Down, Save for
+        team, For model, First name, the most plugs, Same; then the questions (each combo after
+        the table, see `_fill_asks`), the proposal, the buttons."""
         chain = [
-            self.model_box,
-            self.first,
             self.goals,
             self.up,
             self.down,
             self.save_team,
+            self.model_box,
+            self.first,
             self.max_plugs,
             self.same,
         ]
