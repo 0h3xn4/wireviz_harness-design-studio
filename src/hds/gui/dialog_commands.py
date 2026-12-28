@@ -330,12 +330,29 @@ class DialogCommands(EditCommands):
         return True
 
     def check_graphviz(self) -> bool:
-        """Ask whether Graphviz `dot` runs; the start card says so when it does not (Preview and
-        Export cannot draw), or that it did not answer (DOTSTOP-04: not that it is missing)."""
+        """Ask whether Graphviz `dot` runs, here and now; the start card says so when it does
+        not (Preview and Export cannot draw), or that it did not answer (DOTSTOP-04: not that it
+        is missing). The start asks with `check_graphviz_later`."""
+        self.graphviz_asked += 1  # an answer of a check asked before is old now
         found = graphviz_check.state(timeout=GRAPHVIZ_CHECK_S)
-        ok = found == graphviz_check.READY
         # a folder whose name Graphviz cannot read is named on the card (R217)
-        self.start_card.set_graphviz(ok, graphviz_check.start_text(found, GRAPHVIZ_CHECK_S))
+        return self._graphviz_found(found, graphviz_check.start_text(found, GRAPHVIZ_CHECK_S))
+
+    def check_graphviz_later(self) -> None:
+        """The check of the start, in a worker (WIN42-02): the window answers while `dot` is
+        asked (two tries of up to 2 s each when it does not answer). The card says nothing about
+        Graphviz until the answer comes; the Preview checks for itself in its worker."""
+        self.graphviz_asked += 1
+        self.graphviz_jobs.start(self.graphviz_asked, GRAPHVIZ_CHECK_S)
+
+    def _graphviz_answered(self, number: int, found: str, text: str) -> None:
+        if number == self.graphviz_asked:  # else a check asked since has answered or will
+            self._graphviz_found(found, text)
+
+    def _graphviz_found(self, found: str, text: str) -> bool:
+        ok = found == graphviz_check.READY
+        self.graphviz_checked = ok
+        self.start_card.set_graphviz(ok, text)
         return ok
 
     def show_project_report(self) -> ProjectReportDialog:

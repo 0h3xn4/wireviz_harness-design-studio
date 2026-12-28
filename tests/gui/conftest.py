@@ -326,8 +326,9 @@ def window(qtbot: object, monkeypatch: pytest.MonkeyPatch) -> Iterator[MainWindo
     """An empty main window at 1440 x 900, shown. Unsaved work (and pasted rows that wait) is
     discarded at the end.
 
-    The window asks whether Graphviz runs (`dot -V`, in the GUI thread) a moment after it opens.
-    Here it asks at once, so that the question is answered while the window is set up: started
+    The window asks whether Graphviz runs (`dot -Tsvg`, in a worker since WIN42-02) a moment
+    after it opens. Here it asks at once and waits for the answer, so that the question is
+    answered while the window is set up: started
     later it fell into the first wait of the test, and on a busy Windows runner the start of `dot`
     took most of a 3 s `qtbot.waitUntil` (test_an_edit_checks_again_and_keeps_the_selected_finding
     timed out with the check of the edit due)."""
@@ -336,6 +337,8 @@ def window(qtbot: object, monkeypatch: pytest.MonkeyPatch) -> Iterator[MainWindo
     win.resize(*SCREEN)
     win.show()
     QApplication.processEvents()
+    # the check runs in a worker (WIN42-02): its answer is in before the test starts
+    qtbot.waitUntil(lambda: win.graphviz_checked is not None, timeout=15_000)  # type: ignore[attr-defined]
     yield win
     win.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     win.ask_waiting_rows = lambda _n: True  # type: ignore[method-assign]

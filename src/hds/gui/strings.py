@@ -3915,6 +3915,9 @@ PROP_CHANGE_TIP: Final = (
     "Move a link of the current harness to another one, keep it alone, or merge two harnesses "
     "(also the menu of a row)"
 )
+#: the name of the Change… menu of a row: without one NVDA read "Harness Design Studio, window"
+#: (WIN42-07)
+PROP_CHANGE_MENU: Final = "Change {name}"
 PROP_MOVE: Final = "Move {link} to"
 PROP_MOVE_NEW: Final = "a harness of its own"
 PROP_ALONE: Final = "Keep {link} alone"
