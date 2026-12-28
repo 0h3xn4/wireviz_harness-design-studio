@@ -260,6 +260,7 @@ from hds.block_outputs.placement import (
     subsystem_view,
 )
 from hds.block_outputs.render import DRAWING_SUFFIXES, PNG_SCALE, png, raster, svg
+from hds.block_outputs.router import quick_lines
 
 __all__ = [
     "AIR",
@@ -431,6 +432,7 @@ __all__ = [
     "pdf_page",
     "pdf_string",
     "png",
+    "quick_lines",
     "raster",
     "reqs_text",
     "shared_tracks",
