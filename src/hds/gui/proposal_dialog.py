@@ -239,6 +239,20 @@ class CompareDialog(QDialog):
         self.accept()
 
 
+def export_path(name: str, chosen: str) -> Path:
+    """The file of Export… for the `name` typed and the filter `chosen`: the JSON filter with the
+    suggested `.txt` name wrote text into a file meant for a script (PROP6-09), so JSON gives a
+    `.json` name; a name typed with `.json` stays JSON under any filter."""
+    path = Path(name)
+    if chosen.startswith("JSON") and path.suffix.lower() != ".json":
+        path = (
+            path.with_suffix(".json")
+            if path.suffix.lower() == ".txt"
+            else path.with_name(path.name + ".json")
+        )
+    return path
+
+
 class _Parts(QWidget):
     """The parts of the panel in its scroll area: only as high as they need at the least, so
     that the scroll area gives the room of a low screen to the table of the proposal (its
@@ -273,9 +287,13 @@ class ProposePanel(QWidget):
         show_links: Callable[[list[str]], None] | None = None,
         create: Callable[[list[Row]], list[str] | None] | None = None,
         parent: QWidget | None = None,
+        goals: tuple[tuple[str, ...], int | None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("block_propose_harnesses")
+        # the goals ticked in their order and the most plugs of the panel closed before, which
+        # come before those of the team (PROP6-03)
+        self._goals_before = goals
         self.setAccessibleName(S.PROP_TITLE)
         self.folder, self.diagram, self.facts = folder, diagram, facts
         self.on_create = create
@@ -284,6 +302,13 @@ class ProposePanel(QWidget):
         self.created: tuple[str, ...] = ()
         self.created_rows: list[Row] | None = None  # the rows of the last Create (the tests)
         self._creating = False  # Create writes: the editor follows, the proposal stays
+        # new facts came while Create ran but nothing was written (the diagram had changed
+        # since the proposal): Create asks for the proposal of the diagram of now (PROP6-01)
+        self._facts_came = False
+        self._kept_diagram: Diagram | None = None  # the diagram of the proposal created
+        # the diagram changed after Create: the proposal shown is of the diagram before, and
+        # Diagram > Propose harnesses… proposes again (PROP6-05)
+        self.outdated = False
         self.held = ""  # why no proposal can be worked out now (the diagram has errors)
         self.team = facts.team  # the goals of config/proposal.json now (D7)
         self.team_saved = False  # Save for team wrote the goals shown: the note says so
@@ -316,6 +341,8 @@ class ProposePanel(QWidget):
         self.body.setWidget(inner)
         self.body.setWidgetResizable(True)
         self.body.setFrameShape(QFrame.Shape.NoFrame)
+        # no Tab stop of its own: a screen reader said only "Side panel" there (PROP6-07)
+        self.body.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         outer.addWidget(self.body, 1)
         # the heading names the folder; what the panel does is its tooltip and the description
         # of the panel, so that a laptop screen keeps room for the proposal (HF10-13)
@@ -505,6 +532,7 @@ class ProposePanel(QWidget):
         self.ok.setToolTip(S.PROP_CREATE_TIP)
         self.close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
         self.close_button.setObjectName("propose_close")
+        set_text(self.close_button, S.PROP_CLOSE)
         self.close_button.setToolTip(S.PROP_CLOSE_TIP)
         self.change = buttons.addButton(S.PROP_CHANGE, QDialogButtonBox.ButtonRole.ActionRole)
         self.change.setObjectName("propose_change")
@@ -577,6 +605,10 @@ class ProposePanel(QWidget):
                 return True
         return super().eventFilter(watched, event)
 
+    def kept_goals(self) -> tuple[tuple[str, ...], int | None]:
+        """The goals ticked in their order and the most plugs, for the next panel."""
+        return tuple(self.ticked_goals()), self.max_plugs.value() or None
+
     def close_panel(self) -> None:
         """Close: the editor takes the panel away (nothing is written)."""
         self.jobs.wait()  # no answer comes back into a panel taken away
@@ -585,10 +617,21 @@ class ProposePanel(QWidget):
     def set_facts(self, diagram: Diagram, facts: ProjectFacts) -> None:
         """The diagram or the harnesses of the folder changed beside the panel (a link drawn,
         a harness saved): a new proposal for them. A proposal that was created stays shown
-        until the person changes it (HF10-20); the next change works on these facts."""
+        until the person changes it (HF10-20); the next change works on these facts, and a
+        change of the diagram says that it is of the diagram before (PROP6-05). Facts that come
+        while Create runs ask for a new proposal once it wrote nothing (PROP6-01)."""
         self.diagram, self.facts = diagram, facts
         self.held = ""
-        if self.created or self._creating:
+        if self._creating:
+            self._facts_came = True
+            return
+        if self.created:
+            # an error line of a diagram fixed again goes, and Export… is back (PROP6-06)
+            self._error("")
+            self.export_button.setEnabled(self.proposal is not None)
+            if diagram is not self._kept_diagram and not self.outdated:
+                self.outdated = True
+                self._show_kept()
             return
         self.refresh()
 
@@ -677,6 +720,13 @@ class ProposePanel(QWidget):
         if problem:
             self.save_team.setEnabled(False)
             self.save_team.setToolTip(S.PROP_SAVE_TEAM_OFF)
+        if self._goals_before is not None:  # the goals of the panel closed before (PROP6-03)
+            ticked, most = self._goals_before
+            self.max_plugs.blockSignals(True)
+            self.max_plugs.setValue(min(most or 0, MAX_PLUGS_TOP))
+            self.max_plugs.blockSignals(False)
+            self.set_goals(tuple(g for g in ticked if g in GOALS))
+            return
         if team is None:
             self.set_goals(())
             return
@@ -1045,6 +1095,8 @@ class ProposePanel(QWidget):
         p = self.proposal
         if p is None or item.column() != self.COL_NAME or item.row() >= len(p.rows):
             return
+        if self.created:  # the rows are those of the files written (PROP6-04)
+            return
         r = p.rows[item.row()]
         self.names[r.key] = item.text().strip()
         tick = item.checkState() == Qt.CheckState.Checked
@@ -1241,13 +1293,20 @@ class ProposePanel(QWidget):
                 return False
         all_rows = self.rows()
         self._creating = True
+        self._facts_came = False
+        kept = self.diagram  # the diagram the proposal shown was worked out for
         try:
             names = [r.name for r in rows] if self.on_create is None else self.on_create(all_rows)
         finally:
             self._creating = False
         if not names:
+            if self._facts_came and not self.held:
+                # the diagram had changed: the editor gave its facts, so the proposal is worked
+                # out again now, as the status bar says, and Create waits for it (PROP6-01)
+                self.refresh()
             return False
         self.created_rows = all_rows
+        self._kept_diagram = kept
         self._keep(tuple(names))
         return True
 
@@ -1257,15 +1316,40 @@ class ProposePanel(QWidget):
         if names == self.created:
             return
         self.created = names
+        self.outdated = False
         if names:
-            text = S.PROP_KEPT.format(names=", ".join(names))
-            self.kept.setText(text)
-            self.kept.setVisible(True)
-            announce(self.kept, text)
+            self._show_kept()
         else:
+            self._kept_diagram = None
             self.kept.setText("")
             self.kept.setVisible(False)
+        self._lock_rows(bool(names))
         self._count()
+
+    def _show_kept(self) -> None:
+        """The line of the harnesses created from the proposal shown, and whether the diagram
+        changed since (PROP6-05)."""
+        names = ", ".join(self.created)
+        text = (S.PROP_KEPT_OUTDATED if self.outdated else S.PROP_KEPT).format(names=names)
+        self.kept.setText(text)
+        self.kept.setVisible(True)
+        announce(self.kept, text)
+
+    def _lock_rows(self, locked: bool) -> None:
+        """After Create the names, ticks and kinds of the rows are those of the files written:
+        they cannot be changed until the person changes the proposal, so that Export… records
+        what was created (PROP6-04)."""
+        edit = Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEditable
+        self.table.blockSignals(True)
+        for n in range(self.table.rowCount()):
+            item = self.table.item(n, self.COL_NAME)
+            if item is not None:
+                flags = item.flags()
+                item.setFlags(flags & ~edit if locked else flags | edit)
+            kind = self.table.cellWidget(n, self.COL_KIND)
+            if kind is not None:
+                kind.setEnabled(not locked)
+        self.table.blockSignals(False)
 
     # ---- Export… (HF10-20, decision D4) --------------------------------------------------------
     def record(self, as_json: bool = False) -> str:
@@ -1307,10 +1391,10 @@ class ProposePanel(QWidget):
     def ask_path(self) -> Path | None:
         """Where Export… writes (a test seam): a text file in the project folder by default."""
         start = self.folder / S.PROP_EXPORT_FILE
-        name, _f = QFileDialog.getSaveFileName(
+        name, chosen = QFileDialog.getSaveFileName(
             self, S.PROP_EXPORT_TITLE, str(start), S.PROP_EXPORT_FILTER
         )
-        return Path(name) if name else None
+        return export_path(name, chosen) if name else None
 
     def confirm(self, text: str) -> bool:
         """Ask before Create while box connectors are still to choose (a test seam)."""

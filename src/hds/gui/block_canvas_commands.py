@@ -152,7 +152,7 @@ class CanvasCommands(EditorBase):
 
         name = self.diagram.free_name(self.types.block_type(kind).new_name)
         if self.apply(edit, S.BLK_UNDO_ADD.format(name=name), [item_key("block", name)]):
-            self.properties.focus_name()
+            self.name_focus()
             return made[0]
         return None
 
@@ -165,7 +165,7 @@ class CanvasCommands(EditorBase):
             S.BLK_UNDO_ADD.format(name=name),
             [item_key("subsystem", name)],
         ):
-            self.properties.focus_name()
+            self.name_focus()
             return name
         return None
 
@@ -181,7 +181,7 @@ class CanvasCommands(EditorBase):
         ):
             return None
         self.show_message(S.BLK_LINKED.format(id=iid, a=a, b=b))
-        self.properties.focus_name()
+        self.name_focus()
         return iid
 
     def tied_link_ids(self) -> set[str]:
@@ -288,7 +288,7 @@ class CanvasCommands(EditorBase):
             return None
         block, iid = made[-1]
         self.show_message(S.BLK_ADDED_LINKED.format(name=block, id=iid, block=source))
-        self.properties.focus_name()
+        self.name_focus()
         return block
 
     def add_bend_at_menu(self) -> None:

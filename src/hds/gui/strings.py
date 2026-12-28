@@ -3955,14 +3955,26 @@ PROP_CREATE_TIP: Final = (
     "Write the ticked harnesses: end connectors from the library devices and no wires, as New "
     "harnesses… makes them. No file is overwritten, and no built harness is changed."
 )
+# Alt+O: Tab after Export… took 23 steps to Close (PROP6-08)
+PROP_CLOSE: Final = "Cl&ose"
 PROP_CLOSE_TIP: Final = (
-    "Take the proposal away and show the Properties again; nothing is written. Esc goes back "
-    "to the diagram and keeps the proposal."
+    "Take the proposal away and show the Properties again; nothing is written, and the goals "
+    "stay for the next time. Esc goes back to the diagram and keeps the proposal."
+)
+#: Enter on the canvas or a double-click on a block while the panel shows (PROP6-03)
+PROP_BEHIND: Final = (
+    "Propose harnesses stays open behind the Properties, with its goals: Diagram > Propose "
+    "harnesses… brings it back."
 )
 #: after Create: the proposal stays shown (HF10-20)
 PROP_KEPT: Final = (
     "Created {names} from this proposal. It stays here until you change it; Export… keeps it "
     "for the review."
+)
+#: after Create, once the diagram changed (PROP6-05)
+PROP_KEPT_OUTDATED: Final = (
+    "Created {names} from this proposal. The diagram changed since: Export… keeps this "
+    "proposal for the review, Diagram > Propose harnesses… proposes again."
 )
 # Export… of the proposal: a record for the review (HF10-20, decision D4)
 PROP_EXPORT: Final = "E&xport…"
@@ -3989,7 +4001,9 @@ PROP_ERRORS: Final = "No proposal: the diagram has errors. Fix them first (Check
 PROP_CHANGED: Final = (
     "The diagram changed since the proposal: it is worked out again. Check it, then Create."
 )
-PROP_CLOSED: Final = "Propose harnesses closed. Diagram > Propose harnesses… opens it again."
+PROP_CLOSED: Final = (
+    "Propose harnesses closed. Diagram > Propose harnesses… opens it again, with the same goals."
+)
 # Add copies… of a block (R38, 5.3 REQ-EDIT-03)
 BLK_COPIES_TITLE: Final = "Add copies of {block}"
 BLK_COPIES_INTRO: Final = (

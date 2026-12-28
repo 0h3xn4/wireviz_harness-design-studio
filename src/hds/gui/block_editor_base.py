@@ -742,6 +742,18 @@ class EditorBase(QWidget):
         """The diagram or the status was shown again: Propose harnesses…, while it is open,
         follows (`HarnessCommands`)."""
 
+    def name_focus(self) -> None:
+        """A block or a link was added: the cursor into its Name in the Properties, when they
+        show. Not while Propose harnesses… takes their place: the field was hidden and typing
+        renamed the new link unseen (PROP6-03)."""
+        if self.side.currentIndex() == 0:
+            self.properties.focus_name()
+
+    def show_properties(self) -> None:
+        """Enter on the canvas, a double-click on a block: the cursor into the Name of the
+        Properties (`HarnessCommands` brings them back from behind Propose harnesses…)."""
+        self.properties.focus_name()
+
     def _selection(self) -> None:
         ids = self.selected_interfaces()
         self.actions_["new_harness"].setEnabled(bool(ids))
