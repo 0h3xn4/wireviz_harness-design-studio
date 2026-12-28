@@ -73,6 +73,19 @@ def back_text(back: block_edit.LinksBack | None) -> list[str]:
 
 
 class CanvasCommands(EditorBase):
+    # ---- the focus after an edit (PROP6-03) ---------------------------------------------------
+    def name_focus(self) -> None:
+        """A block or a link was added: the cursor into its Name in the Properties, when they
+        show. Not while Propose harnesses… takes their place: the field was hidden and typing
+        renamed the new link unseen (PROP6-03)."""
+        if self.side.currentIndex() == 0:
+            self.properties.focus_name()
+
+    def show_properties(self) -> None:
+        """Enter on the canvas, a double-click on a block: the cursor into the Name of the
+        Properties (`HarnessCommands` brings them back from behind Propose harnesses…)."""
+        self.properties.focus_name()
+
     # ---- edits -----------------------------------------------------------------------------
     def apply(
         self,

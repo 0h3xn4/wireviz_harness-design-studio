@@ -264,7 +264,7 @@ def test_a_laptop_shows_rows_of_the_proposal_and_the_lines_under_it(
     blocks, panel = _open(window, qtbot, plan)
     p = _settled(qtbot, panel)
     assert len(p.asks) >= 4 and len(p.rows) >= 8
-    qtbot.wait(20)  # the line above the proposal settles after the rows
+    qtbot.waitUntil(lambda: not panel._fit_timer.isActive())  # the line above the proposal
     table = panel.table
     port = table.viewport().rect()
     seen = [
@@ -279,9 +279,8 @@ def test_a_laptop_shows_rows_of_the_proposal_and_the_lines_under_it(
     panel.confirm = lambda _t: True  # type: ignore[method-assign]
     assert panel.create_ticked()
     assert panel.export(plan / "proposal.txt") is not None
-    QApplication.processEvents()
-    qtbot.wait(20)
-    for line in (panel.score, panel.kept, panel.others):
-        assert line.isVisible() and not line.visibleRegion().isEmpty(), line.objectName()
+    lines = (panel.score, panel.kept, panel.others)
+    # the lines area grows with its lines once the layout has run
+    qtbot.waitUntil(lambda: all(x.isVisible() and not x.visibleRegion().isEmpty() for x in lines))
     bottom = panel.ok.mapTo(window, panel.ok.rect().bottomLeft()).y()
     assert bottom <= window.height()
