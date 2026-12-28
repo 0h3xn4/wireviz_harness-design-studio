@@ -129,7 +129,7 @@ def test_the_worker_lets_the_window_thread_go_first_while_it_is_awake(
     def sample() -> None:  # from another thread, while the window thread waits for its timers
         while not stop.is_set():
             idle.append(fc._awake[0])
-            time.sleep(0.002)
+            stop.wait(0.002)
 
     QTimer.singleShot(100, lambda: seen.append(fc._awake[0]))
     QTimer.singleShot(250, loop.quit)
