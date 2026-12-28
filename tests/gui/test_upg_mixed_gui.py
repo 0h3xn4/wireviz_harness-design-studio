@@ -153,3 +153,37 @@ def test_a_connector_that_gets_several_interface_names_says_what_older_seats_do(
     assert "Commas separate interface names" in notes
     assert notes.endswith(S.INTERFACE_LIST_OLDER_DEVICE)
     assert _interface_notes([was], [was]) == ""
+
+
+def test_a_broken_types_json_says_to_fix_it_and_a_fix_takes_effect_on_the_next_try(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    """Fails before the R242 review: the message gave no next step for a file that no newer HDS
+    wrote, and a fixed file was only read again after the project was opened again."""
+    cfg = _config(tmp_path, future=False)
+    (cfg / "types.json").write_text("{ not json", encoding="utf-8")
+    window.set_config_dir(cfg)
+    status = window.statusBar().currentMessage()
+    assert status.startswith("config/types.json cannot be read")
+    assert "the other edits and Save work" in status and "Fix the file" in status
+    assert NEWER_HDS not in status and "after the update" not in status
+    # everything that does not take a name or a choice from the types goes on
+    window.store.apply("set-up", lambda d: d.add_connector("J1", "1"))
+    window.store.apply("set-up", lambda d: d.add_connector("J2", "1"))
+    window.store.apply("wire", lambda d: d.add_wire(("J1", "1"), ("J2", "1")))
+    window.store.apply("rename", lambda d: d.rename_connector("J2", "J3"))
+    assert window.add_splice() is None
+    assert window.save_as(tmp_path / "h.yml") and (tmp_path / "h.yml").is_file()
+    assert sorted(window.store.doc.connectors) == ["J1", "J3"]
+    # the file fixed in an editor: the next Add splice reads it again and takes the team prefix
+    _config(tmp_path, future=False)
+    assert window.add_splice() == "SP1"
+    assert window.types_problem is None
+
+
+def test_a_types_json_of_a_newer_hds_says_to_try_again_after_the_update(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    window.set_config_dir(_config(tmp_path, future=True))
+    status = window.statusBar().currentMessage()
+    assert NEWER_HDS in status and "after the update" in status and "Fix the file" not in status

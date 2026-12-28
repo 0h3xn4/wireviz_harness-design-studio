@@ -4151,8 +4151,12 @@ TYPES_UNREADABLE: Final = "config/types.json cannot be read: {error}"
 #: the status line of the Harness tab while config/types.json cannot be read, and the refusal of
 #: each edit that takes a name or a choice from it (UPG-09)
 TYPES_UNREADABLE_EDITS: Final = (
-    "config/types.json cannot be read, so new splices and joints, kinds, terminations and "
-    "pigtail codes wait until it can: {error}"
+    "config/types.json cannot be read: {error} Until it can, new splices and joints, kinds, "
+    "terminations and pigtail codes wait; the other edits and Save work. {todo}"
+)
+TYPES_TODO_UPDATE: Final = "Try the refused action again after the update."
+TYPES_TODO_FIX: Final = (
+    "Fix the file (or undo its last change in Git), then try the refused action again."
 )
 TYPES_SAVE_FIRST: Final = (
     "The block diagram could not be saved, so its types cannot change now (a rename changes "

@@ -55,6 +55,7 @@ from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
 from hds.gui.window_base import WindowBase
 from hds.gui.yaml_words_note import ask_quote_words
 from hds.meta import MetaError, meta_path_for
+from hds.newer_files import says_newer
 from hds.signal_names import BUILT_IN, Naming, naming_of
 from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc
@@ -987,7 +988,10 @@ def types_or_problem(config_dir: Path | None) -> tuple[Types, str | None]:
     try:
         return project_types(config_dir), None
     except ConfigError as exc:
-        return SHIPPED, S.TYPES_UNREADABLE_EDITS.format(error=exc)
+        error = str(exc).rstrip()
+        error = error if error.endswith((".", "?", "!")) else f"{error}."
+        todo = S.TYPES_TODO_UPDATE if says_newer(error) else S.TYPES_TODO_FIX
+        return SHIPPED, S.TYPES_UNREADABLE_EDITS.format(error=error, todo=todo)
 
 
 def nothing_to_save(path: Path, store: DocStore, waiting: int, held: Sequence[str]) -> str:

@@ -199,7 +199,7 @@ class MainWindow(WindowActions):
         # why config/types.json cannot be read (UPG-09): the edits that name things from it wait
         self.types_problem: str | None = None
         self.session_ending = False  # True while the questions of a session end are up (UPG-16)
-        self.store.types_problem = lambda: self.types_problem
+        self.store.types_problem = self._types_problem_now
         self.roles = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
         # the direction words and pin table headings of naming.json (R104 TPL-05)
         self.pin_words: Words = built_in_words()
@@ -554,6 +554,14 @@ class MainWindow(WindowActions):
         self.git_label.setText(S.LAST_COMMIT.format(author=author) if author else "")
         self.git_label.setToolTip(S.LAST_COMMIT_TIP if author else "")
         return author
+
+    def _types_problem_now(self) -> str | None:
+        """Why config/types.json cannot be read, asked by an edit that needs the types: the file
+        is read again first, so that the edit goes on once the file was fixed (or a newer HDS
+        wrote it and was undone) without opening the project again (UPG-09)."""
+        if self.types_problem is not None:
+            self.load_parts()
+        return self.types_problem
 
     def _edited(self) -> None:
         """The document changed: a message of an earlier action (an error that was solved) goes;
