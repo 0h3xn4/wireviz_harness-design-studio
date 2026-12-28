@@ -596,6 +596,7 @@ class HarnessCommands(CanvasCommands):
             # project opened (LAG4-04: the window held 0.65-1.1 s after a save of one of 400
             # harnesses on a Windows runner, most of it the comparison of the whole project)
             self.read_beside(self.diagram)
+            self._update_head()  # the head says that the status follows (PR919-02)
             return
         self.read_harnesses()
         if self._views_key == self._shown_key and self.views is not None:

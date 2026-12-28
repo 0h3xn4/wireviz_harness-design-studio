@@ -345,7 +345,6 @@ def test_a_command_right_after_a_save_in_a_big_project_waits_for_the_new_reading
     made = editor.new_harnesses(rows=[r if r is one else replace(r, tick=False) for r in rows])
     assert [p.name for p in made] == [f"{one.name}.yml"]
     assert editor.reading_harnesses()
-    editor._update_head()
     assert S.BLK_STATUS_READING in editor.counts.text()
     assert " done, " not in editor.counts.text()  # the counts of before are not shown
     link = editor.diagram.interface(one.interface)
