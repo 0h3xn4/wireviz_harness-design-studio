@@ -115,6 +115,27 @@ def test_no_line_behind_a_block_and_no_shared_track(generated: Diagram) -> None:
         assert shared_tracks(diagram) == []
 
 
+def test_a_full_channel_shares_no_track() -> None:
+    """A generated project of 24 blocks and 50 links: more lines want the channel between the
+    first two rows of blocks than fit 7 px apart. The lines that do not fit are routed again on
+    lanes every 7 px, so none lies on the track of another (it would read as one link with a
+    T-junction, HF3-09); before, 22 pairs of lines shared a track there."""
+    here = str(ROOT / "tests")
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import project_generator as gen
+
+    data = gen.diagram(gen.Size(blocks=24, subsystems=3, harnesses=50, pairs=0, open=0))
+    data["lines"] = "right-angle"
+    diagram = blocks_from_text(Path("system.blocks.yaml"), yaml.safe_dump(data, sort_keys=False))
+    routes._MEMO.clear()
+    assert shared_tracks(diagram) == []
+    boxes = layout(diagram)
+    blocks = [boxes[b.name] for b in diagram.blocks]
+    for line, pts in _points(diagram).items():
+        assert not any(_run_hides(r, b) for r in _runs(pts) for b in blocks), line
+
+
 def test_lines_away_from_a_moved_block_stay(generated: Diagram) -> None:
     routes._MEMO.clear()
     before = _points(generated)

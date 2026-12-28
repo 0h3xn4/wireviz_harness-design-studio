@@ -21,8 +21,9 @@ Each right-angle line is made in two steps, and each step looks only near the li
    least step that keeps it off the blocks; each line has a track offset of its own (by its
    id), so that lines that do not see each other mostly take other tracks. Where no way of the
    line fits, runs may lie half as near (`_LOOSE`); where that does not fit either, the line is
-   routed as `_Router` routes it, with the lines placed before it in view. Only lines that meet
-   move.
+   routed as `_Router` routes it, with the lines placed before it in view, and where it then
+   still lies on the track of another line (a full channel), once more on lanes every `NEAR`.
+   Only lines that meet move.
 
 The same file always gives the same lines: nothing depends on the order of edits or on what was
 drawn before (`_MEMO` holds only what the inputs of a way decide). The router of 6.42 and before
@@ -114,7 +115,8 @@ class _Index:
 
 
 class _LocalRouter(_Router):
-    """`_Router` among the boxes near one line, its grid's lanes inside `bounds` only."""
+    """`_Router` among the boxes near one line, its grid's lanes inside `bounds` only: one
+    `LEG` beside each block, and with `pitch` also every `pitch` (a full channel)."""
 
     def __init__(
         self,
@@ -125,6 +127,7 @@ class _LocalRouter(_Router):
     ) -> None:
         super().__init__(blocks, heads, frames)
         self.bounds = bounds
+        self.pitch = 0.0
 
     def _grid(self, a: Box, b: Box, d: float) -> list[Any]:
         starts, goals = self._stubs(a, d), self._stubs(b, d)
@@ -135,6 +138,11 @@ class _LocalRouter(_Router):
         for box in self.blocks:  # one lane beside each side: step 2 spreads the lines
             values[0].update((box.x - LEG, box.x + box.width + LEG))
             values[1].update((box.y - LEG, box.y + box.height + LEG))
+        if self.pitch:
+            for k in range(math.ceil(x0 / self.pitch), math.floor(x1 / self.pitch) + 1):
+                values[0].add(k * self.pitch)
+            for k in range(math.ceil(y0 / self.pitch), math.floor(y1 / self.pitch) + 1):
+                values[1].add(k * self.pitch)
         xs_all = {v for v in values[0] if x0 <= v <= x1}
         ys_all = {v for v in values[1] if y0 <= v <= y1}
         for *_, q, _ in (*starts, *goals):
@@ -357,6 +365,14 @@ class _Apart:
                     return False
         return True
 
+    def _shares(self, pts: Sequence[tuple[float, float]]) -> bool:
+        """True when a run of `pts` lies on the track of a line placed before it."""
+        gap, self.gap = self.gap, SHARED_GAP
+        try:
+            return not all(self._run_ok(r) for r in _runs(pts))
+        finally:
+            self.gap = gap
+
     def _first_bad(
         self, pts: list[tuple[float, float]], ends: tuple[tuple[Box, str], tuple[Box, str]]
     ) -> int:
@@ -404,10 +420,12 @@ class _Apart:
                 return False
         return True
 
-    def _reroute(self, pa: Box, pb: Box, d: float) -> list[tuple[float, float]] | None:
+    def _reroute(
+        self, pa: Box, pb: Box, d: float, pitch: float = 0.0
+    ) -> list[tuple[float, float]] | None:
         """The line routed again as `_Router` routes it, among what lies near its two blocks,
         with the lines placed before it near them in view (when moving runs aside does not
-        help)."""
+        help); with `pitch`, on lanes every `pitch` too (a channel full of lines)."""
         m = self.margin
         x0, y0 = min(pa.x, pb.x) - m, min(pa.y, pb.y) - m
         x1 = max(pa.x + pa.width, pb.x + pb.width) + m
@@ -415,6 +433,7 @@ class _Apart:
         near = (x0 - _KNOWN, y0 - _KNOWN, x1 + _KNOWN, y1 + _KNOWN)
         nb = self.blocks.meet(*near)
         router = _LocalRouter(nb, self.heads.meet(*near), self.frames.meet(*near), (x0, y0, x1, y1))
+        router.pitch = pitch
         for flat, at, lo, hi in self.tracks.runs:
             if flat and y0 - _KNOWN <= at <= y1 + _KNOWN and lo <= x1 and hi >= x0:
                 router.tracks.add((flat, at, lo, hi))
@@ -492,6 +511,15 @@ class _Apart:
                     self.gap = NEAR
                 if not self._hides(found) or self._hides(pts):
                     pts, ends = found, ends_of(found)
+            if self._shares(pts):
+                # still on the track of another line (it would read as one link with a
+                # T-junction, HF3-09): the channel is full; route it once more on lanes every
+                # `NEAR`, and take that if it shares no track and hides no more blocks
+                other = self._reroute(pa, pb, d, NEAR)
+                if other is not None and len(other) >= 2:
+                    found = self._nudge(other, ends_of(other))
+                    if not self._shares(found) and (not self._hides(found) or self._hides(pts)):
+                        pts, ends = found, ends_of(found)
         for run in _runs(pts):
             self.tracks.add(run)
         r = _runs(pts)
