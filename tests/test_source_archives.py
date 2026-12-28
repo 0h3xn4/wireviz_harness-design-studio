@@ -463,3 +463,12 @@ def test_the_release_build_and_the_package_job_make_the_source_archives() -> Non
         assert "--only-upgrade $upgradable" in text
     assert "source-$p\\.tar$" in check
     assert "-source-linux.tar" in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_the_readme_names_the_tag_with_the_build_scripts() -> None:
+    """LIC-12: the sdist holds src/ and tests/, not tools/ and packaging/, which build the frozen
+    packages and belong to the corresponding source; the README says where they are."""
+    for platform in ("linux", "windows"):
+        text = S.readme(S.Plan("9.1.0", platform, "6.12.1", [], []))
+        assert "tools/, packaging/" in text
+        assert f"{S.PROJECT_URL}/tree/v9.1.0" in text
