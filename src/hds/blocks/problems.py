@@ -119,7 +119,7 @@ def _interface_problems(d: _Structure) -> Iterator[Problem]:
                 )
 
 
-class DeviceNames(tuple[str, ...]):
+class DeviceNames(list[str]):
     """The device names of a connector library, in its order, and the devices whose file is
     there but cannot be read, with the reason (`unreadable`): the check then says that file
     cannot be read, not that the library has no such device (UPG-12: a person looked for a
@@ -127,12 +127,11 @@ class DeviceNames(tuple[str, ...]):
 
     unreadable: dict[str, str]
 
-    def __new__(
-        cls, names: Iterable[str] = (), unreadable: Mapping[str, str] | None = None
-    ) -> DeviceNames:
-        out = super().__new__(cls, names)
-        out.unreadable = dict(unreadable or {})
-        return out
+    def __init__(
+        self, names: Iterable[str] = (), unreadable: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(names)
+        self.unreadable = dict(unreadable or {})
 
     def __bool__(self) -> bool:
         """A library whose only device files cannot be read is still a library to check."""
