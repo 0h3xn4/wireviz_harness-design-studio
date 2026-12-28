@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QStyle,
     QToolButton,
     QTreeWidget,
@@ -442,39 +441,70 @@ def _fade(tree: QTreeWidget) -> QGraphicsOpacityEffect:
     return fade
 
 
-class _TextArea(QScrollArea):
-    """The scroll area of a `TextDialog`: as wide as its text label wants and as high as the
-    word-wrapped text needs, up to the height of the screen. A vertical scroll bar shows only
-    when the screen is too low for the text (a large text size, such as 200 %)."""
+class TextView(QPlainTextEdit):
+    """The text of a `TextDialog` as a read-only text field with a caret: a screen reader reads
+    it line by line with the arrows and again whenever the person wants, not once as static text
+    when the window opens (A11Y4-09: the About text with the credits and the disclaimer is about
+    1,900 characters). Plain text: no HTML, no picture, no link. A line of about 70 characters;
+    as high as the word-wrapped text needs, up to three quarters of the screen, so that a
+    vertical scroll bar shows only when the screen is too low for the text (a large text size,
+    such as 200 %)."""
 
-    def __init__(self, label: QLabel) -> None:
+    def __init__(self, name: str, text: str) -> None:
         super().__init__()
-        self.label = label
-        self.setWidget(label)
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setReadOnly(True)
+        self.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByKeyboard
+            | Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.setTabChangesFocus(True)
+        self.setAccessibleName(name)
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setPlainText(text)
         bar = self.verticalScrollBar().sizeHint().width()
-        self.setMinimumWidth(label.minimumWidth() + bar)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 70 + bar + self._frame())
+
+    def _frame(self) -> int:
+        """The room of the frame, the margins and the padding of the theme, across."""
+        margins = self.contentsMargins()
+        doc = int(self.document().documentMargin())
+        return margins.left() + margins.right() + 2 * doc
+
+    def text(self) -> str:
+        return self.toPlainText()
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
+        self.setPlainText(text)
+
+    def _need(self, width: int) -> int:
+        """The height that the whole text needs at the width `width`."""
+        bar = self.verticalScrollBar().sizeHint().width()
+        inner = max(1, width - self._frame() - bar)
+        rect = self.fontMetrics().boundingRect(
+            QRect(0, 0, inner, 1 << 20), int(Qt.TextFlag.TextWordWrap), self.toPlainText()
+        )
+        margins = self.contentsMargins()
+        doc = int(self.document().documentMargin())
+        return rect.height() + margins.top() + margins.bottom() + 2 * doc + 2
 
     def sizeHint(self) -> QSize:
-        label = self.label
         width = self.minimumWidth()
-        need = label.heightForWidth(label.minimumWidth()) + 2 * self.frameWidth()
         # the rest of the dialog needs room too, on this screen and on the lowest screen that
         # the Workbench supports (1440 x 900, REQ-GUI-23)
         room = SMALLEST_SCREEN_HEIGHT
         screen = self.screen()
         if screen is not None:
             room = min(room, screen.availableGeometry().height())
-        return QSize(width, min(need, room * 3 // 4))
+        return QSize(width, min(self._need(width), room * 3 // 4))
 
     def minimumSizeHint(self) -> QSize:
-        return QSize(self.minimumWidth(), self.label.fontMetrics().height() * 4)
+        return QSize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 4)
 
 
 class TextDialog(Dialog):
-    """A short text (Getting started, About). The text scrolls when the screen is too low for it."""
+    """A short text (Getting started, About) in a read-only text field (`TextView`) that has the
+    focus. The text scrolls when the screen is too low for it."""
 
     def __init__(
         self,
@@ -484,22 +514,18 @@ class TextDialog(Dialog):
         buttons: Sequence[QPushButton] = (),
     ) -> None:
         super().__init__(title, parent)
-        self.text = note_label(text)
-        # plain text: Qt shows no HTML, so the text cannot load an image or open a link
-        self.text.setTextFormat(Qt.TextFormat.PlainText)
-        self.text.setOpenExternalLinks(False)
-        # a line of about 70 characters; a width in characters follows the font and the scale
-        self.text.setMinimumWidth(self.text.fontMetrics().averageCharWidth() * 70)
-        self.area = _TextArea(self.text)
-        self.box.addWidget(self.area, 1)
+        self.text = TextView(title, text)
+        self.area = self.text  # the part that scrolls
+        self.box.addWidget(self.text, 1)
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(*buttons, close))  # `buttons`: before Close
         close.setDefault(True)  # a text only: Enter closes it (A11Y-09)
         self.close_button = close
+        self.text.setFocus()
 
     def fit_height(self) -> None:
-        """As high as the text needs (the size hint of the scroll area), up to the screen."""
+        """As high as the text needs (the size hint of the text field), up to the screen."""
         layout = self.layout()
         screen = self.screen()
         if layout is None or screen is None:
