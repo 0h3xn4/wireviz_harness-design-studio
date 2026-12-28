@@ -102,6 +102,8 @@ __all__ = [
     "propose",
     "propose_for",
     "read_facts",
+    "record_dict",
+    "record_text",
     "wrong_choices",
 ]
 
@@ -554,7 +556,8 @@ def _result_text(goal: str, value: int, settings: Settings) -> str:
 
 def _unchecked(goal: str, inputs: Inputs) -> str:
     """Why `goal` cannot be judged here ("": it can)."""
-    if goal != APART:
+    if goal != APART or not inputs.links:
+        # nothing left to propose: nothing to judge, so no "(not checked)" either (HF10-17)
         return ""
     if inputs.pairs is None:
         return inputs.pairs_why or "no reviewed config/segregation.json"
@@ -721,11 +724,7 @@ def propose(
         }
     )
     if bare:
-        notes.append(
-            f"{', '.join(bare)} name no library device, so HDS cannot know their connectors: "
-            "each harness gets a connector to fill in per link there. Choose the Library "
-            "device of a block in its Properties to let HDS find them."
-        )
+        notes.append(_no_device_note(bare))
     return Proposal(
         settings,
         tuple(rows),
@@ -735,6 +734,52 @@ def propose(
         tuple(results),
         tuple(notes),
     )
+
+
+def _no_device_note(blocks: Sequence[str]) -> str:
+    """`GPS has no library device, so HDS cannot know its connectors: …` (one block) or `CPU,
+    PSU have no library device, so … their connectors: …` (HF10-18: "GPS name no library
+    device")."""
+    one = len(blocks) == 1
+    has, its, them = ("has", "its", "it") if one else ("have", "their", "them")
+    return (
+        f"{', '.join(blocks)} {has} no library device, so HDS cannot know {its} connectors: "
+        f"each harness gets a connector to fill in per link there. Choose the Library device "
+        f"of a block in its Properties to let HDS find {them}."
+    )
+
+
+def record_text(
+    proposal: Proposal, folder: str, version: str, day: str, created: Sequence[str] = ()
+) -> str:
+    """The proposal as a record for a review (Export… of Propose harnesses, HF10-20, D4): what
+    it is for, the program and the day, the harnesses created from it, then the proposal as
+    `blocks propose` prints it (goals in order, rows with why and notes, the score)."""
+    head = [
+        f"Propose harnesses: {folder}",
+        f"Written by Harness Design Studio {version} on {day}.",
+    ]
+    if created:
+        head.append(f"Created from this proposal: {', '.join(created)}.")
+    else:
+        head.append("Nothing created from this proposal yet.")
+    return "\n".join([*head, "", proposal.text()]) + "\n"
+
+
+def record_dict(
+    proposal: Proposal, folder: str, version: str, day: str, created: Sequence[str] = ()
+) -> dict[str, Any]:
+    """The record of `record_text` as JSON: `format` `"hds-proposal"`, `version` `1`, `folder`,
+    `program`, `day`, `created`, then the keys of `blocks propose --json`."""
+    return {
+        "format": "hds-proposal",
+        "version": 1,
+        "folder": folder,
+        "program": f"Harness Design Studio {version}",
+        "day": day,
+        "created": list(created),
+        **proposal.to_dict(),
+    }
 
 
 def propose_for(diagram: Diagram, facts: ProjectFacts, settings: Settings) -> Proposal:

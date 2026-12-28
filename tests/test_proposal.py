@@ -398,7 +398,7 @@ def test_a_kind_the_project_does_not_name_is_chosen_not_guessed(tmp_path: Path) 
         "PSU (to fill in, IF-2)",
         "CPU (to fill in, IF-2)",
     )
-    assert any(n.startswith("CPU, PSU, TESTER name no library device") for n in p.notes)
+    assert any(n.startswith("CPU, PSU, TESTER have no library device") for n in p.notes)
 
 
 def test_an_end_not_known_counts_one_plug_per_link(plan: Path) -> None:
