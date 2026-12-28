@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from hds.example_copy import EXAMPLES
 from hds.gui import dialogs
@@ -139,7 +140,8 @@ def test_a_shield_on_the_old_pin_keeps_its_signal_and_role(
     table = window.wires
     assert table.edit_wire(("W2", 1), "From", "X1:5")
     assert table.pin_data_offer(("W2", 1), ("X1", "4"), ("X1", "5")) is None
-    qtbot.wait(100)  # an offer would come once the edit is over
+    for _ in range(3):  # an offer would come once the edit is over (a 0 ms timer)
+        QApplication.processEvents()
     assert asked == []
     doc = window.store.doc
     assert doc.signals("X1")["4"] == "SHLD" and "5" not in doc.signals("X1")
