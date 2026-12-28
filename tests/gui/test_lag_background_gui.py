@@ -98,9 +98,11 @@ def test_a_slow_diagram_is_drawn_in_the_worker(system: BlockEditor) -> None:
     assert obc is not None and obc.box is not None and (obc.box.x, obc.box.y) == (80, 60)
     assert canvas.selected == ["block:OBC"]
     assert canvas.drawing_follows()
-    # the lines of before until the new drawing comes; the block is at its new place at once
-    lines = [t for t in scene_state(system) if str(t[-1]).startswith("interface:")]
-    assert lines == [t for t in before if str(t[-1]).startswith("interface:")]
+    # the block is at its new place at once, and its lines with it (quick lines, LAG4-01); the
+    # line of the blocks that stay is the line of before until the new drawing comes
+    lines = [t for t in scene_state(system) if t[-1] == "interface:IF-3"]
+    assert lines and lines == [t for t in before if t[-1] == "interface:IF-3"]
+    assert set(canvas.quick_lines_shown()) == {"IF-1", "IF-2", "IF-4"}
     assert scene_state(system) != before
     assert canvas.viewport().cursor().shape() == Qt.CursorShape.BusyCursor  # it follows
     canvas.finish_drawing()

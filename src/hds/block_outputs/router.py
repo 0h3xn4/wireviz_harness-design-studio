@@ -6,7 +6,7 @@ around the blocks (`_Router`, `lines: right-angle`)."""
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from hds.block_outputs.base import (
@@ -103,6 +103,62 @@ def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Poi
             pts = _offset([pa.centre, pb.centre], d)
             pts = [_clip(pa, pts[0], pts[1]), _clip(pb, pts[1], pts[0])]
             out.append((i, pts, where))
+    return out
+
+
+def quick_lines(
+    diagram: Diagram,
+    boxes: dict[str, Box],
+    kept: Mapping[str, Sequence[Point]],
+    ids: Collection[str],
+) -> dict[str, Points]:
+    """The lines of the interfaces `ids` (whose two blocks are placed), made as `_lines` makes
+    them, but with the other lines as they were drawn before (`kept`: interface id -> its
+    points, jumps and all) in place of routing every line again: the System tab shows the lines
+    of a moved block at once while the whole drawing follows from its worker (LAG4-01: 12 s for
+    400 right-angle links on a Windows runner). These are not the lines of a fresh drawing; they
+    are never saved, exported or printed."""
+    out: dict[str, Points] = {}
+    pairs: dict[frozenset[str], list[Interface]] = {}
+    for i in diagram.interfaces:
+        if i.from_block != i.to_block and diagram.block(i.from_block) and diagram.block(i.to_block):
+            pairs.setdefault(frozenset(i.ends), []).append(i)
+    square = diagram.lines == RIGHT_ANGLE
+    router = _Router(
+        [boxes[b.name] for b in diagram.blocks if b.name in boxes],
+        [
+            Box(b.x, b.y, text_width(s.name, FRAME_SIZE) + 2 * FRAME_PAD, FRAME_HEAD)
+            for s in diagram.subsystems
+            if (b := boxes.get(s.name)) is not None
+        ],
+        [boxes[s.name] for s in diagram.subsystems if s.name in boxes],
+    )
+    if square:
+        for iid, pts in kept.items():
+            if iid in ids:
+                continue
+            for p, q in zip(pts, pts[1:], strict=False):  # the runs; not the arcs of a jump
+                if abs(p[0] - q[0]) < 1e-9 or abs(p[1] - q[1]) < 1e-9:
+                    router.tracks.add(_runs([p, q])[0])
+    for group in pairs.values():
+        for k, i in enumerate(group):
+            a, b = boxes.get(i.from_block), boxes.get(i.to_block)
+            if i.id not in ids or a is None or b is None:
+                continue
+            if i.route and diagram.has_layout():
+                if square:
+                    out[i.id] = _right_angle_route(a, b, i.route)
+                else:
+                    out[i.id] = [_edge_point(a, i.route[0]), *i.route, _edge_point(b, i.route[-1])]
+                continue
+            first, second = sorted((i.from_block, i.to_block))
+            pa, pb = boxes[first], boxes[second]
+            d = (k - (len(group) - 1) / 2) * SPREAD
+            if square and (routed := router.route(pa, pb, d)) is not None:
+                out[i.id] = routed
+                continue
+            pts = _offset([pa.centre, pb.centre], d)
+            out[i.id] = [_clip(pa, pts[0], pts[1]), _clip(pb, pts[1], pts[0])]
     return out
 
 

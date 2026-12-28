@@ -942,8 +942,9 @@ class EditorBase(QWidget):
 
     def harness_verification(self) -> Verification | None:
         """The harnesses of the folder against the diagram, also while Show is the plan (to
-        open the harness of a link); None while the diagram has errors."""
-        if self.verification is not None:
+        open the harness of a link); None while the diagram has errors. After a reading of the
+        worker (started by a save) not shown yet, of what it read (it is waited for, PR919-01)."""
+        if self.verification is not None and self._shown_key is not None:
             return self.verification
         if self._errors():
             return None

@@ -215,8 +215,8 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
         parts.append((harness_findings_text(found), 0))
     else:
         parts.append((S.BLK_PROBLEMS.format(**counts), 0))
-    if e.verification is None and e.model() is not None and e.reading_harnesses():
-        parts.append((S.BLK_STATUS_READING, 0))  # the status follows (R225)
+    if e.model() is not None and e.reading_harnesses():
+        parts.append((S.BLK_STATUS_READING, 0))  # the status follows (R225; after a save too)
     status = status_text(e)
     if status is not None:
         parts.append((status, 0))
@@ -234,8 +234,8 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
 
 def status_text(e: EditorBase) -> str | None:
     """The status counts of the links of the head ("380 done, 20 open, 0 with a problem"), None
-    while there is no status."""
-    if e.verification is None:
+    while there is no status or it is worked out again (after a save, PR919-02)."""
+    if e.verification is None or e.reading_harnesses():
         return None
     model = e.model()
     done, opened = e.verification.counts(model or None)
