@@ -181,14 +181,15 @@ def test_the_properties_stay_in_reach_and_close_keeps_the_goals(
     QApplication.processEvents()
     focus = window.focusWidget()
     assert focus is None or focus.isVisible()  # never a hidden field
-    assert not blocks.properties.if_name.hasFocus()
+    assert window.focusWidget() is not blocks.properties.if_name
     # Enter on the canvas: the Properties, the panel open behind them with its goals
     blocks.canvas.properties_requested.emit()
     QApplication.processEvents()
     assert blocks.side.currentIndex() == 0 and blocks.properties.isVisible()
     assert blocks.proposal_panel is panel
     assert "stays open behind the Properties" in window.statusBar().currentMessage()
-    qtbot.waitUntil(lambda: blocks.properties.if_name.hasFocus())
+    # the focus widget of the window: hasFocus needs an active window, which xcb does not promise
+    qtbot.waitUntil(lambda: window.focusWidget() is blocks.properties.if_name)
     assert blocks.properties.if_name.isVisible()
     # the menu brings the panel back as it was
     blocks.actions_["propose_harnesses"].trigger()
