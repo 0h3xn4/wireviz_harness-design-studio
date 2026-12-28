@@ -179,9 +179,12 @@ def highlight_marks(e: EditorBase, faint: Faint | None) -> ChangeMarks | None:
 
 
 #: the parts of the state line that give way first when it does not fit (VIS8-01), by rank:
-#: the highlight (its button and the status bar say it too), the values to fill in, the open
-#: harness. The state, the problems, the status counts and the tests always stay.
-HIGHLIGHT_PART, FILL_PART, OPEN_PART = 1, 2, 3
+#: the highlight (its button and the status bar say it too), the open harness (the Harness tab
+#: and the title say it too), then the values to fill in, which nothing else on the screen
+#: says (HF10-05: with a harness open, a short head showed `Open harness: W203.yml` and kept
+#: the count only in the tooltip). The state, the problems, the status counts and the tests
+#: always stay.
+HIGHLIGHT_PART, OPEN_PART, FILL_PART = 1, 2, 3
 
 
 def head_parts(e: EditorBase) -> list[tuple[str, int]]:

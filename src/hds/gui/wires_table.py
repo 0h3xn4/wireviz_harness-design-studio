@@ -51,6 +51,7 @@ from PySide6.QtCore import (
     QObject,
     QPersistentModelIndex,
     Qt,
+    QTimer,
 )
 from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
@@ -108,6 +109,10 @@ _DIGITS = re.compile(r"(\d+)")
 # theme tokens: a row with a problem, a row that waits, the hint in the new line
 BAD, WAITING, HINT = "diff.removed", "diff.changed", "text.muted"
 _Index = QModelIndex | QPersistentModelIndex
+
+
+# the pin data fields of the sidecar in the words of the Inspector (HF10-04)
+_PIN_WORDS = {"current_a": "current", "contact_part": "contact part"}
 
 
 def _end(text: str) -> tuple[str, str] | None:
@@ -749,6 +754,9 @@ class WiresTable(QWidget):
                 self.store.message.emit(f"{said} {note}" if note else said)
             return done
         types = self.store.types()
+        w = self.store.doc.wire(cable, wire)
+        end = (w.from_connector, w.from_pin) if column == "From" else (w.to_connector, w.to_pin)
+        left = None if end[0] is None else (str(end[0]), str(end[1]))
 
         def move(d: HarnessDoc) -> bool:
             done = self._move_wire(d, cable, wire, column, text)
@@ -761,7 +769,97 @@ class WiresTable(QWidget):
         )
         if moved is not None:
             self.store.message.emit(self._cell_done(cable, wire, column, text))
+            if column in ("From", "To") and left is not None:
+                self._offer_pin_data((cable, wire), left, _end(text))
         return moved is not None
+
+    # ---- the pin data of a moved wire end (HF10-04) -------------------------------------------
+    def pin_data_offer(
+        self, key: tuple[str, int], left: tuple[str, str], now: tuple[str, str] | None
+    ) -> str | None:
+        """The text of the offer to move the signal name and the pin data with a wire end that
+        moved from pin `left` to pin `now` of the same connector, or None when there is nothing
+        to offer: another connector (its contacts may differ), a new pin that has a signal name
+        or pin data of its own, an old pin with none, or one that another wire still uses."""
+        doc = self.store.doc
+        if now is None or now[0] != left[0] or now[1] == left[1] or left[0] not in doc.connectors:
+            return None
+        cid = left[0]
+        pins = doc.pins(cid)
+        if left[1] not in pins or now[1] not in pins:
+            return None
+        if not doc.pin_has_data(cid, left[1]) or doc.pin_has_data(cid, now[1]):
+            return None
+        if doc.wires_at(cid, left[1]):
+            return None
+        return self._pin_data_what(cid, left[1])
+
+    def _pin_data_what(self, cid: str, pin: str) -> str:
+        """`the signal RTN_BAT and the pin data (role, level)`: what pin `pin` of `cid` holds."""
+        doc = self.store.doc
+        parts = []
+        signal = doc.signals(cid).get(pin)
+        if signal:
+            parts.append(S.PIN_DATA_SIGNAL.format(signal=signal))
+        rec = doc.meta.pins.get(cid, {}).get(pin)
+        fields = list(rec.to_dict()) if rec is not None else []
+        if fields:
+            words = ", ".join(_PIN_WORDS.get(f, f.replace("_", " ")) for f in fields)
+            parts.append(S.PIN_DATA_FIELDS.format(fields=words))
+        return S.AND.join(parts)
+
+    def _offer_pin_data(
+        self, key: tuple[str, int], left: tuple[str, str], now: tuple[str, str] | None
+    ) -> None:
+        """Offer the move once the edit is over (the cell editor closes first, then the box
+        asks): nothing moves without a yes, and the move is one more step of Undo."""
+        if self.pin_data_offer(key, left, now) is None:
+            return
+        QTimer.singleShot(0, self, lambda: self.ask_pin_data(key, left, now))
+
+    def ask_pin_data(
+        self, key: tuple[str, int], left: tuple[str, str], now: tuple[str, str] | None
+    ) -> bool:
+        """Ask whether the signal name and the pin data go with the moved wire end; True when
+        they moved."""
+        what = self.pin_data_offer(key, left, now)  # still so: nothing changed meanwhile
+        if what is None or now is None:
+            return False
+        cid, old, new = left[0], f"{left[0]}:{left[1]}", f"{now[0]}:{now[1]}"
+        text = S.PIN_DATA_MOVE_TEXT.format(cable=key[0], wire=key[1], new=new, old=old, what=what)
+        if not self.confirm_pin_data(text, new, old):
+            self.store.message.emit(S.PIN_DATA_KEPT.format(old=old, what=what, cid=cid))
+            return False
+
+        def edit(d: HarnessDoc) -> bool:
+            d.move_pin_data(cid, left[1], now[1])
+            return True
+
+        if self.store.apply(S.UNDO_MOVE_PIN_DATA.format(old=old, new=new), edit) is None:
+            return False
+        self.store.message.emit(S.PIN_DATA_MOVED.format(what=what, old=old, new=new))
+        return True
+
+    def confirm_pin_data(self, text: str, new: str, old: str) -> bool:
+        """The question of `ask_pin_data`: Move (the default: Enter) or Keep (Esc)."""
+        from PySide6.QtWidgets import QMessageBox
+
+        from hds.gui.a11y import name_controls
+        from hds.gui.dialogs import MessageBox
+
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.PIN_DATA_MOVE_TITLE)
+        box.setText(text)
+        go = box.addButton(S.PIN_DATA_MOVE_GO.format(new=new), QMessageBox.ButtonRole.AcceptRole)
+        keep = box.addButton(
+            S.PIN_DATA_MOVE_KEEP.format(old=old), QMessageBox.ButtonRole.RejectRole
+        )
+        box.setDefaultButton(go)
+        box.setEscapeButton(keep)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
 
     @staticmethod
     def _cell_done(cable: str, wire: int, column: str, text: str) -> str:

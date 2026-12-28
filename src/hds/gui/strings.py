@@ -2099,6 +2099,20 @@ NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
 PASTED_CELLS: Final = "Pasted {n} cells."
 WIRE_CELL_DONE: Final = "{cable}:{wire}: {column} is now {value}."
 WIRE_CELL_CLEARED: Final = "{cable}:{wire}: {column} cleared."
+# a wire end moved to a pin with no data, off a pin that keeps data and no wire (HF10-04): the
+# signal name and the pin data are offered to move with it; nothing moves without a yes
+PIN_DATA_MOVE_TITLE: Final = "Move the pin data too?"
+PIN_DATA_MOVE_TEXT: Final = (
+    "{cable}:{wire} now ends on {new}. {old} keeps {what}, and no wire ends on it now.\n\n"
+    "Move them to {new} with the wire? The plan and the rules then read them on {new}."
+)
+PIN_DATA_SIGNAL: Final = "the signal {signal}"
+PIN_DATA_FIELDS: Final = "the pin data ({fields})"
+PIN_DATA_MOVE_GO: Final = "&Move to {new}"
+PIN_DATA_MOVE_KEEP: Final = "&Keep on {old}"
+UNDO_MOVE_PIN_DATA: Final = "Move the pin data of {old} to {new}"
+PIN_DATA_MOVED: Final = "Moved {what} of {old} to {new}."
+PIN_DATA_KEPT: Final = "{old} keeps {what}: move it by hand in the Inspector of {cid} if needed."
 PASTE_NO_SUCH_PIN: Final = "Row {row}: {cid} has no pin {pin}."
 PASTE_PIN_TWICE: Final = "Row {row}: the pin {pin} is on row {first} of the paste already."
 PASTE_UNKNOWN_HEADING: Final = (
@@ -3437,14 +3451,19 @@ BLK_TO_FILL: Final = ("{n} value to fill in", "{n} values to fill in")
 BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
 BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be read)"  # CHK-05
 BLK_TO_FILL_A_HARNESS: Final = "a harness"
+# the cells that only the printed plan can take (the Location of a splice), counted apart: a
+# project with nothing left to give in the Workbench reads 0 (HF10-03)
+BLK_TO_FILL_PAPER: Final = "({n} on the printed plan)"
 # while the harnesses are counted in idle time: not an empty place, which reads as 0 (PERF-04)
 BLK_TO_FILL_COUNTING: Final = "values to fill in: counting ({k} of {n})"
 #: the count as a screen reader hears it while it runs (LAG3-07: no "k of n" at each step)
 BLK_TO_FILL_COUNTING_SPOKEN: Final = "values to fill in: counting"
 SYS_TO_FILL_TIP: Final = (
     "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
-    "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "
-    "sheet Mate, which you write on the bench sheet from your procedure."
+    "sheet To fill in; drc --project DIR --to-fill-in). Counted apart, as on the printed plan: "
+    "the Location of a splice or joint on the sheet Workmanship, which you write on the plan by "
+    "hand. Not counted: the Expected values of the sheet Mate, which you write on the bench "
+    "sheet from your procedure."
 )
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
 BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")

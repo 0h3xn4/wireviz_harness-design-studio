@@ -366,6 +366,7 @@ from hds.ods.plan.wire_rows import (
     splice_termination,
 )
 from hds.ods.plan.workbook import (
+    ON_PAPER,
     cells_count,
     harness_revisions,
     not_checked_groups,
@@ -373,6 +374,7 @@ from hds.ods.plan.workbook import (
     open_values,
     plan_bytes,
     plan_value_count,
+    plan_value_counts,
     plan_values,
     plan_workbook,
     provenance_body,
@@ -588,7 +590,9 @@ __all__ = [
     "pin_matrix_body",
     "pinout_body",
     "plan_bytes",
+    "ON_PAPER",
     "plan_value_count",
+    "plan_value_counts",
     "plan_values",
     "plan_workbook",
     "print_scale",

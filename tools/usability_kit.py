@@ -398,13 +398,16 @@ AIT_DAY = (
         "Before the hand-over, the cable maker asks which values of the flatsat are still "
         "missing. Find how many values are still to fill in and where they are. Fill in two of "
         "them for W203 in the Workbench, and show that the number fell.",
-        "W203 is reworked and saved (task 9: W1:2 on PCDU_J8:2); the Workbench shows the "
-        "flatsat copy. The command drc --project . --to-fill-in in the copy ends with 13 values "
-        "to fill in, in 4 of 14 harnesses.",
-        "The participant names the count 13 (the head of the System tab or its tooltip, the "
-        "command, or the sheet To fill in of the project report) and that W203 holds 10 of them, "
+        "W203 is reworked and saved as in task 9 (W1:2 on PCDU_J8:2), with Keep at the "
+        "question Move the pin data too? (if the participant chose Move in task 9, the moderator "
+        "puts back W203.yml and W203.meta.yaml of the copy and makes the rework again with Keep); "
+        "the Workbench shows the flatsat copy. The command drc --project . --to-fill-in in the "
+        "copy starts with 10 values to fill in, in 1 of 14 harnesses (W203.yml 10); 3 values "
+        "only on the printed plan.",
+        "The participant names the count 10 (the head of the System tab or its tooltip, the "
+        "command, or the sheet To fill in of the project report), all of them in W203 and "
         "nearly all for the pin PCDU_J8:2. They fill in the Signal RTN_BAT and the Level 0V of "
-        "that pin in the Inspector and save W203; the count then reads 11 (W203.yml 8).",
+        "that pin in the Inspector and save W203; the count then reads 8 (W203.yml 8).",
         watch="With a harness open, the head on a laptop screen leaves the count out (point at "
         "it: the tooltip holds it); the grey return (auto) in Role taken for a value; the "
         "Location of a splice (W104, W201, W206) looked for in the Workbench, where it has no "
