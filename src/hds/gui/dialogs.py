@@ -18,8 +18,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut, QShowEvent
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QKeyEvent,
+    QKeySequence,
+    QShortcut,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -47,12 +52,10 @@ from hds.gui.a11y import announce, name_controls, text_changed
 from hds.gui.commands import DocStore
 from hds.gui.icons import icon
 from hds.gui.recent import short_folder
+from hds.gui.text_view import WINDOWS, TextView
 from hds.gui.theme import current_theme
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
-
-#: The height of the lowest screen that the Workbench supports (REQ-GUI-23: 1440 x 900).
-SMALLEST_SCREEN_HEIGHT = 900
 
 #: Space between two new blocks on the canvas (scene units).
 BLOCK_STEP = 260.0
@@ -441,78 +444,6 @@ def _fade(tree: QTreeWidget) -> QGraphicsOpacityEffect:
     return fade
 
 
-def shown_text(text: str) -> str:
-    """`text` as a `TextView` shows it: each empty line between two lines holds one space. Qt's
-    UI Automation gives the line before an empty line, with it, for the line at the caret, so
-    NVDA said "WireViz 0.4.1" again for the blank line after it (WIN42-05, Qt 6.12.1); a line of
-    one space is a line of its own, which NVDA says as "blank"."""
-    lines = text.split("\n")
-    return "\n".join([line or " " for line in lines[:-1]] + lines[-1:])
-
-
-class TextView(QPlainTextEdit):
-    """The text of a `TextDialog` as a read-only text field with a caret: a screen reader reads
-    it line by line with the arrows and again whenever the person wants, not once as static text
-    when the window opens (A11Y4-09: the About text with the credits and the disclaimer is about
-    1,900 characters). Plain text: no HTML, no picture, no link. A line of about 70 characters;
-    as high as the word-wrapped text needs, up to three quarters of the screen, so that a
-    vertical scroll bar shows only when the screen is too low for the text (a large text size,
-    such as 200 %)."""
-
-    def __init__(self, name: str, text: str) -> None:
-        super().__init__()
-        self.setReadOnly(True)
-        self.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByKeyboard
-            | Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-        self.setTabChangesFocus(True)
-        self.setAccessibleName(name)
-        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setText(text)
-        bar = self.verticalScrollBar().sizeHint().width()
-        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 70 + bar + self._frame())
-
-    def _frame(self) -> int:
-        """The room of the frame, the margins and the padding of the theme, across."""
-        margins = self.contentsMargins()
-        doc = int(self.document().documentMargin())
-        return margins.left() + margins.right() + 2 * doc
-
-    def text(self) -> str:
-        """The text as it was given (`toPlainText` has a space on each empty line)."""
-        return self._text
-
-    def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
-        self._text = text
-        self.setPlainText(shown_text(text))
-
-    def _need(self, width: int) -> int:
-        """The height that the whole text needs at the width `width`."""
-        bar = self.verticalScrollBar().sizeHint().width()
-        inner = max(1, width - self._frame() - bar)
-        rect = self.fontMetrics().boundingRect(
-            QRect(0, 0, inner, 1 << 20), int(Qt.TextFlag.TextWordWrap), self.toPlainText()
-        )
-        margins = self.contentsMargins()
-        doc = int(self.document().documentMargin())
-        return rect.height() + margins.top() + margins.bottom() + 2 * doc + 2
-
-    def sizeHint(self) -> QSize:
-        width = self.minimumWidth()
-        # the rest of the dialog needs room too, on this screen and on the lowest screen that
-        # the Workbench supports (1440 x 900, REQ-GUI-23)
-        room = SMALLEST_SCREEN_HEIGHT
-        screen = self.screen()
-        if screen is not None:
-            room = min(room, screen.availableGeometry().height())
-        return QSize(width, min(self._need(width), room * 3 // 4))
-
-    def minimumSizeHint(self) -> QSize:
-        return QSize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 4)
-
-
 class TextDialog(Dialog):
     """A short text (Getting started, About) in a read-only text field (`TextView`) that has the
     focus. The text scrolls when the screen is too low for it."""
@@ -534,6 +465,28 @@ class TextDialog(Dialog):
         close.setDefault(True)  # a text only: Enter closes it (A11Y-09)
         self.close_button = close
         self.text.setFocus()
+        self._say_first = False
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt name)
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            if self._say_first and not WINDOWS:
+                QTimer.singleShot(0, self, self._say_line)
+            self._say_first = False
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
+        self._say_first = True  # the first activation after the window shows
+        super().showEvent(event)
+
+    def _say_line(self) -> None:
+        """Say the line at the caret of the text once the window is active (Linux). Orca took
+        the text of the field, which reached it just before the focus, as the focus itself, and
+        then said only "About Harness Design Studio dialog": not the first line, the version
+        (W422-04); a person who pressed Down heard "WireViz 0.4.1" first. A focus event sent
+        again is the focus Orca already has, and Orca says nothing for it. NVDA reads the whole
+        text when the window opens: not on Windows."""
+        if self.text.hasFocus():
+            announce(self.text, self.text.textCursor().block().text())
 
     def fit_height(self) -> None:
         """As high as the text needs (the size hint of the text field), up to the screen."""

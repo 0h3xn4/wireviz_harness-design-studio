@@ -372,6 +372,22 @@ def announce(widget: QWidget, text: str) -> None:
         QAccessible.updateAccessibility(event)
 
 
+#: SystemParametersInfo: is a screen reader running? (NVDA, JAWS and Narrator set the flag.)
+SPI_GETSCREENREADER = 0x0046
+
+
+def screen_reader_running() -> bool:
+    """Whether Windows says that a screen reader runs (the flag that NVDA, JAWS and Narrator
+    set). False on Linux, where nothing here needs it."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    flag = ctypes.c_int(0)
+    ok = ctypes.windll.user32.SystemParametersInfoW(SPI_GETSCREENREADER, 0, ctypes.byref(flag), 0)
+    return bool(ok) and bool(flag.value)
+
+
 TYPED_PAUSE_MS = 150  # the pause after the last key before a filter field says its count
 
 

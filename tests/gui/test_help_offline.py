@@ -48,9 +48,10 @@ def test_f1_opens_the_user_manual(window: MainWindow) -> None:
 
 
 def test_the_manual_never_opens_a_link(window: MainWindow) -> None:
-    """A click on a web address copies it and says so; Qt is told to open nothing."""
+    """A click on a web address copies it and says so; the page is no text browser, so Qt has
+    no link to open (W422-01: a read-only text field)."""
     m = window.show_manual()
-    assert not m.page.openLinks() and not m.page.openExternalLinks()
+    assert not isinstance(m.page, QTextBrowser)
     QGuiApplication.clipboard().setText("")
     m.follow(QUrl("https://github.com/wireviz/WireViz"))
     assert QGuiApplication.clipboard().text() == "https://github.com/wireviz/WireViz"

@@ -95,6 +95,7 @@ from hds.proposal import (
     GOAL_TIPS,
     GOALS,
     PLUGS,
+    Ask,
     ProjectFacts,
     Proposal,
     Row,
@@ -377,6 +378,8 @@ class ProposePanel(QWidget):
         # their row (not by the row key: it holds the kind, which the box changes)
         self._ask_boxes: dict[tuple[str, str], QComboBox] = {}
         self._kind_boxes: dict[tuple[str, ...], QComboBox] = {}
+        # the links of each row and whether it has a Kind cell, as last filled
+        self._row_shape: list[tuple[tuple[str, ...], bool]] = []
         self.ticks: dict[tuple[str | None, tuple[str, ...]], bool] = {}
         self.jobs = ProposalJobs(self)
         self.jobs.done.connect(self._answer)
@@ -1061,43 +1064,12 @@ class ProposePanel(QWidget):
     def fill(self, p: Proposal) -> None:
         held = self._held_focus()
         self._fill_asks(p)
-        kinds: list[QComboBox] = []
-        self._kind_boxes = {}
-        self.table.blockSignals(True)
-        refill_rows(self.table, len(p.rows))
-        for n, r in enumerate(p.rows):
-            name = QTableWidgetItem(self.names.get(r.key, r.name))
-            name.setFlags(
-                Qt.ItemFlag.ItemIsEnabled
-                | Qt.ItemFlag.ItemIsSelectable
-                | Qt.ItemFlag.ItemIsUserCheckable
-                | Qt.ItemFlag.ItemIsEditable
-            )
-            tick = self.ticks.get(r.key, r.tick)
-            name.setCheckState(Qt.CheckState.Checked if tick else Qt.CheckState.Unchecked)
-            self.table.setItem(n, self.COL_NAME, name)
-            cells = (
-                r.kind or S.NOT_SET,
-                "\n".join(r.labels),
-                f"{len(r.plugs)}: {', '.join(r.plugs)}",
-                "\n".join([*(f"together: {w}" for w in r.why), *r.problems]),
-            )
-            for col, text in enumerate(cells, start=1):
-                item = QTableWidgetItem(text)
-                item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                self.table.setItem(n, col, item)
-            if r.free_kind:
-                kind = self._kind_box(r)
-                self.table.setCellWidget(n, self.COL_KIND, kind)
-                kinds.append(kind)
-                self._kind_boxes[r.links] = kind
-            else:
-                self.table.removeCellWidget(n, self.COL_KIND)
-        self.table.blockSignals(False)
-        # the Kind choices right after their table, not after Cancel (A11Y4-04)
-        chain: list[QWidget] = [self.table, *kinds]
-        for x, y in zip(chain, chain[1:], strict=False):
-            QWidget.setTabOrder(x, y)
+        shape = [(r.links, r.free_kind) for r in p.rows]
+        if shape and shape == self._row_shape and self.table.rowCount() == len(shape):
+            self._update_rows(p)
+        else:
+            self._fill_rows(p)
+        self._row_shape = shape
         self.table.resizeRowsToContents()
         self._fit_timer.start()
         lines = [p.summary(), *(r.cost for r in p.results if r.cost), *p.notes]
@@ -1118,6 +1090,74 @@ class ProposePanel(QWidget):
             self.renumber()  # the series typed holds for the next proposal too
         self._count()
         self._give_back_focus(held)
+
+    def _row_cells(self, r: Row) -> tuple[str, str, str, str]:
+        """The texts of the cells after the name of the row `r`: kind, labels, plugs, why."""
+        return (
+            r.kind or S.NOT_SET,
+            "\n".join(r.labels),
+            f"{len(r.plugs)}: {', '.join(r.plugs)}",
+            "\n".join([*(f"together: {w}" for w in r.why), *r.problems]),
+        )
+
+    def _fill_rows(self, p: Proposal) -> None:
+        """The rows of the proposal `p` made anew: other harnesses than before."""
+        kinds: list[QComboBox] = []
+        self._kind_boxes = {}
+        self.table.blockSignals(True)
+        refill_rows(self.table, len(p.rows))
+        for n, r in enumerate(p.rows):
+            name = QTableWidgetItem(self.names.get(r.key, r.name))
+            name.setFlags(
+                Qt.ItemFlag.ItemIsEnabled
+                | Qt.ItemFlag.ItemIsSelectable
+                | Qt.ItemFlag.ItemIsUserCheckable
+                | Qt.ItemFlag.ItemIsEditable
+            )
+            tick = self.ticks.get(r.key, r.tick)
+            name.setCheckState(Qt.CheckState.Checked if tick else Qt.CheckState.Unchecked)
+            self.table.setItem(n, self.COL_NAME, name)
+            for col, text in enumerate(self._row_cells(r), start=1):
+                item = QTableWidgetItem(text)
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                self.table.setItem(n, col, item)
+            if r.free_kind:
+                kind = self._kind_box(r)
+                self.table.setCellWidget(n, self.COL_KIND, kind)
+                kinds.append(kind)
+                self._kind_boxes[r.links] = kind
+            else:
+                self.table.removeCellWidget(n, self.COL_KIND)
+        self.table.blockSignals(False)
+        # the Kind choices right after their table, not after Cancel (A11Y4-04)
+        chain: list[QWidget] = [self.table, *kinds]
+        for x, y in zip(chain, chain[1:], strict=False):
+            QWidget.setTabOrder(x, y)
+
+    def _update_rows(self, p: Proposal) -> None:
+        """The same harnesses as before (the same links in each row, a Kind cell in the same
+        rows): the cells and the Kind drop-downs are kept, and only what changed is set. Made
+        again, the Kind drop-down that the person had just used was deleted with the focus on
+        it, and the focus passed through another control on its way back (W422-05)."""
+        self.table.blockSignals(True)
+        for n, r in enumerate(p.rows):
+            name = self.table.item(n, self.COL_NAME)
+            text = self.names.get(r.key, r.name)
+            tick = self.ticks.get(r.key, r.tick)
+            check = Qt.CheckState.Checked if tick else Qt.CheckState.Unchecked
+            if name is not None:
+                if name.text() != text:
+                    name.setText(text)
+                if name.checkState() != check:
+                    name.setCheckState(check)
+            for col, cell in enumerate(self._row_cells(r), start=1):
+                item = self.table.item(n, col)
+                if item is not None and item.text() != cell:
+                    item.setText(cell)
+            box = self._kind_boxes.get(r.links)
+            if r.free_kind and box is not None:
+                self._set_kind_box(box, r)
+        self.table.blockSignals(False)
 
     def _held_focus(self) -> tuple[str, tuple[str, ...]] | None:
         """Which drop-down of the questions or of a Kind cell has the focus, by its key: `fill`
@@ -1178,16 +1218,28 @@ class ProposePanel(QWidget):
     def _kind_box(self, row: Row) -> QComboBox:
         """The kind of a harness to test equipment, which the person may choose (PRW-02)."""
         box = QComboBox()
-        self._name_kind(box, self.names.get(row.key, row.name) or row.name)
-        if row.kind is None:
-            box.addItem(S.PROP_KIND_CHOOSE, None)
-        for k in self.kind_choices:
-            box.addItem(k, k)
-        if row.kind is not None:
-            box.setCurrentIndex(max(0, box.findData(row.kind)))
+        self._set_kind_box(box, row)
         free = [x for x in row.links if self._free(x)]
         box.currentIndexChanged.connect(lambda _i, b=box, ids=free: self._kind_chosen(ids, b))
         return box
+
+    def _set_kind_box(self, box: QComboBox, row: Row) -> None:
+        """The name, the choices and the choice of the Kind drop-down of the row `row`, with
+        its signals blocked: a choice set here is no choice of the person."""
+        blocked = box.blockSignals(True)
+        self._name_kind(box, self.names.get(row.key, row.name) or row.name)
+        items: list[tuple[str, str | None]] = (
+            [] if row.kind is not None else [(S.PROP_KIND_CHOOSE, None)]
+        )
+        items += [(k, k) for k in self.kind_choices]
+        if [(box.itemText(i), box.itemData(i)) for i in range(box.count())] != items:
+            box.clear()
+            for text, data in items:
+                box.addItem(text, data)
+        index = max(0, box.findData(row.kind)) if row.kind is not None else 0
+        if box.currentIndex() != index:
+            box.setCurrentIndex(index)
+        box.blockSignals(blocked)
 
     @staticmethod
     def _name_kind(box: QComboBox, name: str) -> None:
@@ -1213,24 +1265,21 @@ class ProposePanel(QWidget):
         self.refresh()
 
     def _fill_asks(self, p: Proposal) -> None:
+        keys = [(a.link, a.block) for a in p.asks]
+        if keys and keys == list(self._ask_boxes) and self.asks.rowCount() == len(keys):
+            self._update_asks(p)
+            return
         self.asks.blockSignals(True)
         refill_rows(self.asks, len(p.asks))
         combos: list[QComboBox] = []
         self._ask_boxes = {}
         for n, a in enumerate(p.asks):
-            for col, text in enumerate((a.label, f"{a.block} ({a.device})")):
+            for col, text in enumerate(self._ask_cells(a)):
                 item = QTableWidgetItem(text)
                 item.setToolTip(a.text())
                 self.asks.setItem(n, col, item)
             combo = QComboBox()
-            combo.setAccessibleName(f"{S.PROP_ASK_COLUMNS[2]}: {a.link} {a.block}")
-            combo.addItem(S.PROP_ASK_CHOOSE, None)
-            for c in a.choices:
-                combo.addItem(a.choice_text(c), c)
-            combo.setToolTip(a.text())
-            combo.addItem(S.PROP_ASK_FILL_IN, FILL_IN)
-            if a.chosen is not None:
-                combo.setCurrentIndex(max(0, combo.findData(a.chosen)))
+            self._set_ask_box(combo, a)
             combo.currentIndexChanged.connect(
                 lambda _i, box=combo, key=(a.link, a.block): self._port_chosen(key, box)
             )
@@ -1245,6 +1294,58 @@ class ProposePanel(QWidget):
         self.asks.resizeRowsToContents()
         self._fit_asks()
         self.asks_box.setVisible(bool(p.asks))
+
+    @staticmethod
+    def _ask_cells(a: Ask) -> tuple[str, str]:
+        return (a.label, f"{a.block} ({a.device})")
+
+    @staticmethod
+    def _ask_items(a: Ask) -> list[tuple[str, object]]:
+        """The choices of the drop-down of the question `a`: (text, data)."""
+        return [
+            (S.PROP_ASK_CHOOSE, None),
+            *((a.choice_text(c), c) for c in a.choices),
+            (S.PROP_ASK_FILL_IN, FILL_IN),
+        ]
+
+    def _set_ask_box(self, combo: QComboBox, a: Ask) -> None:
+        """The name, the choices and the choice of the drop-down of the question `a`. Its
+        signals are blocked: a choice set here is no choice of the person."""
+        blocked = combo.blockSignals(True)
+        combo.setAccessibleName(f"{S.PROP_ASK_COLUMNS[2]}: {a.link} {a.block}")
+        combo.setToolTip(a.text())
+        items = self._ask_items(a)
+        if [(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())] != items:
+            combo.clear()
+            for text, data in items:
+                combo.addItem(text, data)
+        index = max(0, combo.findData(a.chosen)) if a.chosen is not None else 0
+        if combo.currentIndex() != index:
+            combo.setCurrentIndex(index)
+        combo.blockSignals(blocked)
+
+    def _update_asks(self, p: Proposal) -> None:
+        """The same questions as before, in the same rows: their cells and drop-downs are kept
+        and only what changed is set. Made again, the drop-down that the person had just used
+        was deleted with the focus on it: Qt moved the focus through the proposal table and
+        back, and NVDA read about 115 words of the table before the chosen value (W422-05)."""
+        self.asks.blockSignals(True)
+        for n, a in enumerate(p.asks):
+            for col, text in enumerate(self._ask_cells(a)):
+                item = self.asks.item(n, col)
+                if item is None:
+                    item = QTableWidgetItem(text)
+                    self.asks.setItem(n, col, item)
+                elif item.text() != text:
+                    item.setText(text)
+                if item.toolTip() != a.text():
+                    item.setToolTip(a.text())
+            self._set_ask_box(self._ask_boxes[(a.link, a.block)], a)
+        self.asks.blockSignals(False)
+        self.asks.resizeColumnsToContents()
+        self.asks.resizeRowsToContents()
+        self._fit_asks()
+        self.asks_box.setVisible(True)
 
     def _fit_asks(self) -> None:
         """The questions table as high as its rows, up to `ASK_ROWS_MOST` (the line above the
