@@ -1321,7 +1321,7 @@ ABOUT: Final = (
     "- Python (PSF licence); Qt and Qt for Python, PySide6 (LGPL-3.0)\n"
     "- click, PyYAML, Pillow, graphviz, openpyxl, et-xmlfile, defusedxml\n"
     "- The fonts Inter and JetBrains Mono (SIL Open Font License 1.1)\n"
-    "- Icons from Lucide and Feather (ISC, MIT)\n"
+    "- Icons from Lucide and Feather (ISC, MIT)\n\n"
     "The rules and manuals refer to the standards\n"
     "ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C, ESCC 3901, NASA-STD-8739.4A, MIL-STD-681.\n\n"
     "The full list, with the authors and licences: CREDITS.md in the repository and in "
@@ -3827,12 +3827,12 @@ BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
 BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
 # Propose harnesses… (R222): which links go together into one harness, for ranked goals
 PROP_TITLE: Final = "Propose harnesses"
+# one sentence below 25 words: a screen reader reads the static text of a dialog again on
+# some moves inside it, and the window must leave a laptop screen room for its rows (A11Y4-01,
+# VIS9-01); the rest is the help of the table (PROP_TABLE_HELP) and of Create (PROP_CREATE_TIP)
 PROP_INTRO: Final = (
-    "HDS proposes which links not built yet go together into one harness, for the goals you "
-    "tick and put in order: the first goal counts most. Change the proposal as you like, then "
-    "create the ticked harnesses in {folder}: end connectors from the library devices and no "
-    "wires, as New harnesses… makes them. No file is overwritten, and no built harness is "
-    "changed."
+    "HDS proposes which links not built yet share a harness, for the goals you tick; Create "
+    "writes the ticked harnesses in {folder}."
 )
 PROP_MODEL: Final = "For model"
 PROP_EACH: Final = "Every model not built yet"
@@ -3859,10 +3859,14 @@ PROP_SAME_TIP: Final = (
     "the models match"
 )
 PROP_ASKS: Final = "Box connectors to choose"
+# one line on the window; the rest is the help of the table (PROP_ASKS_HELP, VIS9-01)
 PROP_ASKS_NOTE: Final = (
-    "HDS cannot tell these box connectors: no connector of the library device has the name of "
-    "the link, or several have it. Each choice shows what the library says the connector is "
-    "for. Until you choose, the end is a connector to fill in and counts as one more plug."
+    "No connector of the library device has the name of the link, or several have it."
+)
+PROP_ASKS_HELP: Final = (
+    "HDS cannot tell these box connectors. Each choice shows what the library says the "
+    "connector is for. Until you choose, the end is a connector to fill in and counts as one "
+    "more plug."
 )
 PROP_ASK_COLUMNS: Final = ("Link", "Block", "Box connector")
 PROP_ASK_CHOOSE: Final = "(choose)"
@@ -3871,6 +3875,13 @@ PROP_COLUMNS: Final = ("Harness", "Kind", "Links", "Plugs", "Why and notes")
 PROP_KIND_CHOOSE: Final = "(choose)"
 PROP_KIND_NAME: Final = "Kind of {name}"
 PROP_TABLE: Final = "Proposed harnesses"
+PROP_TABLE_HELP: Final = (
+    "Tick the harnesses to create and type their names. Change… (or the menu of a row) moves a "
+    "link to another harness, keeps it alone or merges two harnesses."
+)
+#: said when a row of the proposal is ticked or left out (A11Y4-03)
+PROP_ROW_TICKED: Final = "{name} ticked, Create {n}"
+PROP_ROW_LEFT_OUT: Final = "{name} left out, Create {n}"
 PROP_CHANGE: Final = "Change…"
 PROP_CHANGE_TIP: Final = (
     "Move a link of the current harness to another one, keep it alone, or merge two harnesses "
@@ -3917,6 +3928,10 @@ PROP_COMPARE_TITLE: Final = "Compare goal orders"
 PROP_COMPARE_USE: Final = "Use order {n}"
 PROP_COMPARE_YOURS: Final = "Your order"
 PROP_COMPARE_ROWS: Final = ("Goals", "Harnesses")
+#: a cell of the row Harnesses: the number with its word, as Orca reads a row without its row
+#: header (A11Y4-05)
+PROP_COMPARE_COUNT: Final = "{n} harnesses"
+PROP_COMPARE_COUNT_ONE: Final = "1 harness"
 PROP_COMPARE_ONE: Final = "Tick two goals or more to compare their orders."
 PROP_CONFIRM_TITLE: Final = "Create harnesses"
 PROP_CONFIRM_OPEN: Final = (
@@ -3928,6 +3943,11 @@ PROP_CONFIRM_OPEN_ONE: Final = (
     "Create {count} harness files in {folder} anyway?"
 )
 PROP_CREATE: Final = "Create {n}"
+PROP_CREATE_WAIT: Final = "Create"  # until the first proposal has come
+PROP_CREATE_TIP: Final = (
+    "Write the ticked harnesses: end connectors from the library devices and no wires, as New "
+    "harnesses… makes them. No file is overwritten, and no built harness is changed."
+)
 PROP_WORKING: Final = "Working out the proposal…"
 PROP_NONE: Final = "No link to propose: every link is built for this model, or none needs it."
 PROP_BUILT: Final = "Built already, left as it is: {links}"
@@ -4111,6 +4131,7 @@ TYPES_LINES_COLUMN: Final = "Category, lines, shield"
 TYPES_CATEGORY: Final = "Category"
 TYPES_CATEGORY_PLACEHOLDER: Final = "such as power or signal; empty: not said"
 TYPES_CATEGORY_CELL: Final = "category {name}"
+TYPES_CATEGORY_LIST: Final = "Categories"  # the list offered while a Category is typed
 # the placeholder of the Category field when config/segregation.json keeps categories apart
 TYPES_CATEGORY_KEPT: Final = "{names}; empty: not said"
 TYPES_CATEGORY_TIP: Final = (
@@ -4419,7 +4440,7 @@ LINKPINS_NOT_CHECKED: Final = (
     "The pins of {iid} cannot be listed while the block diagram has errors: Check lists them."
 )
 LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
-LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows below may be old."
+LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows above may be old."
 #: said when a reading that was said ends (LAG3-09)
 LINKPINS_READ_DONE: Final = "The pins are read again: {rows}."
 LINKPINS_EXPORT_WAIT: Final = (

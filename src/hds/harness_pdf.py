@@ -320,8 +320,11 @@ def _draw_frame(
         page.text(cx + pad, cy + _pt(CELL_MM) - pad - LABEL_PT, name, LABEL_PT, colour=GREY)
         text, size = _fit(value, width - 2 * pad, VALUE_PT, LABEL_PT)
         page.text(cx + pad, cy + pad, text, size)
-    # the disclaimer under the frame, in the margin of the paper (DISCLAIMER.md, R-CREDIT-06)
-    page.text(inner.x, (inner.y - LABEL_PT) / 2, OUTPUT_NOTICE, LABEL_PT, colour=GREY)
+    # the disclaimer inside the frame, right above the title frame (DISCLAIMER.md,
+    # R-CREDIT-06): in the margin under the frame, 3 to 6 mm from the edge of the paper, many
+    # printers left it out (VIS9-05)
+    notice_y = inner.y + layout.strip_h + pad
+    page.text(inner.x + pad, notice_y, OUTPUT_NOTICE, LABEL_PT, colour=GREY)
 
 
 def print_words(scale: float, text_mm: float) -> str:

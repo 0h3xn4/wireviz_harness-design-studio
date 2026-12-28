@@ -56,6 +56,7 @@ from hds.config import ConfigError, library_folder
 from hds.files import autosave_paths
 from hds.gui import strings as S
 from hds.gui import untitled
+from hds.gui.a11y import announce
 from hds.gui.appicon import logo_pixmap
 from hds.gui.icons import icon, pixmap
 from hds.gui.recent import settings
@@ -491,8 +492,14 @@ class StartCard(QWidget):
     def set_graphviz(self, available: bool, why: str = "") -> None:
         """Say that Preview and Export cannot draw when Graphviz `dot` is missing, or `why`
         (a folder whose name Graphviz cannot read, R217)."""
-        self.status_label.setText(why or S.START_NO_DOT)
+        text = why or S.START_NO_DOT
+        new = not available and (self.status_box.isHidden() or text != self.status_label.text())
+        self.status_label.setText(text)
         self.status_box.setVisible(not available)
+        if new:
+            # said once when it shows: the label takes no focus, so a screen reader user never
+            # heard that Preview and Export cannot draw (A11Y4-06)
+            announce(self.status_label, text)
 
     def set_sample(self, about: str | None) -> None:
         """The example of the first start (`about`: what it is; None: there is none)."""
