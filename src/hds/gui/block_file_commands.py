@@ -96,9 +96,13 @@ class DiagramFileCommands(PortCommands):
             k = counter.counted(self.views)  # not counted yet is not 0 (PERF-04)
             return S.BLK_TO_FILL_COUNTING.format(k=k, n=len(self.views))
         failed = self._fill.failed(self.views or []) if n is not None and self._fill else []
-        if not n and not failed:
+        # the values that only the printed plan can take, counted apart (HF10-03)
+        paper = self._fill.on_paper(self.views or []) if n is not None and self._fill else 0
+        if not n and not failed and not paper:
             return None
         count = S.BLK_TO_FILL[0 if n == 1 else 1].format(n=n)
+        if paper:
+            count += " " + S.BLK_TO_FILL_PAPER.format(n=paper)
         if failed:  # a plan that cannot be built is not a 0 (CHK-07)
             count += " " + S.BLK_TO_FILL_FAILED.format(names=", ".join(failed))
         return count
