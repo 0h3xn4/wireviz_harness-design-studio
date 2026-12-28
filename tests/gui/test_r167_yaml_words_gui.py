@@ -177,7 +177,7 @@ def test_the_note_lists_the_words_and_offers_quote_them(
     assert ask_quote_words(window, "relay.yml", words, False)
     assert seen == [["&Quote them", "Not now"]]
     # short: Quote them writes the quotes (VIS8-10)
-    assert "X1 pinlabels: NO is read as false</td>" in texts[0]
+    assert "X1 pinlabels: NO is read as false; Quote them writes 'NO'</td>" in texts[0]
     monkeypatch.setattr(MessageBox, "exec", _clicking("Not now", seen))
     assert not ask_quote_words(window, "relay.yml", words, False)
 

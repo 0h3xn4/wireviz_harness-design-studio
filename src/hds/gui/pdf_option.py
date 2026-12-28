@@ -58,6 +58,7 @@ class PdfOption(QWidget):
         self.paper_box.setToolTip(paper_name)
         self.paper_box.addItems(list(SHEETS))
         s = settings()
+        self.tick_key = tick_key
         if tick_key is not None:
             self.tick.setChecked(_on(s.value(tick_key, False)))
             self.tick.toggled.connect(lambda on: settings().setValue(tick_key, bool(on)))
@@ -71,6 +72,10 @@ class PdfOption(QWidget):
     @property
     def pdf(self) -> bool:
         return self.tick.isChecked()
+
+    def remembered(self) -> bool:
+        """The remembered tick (off when it is not remembered)."""
+        return self.tick_key is not None and _on(settings().value(self.tick_key, False))
 
     @property
     def paper(self) -> str:
