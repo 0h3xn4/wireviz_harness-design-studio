@@ -652,6 +652,17 @@ After a rework of a harness whose plan the bench filled in, give the bench the l
 
 For every harness of the project at once, write the project report and read its sheet *Retest* (see [Write the project report](#write-the-project-report)). What the list holds is in [Export](#export).
 
+### Fill in the values still to fill in
+
+The tool never makes up a value: a value that a harness does not hold reads `to fill in` on its plan.
+
+To find these values in the whole project and fill them in:
+
+1. Click **Block diagram…** and choose the project folder. The head of the **System** tab counts the values to fill in of all harnesses of the folder (`13 values to fill in`); while it counts, it says `values to fill in: counting (40 of 150)`. When the head is short of room, point at it: its tooltip holds the count.
+2. To see which values they are, type `harness-design-studio drc --project . --to-fill-in` in the project folder (see [List what is still to fill in](#list-what-is-still-to-fill-in)), or write the project report and open its sheet *To fill in* (see [Write the project report](#write-the-project-report)). Each line names the harness, the sheet and column of its plan, the items and where the value is filled in, for example `Pinout: Level, 1 (PCDU_J8.2); waits: Pinout of the plan. Fill in at: Inspector of the connector: Pin data, Level`.
+3. Open the harness (**Edit > Go to…**, `Ctrl+P`), select the item (a pin: click it on the canvas, or find it with **Edit > Find…**) and type the value in the Inspector, for example the **Signal** `RTN_BAT` and the **Level** `0V` of the pin. A value whose line says *Fill in at: by hand on the printed plan*, such as the *Location* of a splice on the sheet *Workmanship*, has no field in the Workbench: write it on the printed plan.
+4. Save the harness (`Ctrl+S`). The head counts again (`11 values to fill in`), and the command and the report give the same number.
+
 ### Work by keyboard and with a screen reader
 
 Every task of the Workbench can be done without a mouse, and the keyboard focus is always shown: a blue frame round the canvas, the overview, the table or the tab that has it, and a frame round the current cell of a table.
@@ -1195,6 +1206,18 @@ harness-design-studio diff --project harnesses --rev v2 --export changes-since-v
 
 See [What changed in the project since a revision](CLI.md#what-changed-in-the-project-since-a-revision).
 
+### Propose harnesses for the links not built yet
+
+When several links are not built yet, let HDS propose which of them go together into one harness (see [Propose harnesses](BLOCKS_FORMAT.md#propose-harnesses)). It writes nothing until you create the harnesses.
+
+To propose and create them, also by keyboard:
+
+1. On the **System** tab press `Alt+G` (**Diagram**), type `propose` and push Enter (**Propose harnesses…**). The focus is in **Goals**: the goals of the team (`config/proposal.json`) are ticked in their order, and the line under the list says so.
+2. Press Down or Up to a goal and Space to tick or untick it: a goal you tick goes below the goals ticked before it. `Ctrl+Up` and `Ctrl+Down` move the selected goal; the first counts most. The line under the list says the order in words.
+3. Read the score under the proposal. A goal that is *met as far as known* names each link it could not judge and why, for example *not judged: IF-19 (discrete): no category, and a box connector to choose or to fill in*: give the type a category (see [Add your own types](#add-your-own-types)) or choose the box connector. **Built already, left as it is** names the links that have a harness.
+4. Read the rows: each gives the harness name, its links, its plugs and **Why and notes** (*together: for fewer harnesses (all at GPS, OBC)*). A box connector that HDS cannot tell is under **Box connectors to choose**: Tab to its list and press Down to choose one, or leave *(choose)* for a connector to fill in.
+5. Tab to **Create n** and press Space (Enter never creates). While box connectors are still to choose, it asks first: push Enter (**Yes**) to write those ends as connectors to fill in. Each ticked row becomes a harness file with its end connectors, `harness.kind` and `harness.implements`, and no wires.
+
 ### Build the harnesses from the diagram (AIT)
 
 The AIT engineer gets the map and connects the dots:
@@ -1274,6 +1297,13 @@ harness-design-studio types list
 ```
 
 A name that a file uses and no list has still works: `blocks check` warns about it (`unknown-type`, `unknown-model`, `unknown-interface-type`; a picture file that is missing or refused: `picture-unusable`), and the design rule `termination-unknown` warns about an unknown pin termination, so a typing mistake shows. See [Your own types](BLOCKS_FORMAT.md#your-own-types).
+
+To mark an interface type as power or signal, also by keyboard:
+
+1. On the **System** tab press `Alt+G` (**Diagram**), type `types` and push Enter (**Types of the project…**).
+2. Press Tab until **Section** has the focus (four times) and type `I` (*Interface types*). Press Tab to the table and Down to the type, for example `discrete`.
+3. Press Tab twice to **Edit…** and press Space. Press Tab until **Category** has the focus and type `signal` or `power`, as `config/segregation.json` `category_pairs_to_separate` names them (see [The category of a link type](BLOCKS_FORMAT.md#the-category-of-a-link-type)). When that file keeps no category apart, the window says so: **Propose harnesses** then does not use the category.
+4. Push Enter (**OK**). The window lists the change of `config/types.json` (`interface_types.discrete.category: (not set) -> "signal"`) and asks: press Shift+Tab to **Change** and press Space. The row of the type then shows *category signal*.
 
 ### Rename or remove a type later
 
@@ -1361,6 +1391,13 @@ When a config folder fits your team (its rule values, parts, types, kind folders
 3. In a new project, choose its config folder in **Design > Config and parts…**, then open **Design > Team standards…**, select the standard and click **Apply to this config…**. New files are added. A file that the project has and that differs stays, unless you tick **Replace the files that differ too** (each replaced file keeps its `.bak`).
 
 ![The window Team standards: the standards folder, one standard Flight harness (EXAMPLE) with its version, date and description, and the buttons Change folder, Save this config as standard, Apply to this config and Close](images/team-standards.png)
+
+To give the goals of **Propose harnesses** to the team, also by keyboard:
+
+1. Open **Propose harnesses…** (`Alt+G`, type `propose`, Enter), tick and order the goals (Space, `Ctrl+Up`) and type the number in **Most plugs per harness**. Press `Alt+T` (**Save for team**): it asks before it replaces the goals of `config/proposal.json`; press `Alt+Y` (**Yes**; the default is **No**). Press Escape to close the window.
+2. Press `Alt+D` (**Design**), type `team` and push Enter (**Team standards…**). Press Tab to **Change folder…** and press Space, type the folder of the team and push Enter.
+3. Press Tab to **Save this config as standard…** and press Space. Type the **Name**, press Tab, type the **Version** (`2026-12`), press Tab, type the **Description** and push Enter. The standard holds `proposal.json` with the goals.
+4. In the other project, open its block diagram and **Team standards…** as in step 2, press Down to the standard in the table, Tab to **Apply to this config…** and press Space. The window lists the files it will write (`proposal.json: new`): press Shift+Tab to **Write** and press Space. **Propose harnesses** of that project then says *These are the goals of the team (config/proposal.json)*.
 
 On the command line:
 
