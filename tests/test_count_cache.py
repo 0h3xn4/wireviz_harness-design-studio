@@ -20,7 +20,7 @@ import pytest
 from hds import count_cache
 from hds.adapter import HarnessView, load_harness
 from hds.gui import fill_count
-from hds.open_values import count_values
+from hds.open_values import count_values_apart as count_values
 
 ROOT = Path(__file__).resolve().parents[1]
 FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
@@ -41,10 +41,10 @@ def _new_session() -> None:
 
 
 def _no_counting(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(_view: Any) -> int:
+    def refuse(_view: Any) -> tuple[int, int]:
         raise AssertionError("counted again")
 
-    monkeypatch.setattr(fill_count, "count_values", refuse)
+    monkeypatch.setattr(fill_count, "count_values_apart", refuse)
 
 
 @pytest.mark.parametrize(
@@ -129,7 +129,7 @@ def test_random_edits_never_give_a_kept_count_of_another_text(tmp_path: Path) ->
         except Exception:  # noqa: BLE001 - an edit that WireViz refuses: nothing to count
             continue
         try:
-            fresh: int | None = count_values(view)
+            fresh: tuple[int, int] | None = count_values(view)
         except (OSError, ValueError):
             fresh = None
         assert fill_count._count(view, None) == fresh
@@ -207,8 +207,14 @@ def test_the_cache_holds_keys_and_counts_only_and_stays_small(
     assert all(type(n) is int for n in data["counts"].values())
     for word in ("W10", "flatsat", "EXAMPLE", "OBC", str(FLATSAT.parent)):
         assert word not in text
-    last = [count_cache.key_of(v) for v in views[-3:]]
-    assert list(data["counts"]) == last
+    put = []  # the whole count of each view, then its count on paper when not 0 (HF10-03)
+    for v in views:
+        key = count_cache.key_of(v)
+        assert key is not None
+        put.append(key)
+        if count_values(v)[1]:
+            put.append(count_cache.paper_key(key))
+    assert list(data["counts"]) == put[-3:]
 
 
 def test_the_default_cache_is_in_the_users_cache_folder(monkeypatch: pytest.MonkeyPatch) -> None:

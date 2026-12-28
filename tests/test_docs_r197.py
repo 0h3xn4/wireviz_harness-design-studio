@@ -66,9 +66,8 @@ def test_the_pages_name_the_counting_head_of_the_system_tab() -> None:
     assert f"*{counting.format(k=5, n=14)}*" in _text(DOCS / "QUICK_START.md")
     blocks = _text(DOCS / "BLOCKS_FORMAT.md")
     assert f"`{counting.format(k=40, n=150)}`" in blocks
-    assert "the highlight gives way first, then the values to fill in, then the open harness" in (
-        blocks
-    )
+    assert "the highlight gives way first, then the open harness" in blocks  # HF10-05
+    assert "then the values to fill in; the tooltip has the whole line" in blocks
 
 
 def test_the_pages_say_that_parts_used_has_no_quantity_column() -> None:

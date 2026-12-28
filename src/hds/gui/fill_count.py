@@ -35,8 +35,6 @@ from hds.open_values import count_values_apart
 ConfigKey = tuple[Any, ...]
 #: the count of one harness: the values to fill in, and those only on the printed plan (HF10-03)
 Count = tuple[int, int]
-#: the key of the count on paper in the cache, next to the key of the whole count
-PAPER_KEY = "{key}:on-paper"
 # the head says how far the count is at most this often: each new text of the head line makes the
 # System tab draw its whole page again (QTabWidget lays out and repaints its page on any change of
 # a size hint below it), the block diagram included, 40-140 ms on a 150-harness project; twice a
@@ -195,13 +193,13 @@ def _count(view: HarnessView, config: Any) -> Count | None:
     them those that only the printed plan can take (HF10-03), or None when its plan cannot be
     built (the rules of the harness say why; named, not 0, CHK-07). A count of the same view and
     config kept from an earlier session is taken as it is (LAG3-05, `hds.count_cache`: the whole
-    count under the key of the view, the count on paper under `PAPER_KEY`); a harness that cannot
-    be counted is not kept."""
+    count under the key of the view, the count on paper under `paper_key` when it is not 0); a
+    harness that cannot be counted is not kept."""
     whole = replace(view, config=config) if config is not None else view
     key = count_cache.key_of(whole)
-    if key is not None:
-        kept, paper = count_cache.get(key), count_cache.get(PAPER_KEY.format(key=key))
-        if kept is not None and paper is not None and paper <= kept:
+    if key is not None and (kept := count_cache.get(key)) is not None:
+        paper = count_cache.get(count_cache.paper_key(key)) or 0  # read after: used later
+        if paper <= kept:
             return kept - paper, paper
     try:
         n, paper = count_values_apart(whole)
@@ -209,7 +207,8 @@ def _count(view: HarnessView, config: Any) -> Count | None:
         return None
     if key is not None:
         count_cache.put(key, n + paper)
-        count_cache.put(PAPER_KEY.format(key=key), paper)
+        if paper:  # put after the whole count: never dropped from the cache before it
+            count_cache.put(count_cache.paper_key(key), paper)
     return n, paper
 
 
