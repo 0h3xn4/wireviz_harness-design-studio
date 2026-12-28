@@ -173,6 +173,8 @@ TABS_NAME: Final = "Work area"  # the tab widget itself, a focus stop of its own
 TAB_PAGES: Final = "Tab pages"
 HARNESS_PAGE: Final = "Harness tab"
 SYS_PAGES: Final = "System tab"
+#: the stack at the right of the canvas: the Properties, or Propose harnesses… (HF10-13)
+SYS_SIDE: Final = "Side panel"
 EMPTY_CHOICE: Final = "None"  # how a screen reader reads the empty choice of a combo box
 CANVAS: Final = "Harness canvas"
 #: The accessible description of the canvas: what it shows.
@@ -3827,6 +3829,7 @@ BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
 BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
 # Propose harnesses… (R222): which links go together into one harness, for ranked goals
 PROP_TITLE: Final = "Propose harnesses"
+PROP_HEADING: Final = "Propose harnesses for {folder}"  # the head of the panel (HF10-13)
 # one sentence below 25 words: a screen reader reads the static text of a dialog again on
 # some moves inside it, and the window must leave a laptop screen room for its rows (A11Y4-01,
 # VIS9-01); the rest is the help of the table (PROP_TABLE_HELP) and of Create (PROP_CREATE_TIP)
@@ -3942,12 +3945,33 @@ PROP_CONFIRM_OPEN_ONE: Final = (
     "1 box connector is still to choose: that end is written as a connector to fill in. "
     "Create {count} harness files in {folder} anyway?"
 )
-PROP_CREATE: Final = "Create {n}"
-PROP_CREATE_WAIT: Final = "Create"  # until the first proposal has come
+# Alt+C: the panel is part of the main window, whose menus take F, E, I, V, D, G and H (HF10-14)
+PROP_CREATE: Final = "&Create {n}"
+PROP_CREATE_WAIT: Final = "&Create"  # until the first proposal has come, and after Create
 PROP_CREATE_TIP: Final = (
     "Write the ticked harnesses: end connectors from the library devices and no wires, as New "
     "harnesses… makes them. No file is overwritten, and no built harness is changed."
 )
+PROP_CLOSE_TIP: Final = (
+    "Take the proposal away and show the Properties again; nothing is written. Esc goes back "
+    "to the diagram and keeps the proposal."
+)
+#: after Create: the proposal stays shown (HF10-20)
+PROP_KEPT: Final = (
+    "Created {names} from this proposal. It stays here until you change it; Export… keeps it "
+    "for the review."
+)
+# Export… of the proposal: a record for the review (HF10-20, decision D4)
+PROP_EXPORT: Final = "E&xport…"
+PROP_EXPORT_TIP: Final = (
+    "Write this proposal to a text file (or JSON) for the review: the goals in order, each "
+    "harness with why its links are together, the score and the harnesses created from it"
+)
+PROP_EXPORT_TITLE: Final = "Export the proposal"
+PROP_EXPORT_FILTER: Final = "Text (*.txt);;JSON (*.json)"
+PROP_EXPORT_FILE: Final = "harness-proposal.txt"
+PROP_EXPORTED: Final = "Wrote the proposal to {path}."
+PROP_EXPORT_FAILED: Final = "The proposal was not written to {path}: {error}"
 PROP_WORKING: Final = "Working out the proposal…"
 PROP_NONE: Final = "No link to propose: every link is built for this model, or none needs it."
 PROP_BUILT: Final = "Built already, left as it is: {links}"
@@ -3959,6 +3983,10 @@ PROP_DONE: Final = (
 PROP_DONE_ONE: Final = "Wrote the new harness {names} in {folder}. Double-click a link to open it."
 PROP_NOTHING: Final = "No harness made: no harness was ticked."
 PROP_ERRORS: Final = "No proposal: the diagram has errors. Fix them first (Check)."
+PROP_CHANGED: Final = (
+    "The diagram changed since the proposal: it is worked out again. Check it, then Create."
+)
+PROP_CLOSED: Final = "Propose harnesses closed. Diagram > Propose harnesses… opens it again."
 # Add copies… of a block (R38, 5.3 REQ-EDIT-03)
 BLK_COPIES_TITLE: Final = "Add copies of {block}"
 BLK_COPIES_INTRO: Final = (

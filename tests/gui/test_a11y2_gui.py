@@ -204,10 +204,11 @@ def test_the_page_stacks_of_the_work_area_have_names(window: MainWindow, flatsat
     assert tabs is not None and tabs.accessibleName() == S.TAB_PAGES
     assert window.harness_page.accessibleName() == S.HARNESS_PAGE
     assert window.system.pages.accessibleName() == S.SYS_PAGES
-    # a diagram open: the page stack of its Properties too
+    # a diagram open: the page stack of its Properties too, and the side panel that holds the
+    # Properties or Propose harnesses… (HF10-13)
     assert window.open_project(flatsat)
     QApplication.processEvents()
-    assert len(_stack_names(window)) == 4
+    assert len(_stack_names(window)) == 5
     assert all(_stack_names(window).values()), _stack_names(window)
 
 

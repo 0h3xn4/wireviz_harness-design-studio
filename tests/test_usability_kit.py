@@ -764,7 +764,7 @@ def test_the_days_hold_the_tasks_of_the_features_since_6_38() -> None:
     propose = "\n".join(_steps_of(tasks["se_propose"]))
     assert "`Alt+G`" in propose and "type `propose`" in propose and "`Ctrl+Up`" in propose
     assert "not judged: IF-19 (discrete)" in propose
-    assert "Tab to **Create n** and press Space" in propose
+    assert "Press `Alt+C` (**Create n**" in propose and "`Alt+X` (**Export…**)" in propose
     category = "\n".join(_steps_of(tasks["se_category"]))
     assert "four times" in category and "type `I`" in category
     assert "Shift+Tab to **Change** and press Space" in category
@@ -918,3 +918,4 @@ def test_the_proposal_of_the_gps_links_is_the_one_the_task_names(
         assert "not judged: IF-19 (discrete): no category" in apart
     task = next(t for t in kit().SE_KIT.tasks if t.id == "se_propose")
     assert "W108.yml with IF-17 and IF-19" in task.success and "W109.yml with IF-18" in task.success
+    assert "proposal.txt names W108 and W109 as created" in task.success  # HF10-20

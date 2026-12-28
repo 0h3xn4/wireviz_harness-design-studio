@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -70,7 +70,7 @@ from hds.gui.block_highlight import (
     toggled,
 )
 from hds.gui.dialogs import note_label
-from hds.gui.proposal_dialog import ProposeDialog
+from hds.gui.proposal_dialog import ProposePanel
 from hds.proposal import ProjectFacts, Row, read_facts
 from hds.proposal import batch_rows as proposal_rows
 from hds.vocabulary import Types
@@ -87,6 +87,13 @@ def harness_kinds(diagram: Diagram, types: Types, ids: list[str]) -> list[str]:
         common = [m for m in (need if common is None else common) if m in need]
     return list(common) if common else list(types.offered_kinds())
 
+
+# Propose harnesses… follows a change of the diagram or of the harnesses this long after the last
+# one (a run of arrow keys, a drag: one new proposal, not one per step)
+PROPOSAL_FOLLOW_MS = 300
+# the canvas keeps at least this much of the width while Propose harnesses… is open (HF10-13)
+PROPOSAL_CANVAS_LEAST = 360
+PROPOSAL_CANVAS_SHARE = 0.4  # and this share of it, the rest to the panel
 
 # New harness… is at least this many average characters wide: narrower, its word-wrapped texts
 # were cut and Create lay outside the window (VIS2-02)
@@ -401,6 +408,13 @@ class HarnessCommands(CanvasCommands):
     # the model that a new harness of a double-click is for (the menu of HF5-19)
     _model_hint: str | None = None
     highlight_kind_menu: QMenu  # Highlight > Harness kind (R156), made by EditorActions
+    # Propose harnesses… beside the canvas, in the place of the Properties (HF10-13, D3): the
+    # panel (None: closed), the splitter sizes before it, the diagram and the harness files it
+    # was worked out from, and the timer that makes it follow a change
+    proposal_panel: ProposePanel | None
+    _side_sizes: list[int] | None
+    _proposal_of: tuple[Diagram, object] | None
+    _proposal_timer: QTimer
 
     # ---- Highlight (roadmap R57): a view of the diagram, never saved --------------------------
     def set_highlight(self, highlight: Highlight | None) -> None:
@@ -835,25 +849,107 @@ class HarnessCommands(CanvasCommands):
         )
 
     def ask_proposal(self, facts: ProjectFacts) -> list[Row] | None:
-        """Show Propose harnesses…; the rows as the person left them (None: cancelled)."""
-        shown = self.model()
-        dialog = ProposeDialog(
-            self.folder,
-            self.diagram,
-            facts,
-            list(self.types.offered_kinds()),
-            shown if shown else None,
-            lambda ids: self.canvas.select([item_key("interface", i) for i in ids]),
-            self,
-        )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        """Show Propose harnesses… beside the canvas (HF10-13, decision D3). Its Create writes
+        the rows later (`create_proposed`), so there is nothing to write now: None."""
+        self.show_proposal(facts)
+        return None
+
+    def show_proposal(self, facts: ProjectFacts) -> ProposePanel:
+        """Open Propose harnesses… in the place of the Properties, the canvas beside it, and put
+        the focus in its goals; when it is open already, it follows the diagram of now."""
+        panel = self.proposal_panel
+        if panel is None:
+            shown = self.model()
+            panel = ProposePanel(
+                self.folder,
+                self.diagram,
+                facts,
+                list(self.types.offered_kinds()),
+                shown if shown else None,
+                lambda ids: self.canvas.select([item_key("interface", i) for i in ids]),
+                self.create_proposed,
+            )
+            panel.closed.connect(self.close_proposal)
+            panel.back.connect(lambda: self.canvas.setFocus(Qt.FocusReason.ShortcutFocusReason))
+            self.side.addWidget(panel)  # its parts scroll on a low screen, its buttons stay
+            self.proposal_panel = panel
+            self._side_sizes = self.splitter.sizes()
+        elif self._proposal_stale():
+            panel.set_facts(self.diagram, facts)
+        self._proposal_of = (self.diagram, self._views_key)
+        self.side.setCurrentWidget(panel)
+        total = sum(self.splitter.sizes()) or self.splitter.width() or 1000
+        canvas = max(PROPOSAL_CANVAS_LEAST, int(total * PROPOSAL_CANVAS_SHARE))
+        self.splitter.setSizes([canvas, max(1, total - canvas)])
+        panel.goals.setFocus(Qt.FocusReason.OtherFocusReason)
+        return panel
+
+    def close_proposal(self) -> None:
+        """Close of Propose harnesses…: the Properties come back, with the canvas as wide as
+        before; nothing is written."""
+        panel = self.proposal_panel
+        if panel is None:
+            return
+        self._proposal_timer.stop()
+        panel.jobs.wait()
+        self.proposal_panel = None
+        self._proposal_of = None
+        self.side.setCurrentIndex(0)
+        self.side.removeWidget(panel)
+        panel.deleteLater()
+        if self._side_sizes and sum(self._side_sizes) > 0:
+            self.splitter.setSizes(self._side_sizes)
+        self._side_sizes = None
+        self.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.show_message(S.PROP_CLOSED)
+
+    def _proposal_stale(self) -> bool:
+        """Whether the diagram or the harness files changed since the proposal was worked
+        out."""
+        of = self._proposal_of
+        return of is None or of[0] is not self.diagram or of[1] != self._views_key
+
+    def proposal_follows(self) -> None:
+        """The diagram or the status was shown again: the open proposal follows, once the
+        changes stop (`PROPOSAL_FOLLOW_MS`)."""
+        if self.proposal_panel is not None and self._proposal_stale():
+            self._proposal_timer.start()
+
+    def follow_proposal(self) -> None:
+        """Work the open proposal out again for the diagram and the harnesses of now; while the
+        diagram has errors it says so and Create waits."""
+        panel = self.proposal_panel
+        if panel is None or not self._proposal_stale():
+            return
+        self._proposal_timer.stop()
+        facts = self.proposal_facts()
+        self._proposal_of = (self.diagram, self._views_key)
+        if facts is None:
+            panel.hold(S.PROP_ERRORS)
+            return
+        panel.set_facts(self.diagram, facts)
+
+    def create_proposed(self, rows: list[Row]) -> list[str] | None:
+        """Create of Propose harnesses…: write the ticked `rows`; the names of the files written
+        (None: nothing written, the status bar or the panel says why). A diagram changed since
+        the proposal gets a new proposal first, to be checked before Create."""
+        panel = self.proposal_panel
+        if panel is not None and self._proposal_stale():
+            self.follow_proposal()
+            self.show_message(S.PROP_CHANGED)
             return None
-        return dialog.rows()
+        facts = panel.facts if panel is not None else self.proposal_facts()
+        if facts is None:
+            self.show_message(S.PROP_ERRORS)
+            return None
+        made = self.write_proposed(rows, facts)
+        return [p.stem for p in made] or None
 
     def propose_harnesses(self, rows: list[Row] | None = None) -> list[Path]:
         """Propose harnesses… (R222): which links not built yet go together into one harness,
-        for the goals the person ranks; the ticked rows are written as New harnesses… writes
-        them (never over a file). `rows` skips the window. Returns the files written."""
+        for the goals the person ranks; the panel beside the canvas shows the proposal and its
+        Create writes the ticked rows as New harnesses… writes them (never over a file). `rows`
+        skips the panel. Returns the files written."""
         facts = self.proposal_facts()
         if facts is None:
             self.show_message(S.PROP_ERRORS)
@@ -862,6 +958,10 @@ class HarnessCommands(CanvasCommands):
             rows = self.ask_proposal(facts)
             if rows is None:
                 return []
+        return self.write_proposed(rows, facts)
+
+    def write_proposed(self, rows: list[Row], facts: ProjectFacts) -> list[Path]:
+        """Write the ticked `rows` of a proposal; the files written."""
         if not any(r.tick for r in rows):
             self.show_message(S.PROP_NOTHING)
             return []
@@ -875,6 +975,16 @@ class HarnessCommands(CanvasCommands):
         self.show_message(text.format(n=len(made), folder=self.folder.name, names=names))
         self.harnesses_changed()
         return [m.path for m in made]
+
+    def _selection(self) -> None:
+        """A link selected on the canvas selects the row of its harness in Propose harnesses…
+        (design D10)."""
+        super()._selection()
+        panel = self.proposal_panel
+        if panel is not None:
+            ids = self.selected_interfaces()
+            if ids:
+                panel.show_row_of(ids[0])
 
     def implement(self, ids: list[str] | None = None) -> list[str]:
         """Ask the Workbench to add the interfaces `ids` (default: the selected ones) to

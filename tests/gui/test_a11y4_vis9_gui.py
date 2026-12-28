@@ -29,7 +29,7 @@ from hds.gui.proposal_dialog import (
     ASK_ROWS_MOST,
     PROPOSAL_ROWS_LEAST,
     CompareDialog,
-    ProposeDialog,
+    ProposePanel,
 )
 from hds.gui.types_dialog import EntryDialog
 from hds.proposal import Proposal
@@ -52,7 +52,7 @@ def _one_name_each(folder: Path) -> None:
     pcdu.write_text(text, encoding="utf-8")
 
 
-def _settled(qtbot: Any, dialog: ProposeDialog) -> Proposal:
+def _settled(qtbot: Any, dialog: ProposePanel) -> Proposal:
     """Wait for the worker and let its answer arrive."""
     dialog.jobs.wait()
     qtbot.waitUntil(lambda: not dialog.working.text())
@@ -60,19 +60,19 @@ def _settled(qtbot: Any, dialog: ProposeDialog) -> Proposal:
     return dialog.proposal
 
 
-def _dialog(qtbot: Any, folder: Path) -> tuple[BlockEditor, ProposeDialog]:
+def _dialog(qtbot: Any, folder: Path) -> tuple[BlockEditor, ProposePanel]:
     blocks = BlockEditor(folder, lock_files=False)
     qtbot.addWidget(blocks)
     blocks.load()
     blocks.read_harnesses()
     facts = blocks.proposal_facts()
     assert facts is not None
-    dialog = ProposeDialog(folder, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
+    dialog = ProposePanel(folder, blocks.diagram, facts, ["Flatsat", "Bench"], "Flatsat")
     qtbot.addWidget(dialog)
     return blocks, dialog
 
 
-def _item(dialog: ProposeDialog, goal: str) -> QListWidgetItem:
+def _item(dialog: ProposePanel, goal: str) -> QListWidgetItem:
     for n in range(dialog.goals.count()):
         item = dialog.goals.item(n)
         if item.data(Qt.ItemDataRole.UserRole) == goal:
@@ -80,7 +80,7 @@ def _item(dialog: ProposeDialog, goal: str) -> QListWidgetItem:
     raise AssertionError(goal)
 
 
-def _tab_after(dialog: ProposeDialog, widget: QWidget) -> QWidget | None:
+def _tab_after(dialog: ProposePanel, widget: QWidget) -> QWidget | None:
     """The next control Tab reaches after `widget` (its own inner parts skipped)."""
     w = widget.nextInFocusChain()
     while w is not widget:
@@ -156,8 +156,8 @@ def test_create_is_named_by_its_text_and_a_row_ticked_off_is_said(
     said = _said(monkeypatch, "hds.gui.proposal_dialog")
     _blocks, dialog = _dialog(qtbot, plan)
     p = _settled(qtbot, dialog)
-    assert dialog.ok.text() == f"Create {p.count}"
-    assert dialog.ok.accessibleName() == dialog.ok.text()  # not "OK"
+    assert dialog.ok.accessibleName() == f"Create {p.count}"
+    assert dialog.ok.accessibleName() == dialog.ok.text().replace("&", "")  # not "OK"
     said.clear()
     name = dialog.table.item(1, dialog.COL_NAME)
     assert name is not None
@@ -255,9 +255,12 @@ def test_a_small_window_keeps_its_parts_apart(qtbot: Any, plan: Path) -> None:
         column = [dialog.up, dialog.down, dialog.save_team]
         for a, b in zip(column, column[1:], strict=False):
             assert span(a)[1] <= span(b)[0]
-        order = [dialog.goals, dialog.sentence, dialog.split, dialog.score, dialog.ok]
+        order = [dialog.goals, dialog.sentence, dialog.split, dialog.score]
         for a, b in zip(order, order[1:], strict=False):
             assert span(a)[1] <= span(b)[0], (a.objectName(), b.objectName())
+        # the parts scroll in the panel beside the canvas; Create stays in sight below them
+        # (HF10-13)
+        assert span(dialog.body)[1] <= span(dialog.ok)[0] <= dialog.height()
         assert dialog.sentence.height() >= dialog.sentence.heightForWidth(dialog.sentence.width())
 
 

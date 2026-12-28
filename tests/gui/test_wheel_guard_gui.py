@@ -43,7 +43,7 @@ from hds.gui.block_editor import BlockEditor
 from hds.gui.edit_dialogs import JointDialog
 from hds.gui.inspector_widgets import ChoiceDelegate
 from hds.gui.main_window import MainWindow
-from hds.gui.proposal_dialog import ProposeDialog
+from hds.gui.proposal_dialog import ProposePanel
 from hds.gui.wheel_guard import is_guarded, is_guarded_kind
 
 
@@ -242,7 +242,7 @@ def test_the_wheel_changes_no_number_field_and_no_cell_choice(
     shown.append(CopiesDialog(blocks.diagram, "OBC"))
     facts = blocks.proposal_facts()
     assert facts is not None
-    shown.append(ProposeDialog(flatsat, blocks.diagram, facts, ["Flatsat"], "Flatsat"))
+    shown.append(ProposePanel(flatsat, blocks.diagram, facts, ["Flatsat"], "Flatsat"))
     library = windows_open.show_library()
     shown.append(library)
     host = QWidget()

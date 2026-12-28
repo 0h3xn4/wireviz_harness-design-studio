@@ -82,6 +82,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSplitter,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -98,6 +99,7 @@ from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
 from hds.gui.block_fields import TypeBox
+from hds.gui.block_harness_commands import PROPOSAL_FOLLOW_MS
 from hds.gui.block_properties import Properties
 from hds.gui.link_check_job import LinkCheckJobs
 from hds.gui.lookup import Found, find_in_diagram
@@ -190,6 +192,15 @@ class BlockEditor(EditorActions):
         self._pins = ProjectPinsCache()  # the pins of every device (R155)
         self.pins_window = None  # Pins of OBC… (R155): made the first time
         self.link_window = None  # Pins of IF-5… (R202): made the first time
+        # Propose harnesses… beside the canvas (HF10-13): the panel, the splitter sizes before
+        # it, and what it was worked out from (it follows a change)
+        self.proposal_panel = None
+        self._side_sizes = None
+        self._proposal_of = None
+        self._proposal_timer = QTimer(self)
+        self._proposal_timer.setSingleShot(True)
+        self._proposal_timer.setInterval(PROPOSAL_FOLLOW_MS)
+        self._proposal_timer.timeout.connect(self.follow_proposal)
         self._link_check, self._link_rows = None, {}
         self._link_jobs, self._link_failed = LinkCheckJobs(self), None  # CHKH-11
         self._link_jobs.done.connect(self._link_checked)
@@ -232,7 +243,12 @@ class BlockEditor(EditorActions):
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        split.addWidget(scroll)
+        # Propose harnesses… takes the place of the Properties, beside the canvas (HF10-13)
+        self.side = QStackedWidget()
+        self.side.setObjectName("system_side")
+        self.side.setAccessibleName(S.SYS_SIDE)
+        self.side.addWidget(scroll)
+        split.addWidget(self.side)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
         split.setSizes([900, 320])
