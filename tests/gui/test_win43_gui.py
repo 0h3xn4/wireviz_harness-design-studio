@@ -25,8 +25,9 @@ from PySide6.QtCore import QTimer
 
 from hds.gui import file_commands, main_window
 from hds.gui import strings as S
-from hds.gui.dialogs import WINDOWS, TextDialog, TextView, about_text, shown_text
+from hds.gui.dialogs import TextDialog, about_text
 from hds.gui.main_window import MainWindow
+from hds.gui.text_view import WINDOWS, TextView, shown_text
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures"
 

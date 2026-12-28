@@ -12,9 +12,18 @@ from PySide6.QtGui import QAction  # noqa: E402
 def script():
     yield 2000
     about = [a for a in w.findChildren(QAction) if a.text().replace("&", "").startswith("About")][0]
-    say("=== About by its action")  # noqa: F405
-    QTimer.singleShot(0, about.trigger)
+    say("=== About by the keys of the Help menu (Alt+H, Up, Enter), as a person opens it")  # noqa: F405
+    take_foreground()  # noqa: F405
+    key("alt+h")  # noqa: F405
+    yield 1200
+    key("up")  # noqa: F405
+    yield 800
+    key("return")  # noqa: F405
     yield 4000
+    if w.dialogs.get("about") is None:
+        say("  the keys opened nothing: by its action")  # noqa: F405
+        QTimer.singleShot(0, about.trigger)
+        yield 4000
     d = w.dialogs.get("about")
     if not ours_foreground():  # noqa: F405
         _send([_ki(0x12, False), _ki(0x12, True)])  # noqa: F405

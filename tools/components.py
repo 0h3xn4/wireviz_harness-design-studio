@@ -705,6 +705,10 @@ IO: dict[str, tuple[str, str]] = {
         "Texts, the document, the config folder",
         "The base of the dialogs, the text window, the helpers of the dialogs",
     ),
+    "hds.gui.text_view": (
+        "A text (About, Getting started), the font and width of the field",
+        "The read-only text field of a text window, with its lines as screen readers need them",
+    ),
     "hds.gui.add_connector_dialog": (
         "The document, the parts list, the library",
         "A new connector in the document",

@@ -58,7 +58,8 @@ from PySide6.QtWidgets import (
 from hds import manual
 from hds.gui import strings as S
 from hds.gui.a11y import announce, screen_reader_running
-from hds.gui.dialogs import WINDOWS, Dialog, note_label
+from hds.gui.dialogs import Dialog, note_label
+from hds.gui.text_view import WINDOWS
 from hds.gui.theme import current_theme
 
 #: Markdown as GitHub writes it, with raw HTML shown as text: a page holds no HTML for Qt to

@@ -35,12 +35,13 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QTextBrowser, QWidget
 
 from hds import manual
-from hds.gui import dialogs
+from hds.gui import dialogs, text_view
 from hds.gui.block_editor import BlockEditor
-from hds.gui.dialogs import TextDialog, TextView, about_text, shown_text
+from hds.gui.dialogs import TextDialog, about_text
 from hds.gui.main_window import MainWindow
 from hds.gui.manual_window import ManualWindow
 from hds.gui.proposal_dialog import ProposePanel
+from hds.gui.text_view import TextView, shown_text
 from hds.proposal import Proposal
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -242,7 +243,7 @@ def test_w422_02_a_long_line_is_broken_into_the_lines_shown_on_windows() -> None
 def test_w422_02_each_line_of_about_is_one_screen_line_on_windows(
     qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(dialogs, "WINDOWS", True)
+    monkeypatch.setattr(text_view, "WINDOWS", True)
     d = TextDialog("About hds", about_text())
     qtbot.addWidget(d)
     d.present()
@@ -262,11 +263,11 @@ def test_w422_02_each_line_of_about_is_one_screen_line_on_windows(
 def test_w422_03_empty_lines_stay_empty_on_linux(
     qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(dialogs, "WINDOWS", False)
+    monkeypatch.setattr(text_view, "WINDOWS", False)
     view = TextView("t", "a\n\nb")
     qtbot.addWidget(view)
     assert view.toPlainText() == "a\n\nb"  # Orca says "blank" for an empty line
-    monkeypatch.setattr(dialogs, "WINDOWS", True)
+    monkeypatch.setattr(text_view, "WINDOWS", True)
     view.setText("a\n\nb")
     assert view.toPlainText() == "a\n \nb"  # NVDA says "blank" for a line of one space
 
