@@ -20,7 +20,7 @@ def script():
     focus("after Tab")  # noqa: F405
     say("  round 2: by paragraph =", m.page.by_paragraph())  # noqa: F405
     yield ck("man-00", "caret")  # noqa: F405
-    for n in range(1, 13):
+    for n in range(1, 17):
         key("Down")  # noqa: F405
         yield 1200
         yield ck(f"man-d{n:02d}", "caret")  # noqa: F405

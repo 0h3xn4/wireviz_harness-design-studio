@@ -37,6 +37,7 @@ from PySide6.QtGui import (
     QTextCursor,
     QTextDocument,
     QTextOption,
+    QTextTable,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
@@ -511,8 +512,31 @@ class Page(QTextEdit):
             cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock, mode)
         else:
             cursor.movePosition(QTextCursor.MoveOperation.PreviousBlock, mode)
+        table = cursor.currentTable()
+        before = cursor.block().previous()
+        if table is None and not down and cursor.block().length() <= 1 and before.isValid():
+            table = QTextCursor(before).currentTable()  # the empty line where a table ends
+        if table is not None:
+            # UI Automation gives a table with the paragraph before it as one line (no line
+            # break between its cells): one step goes over the whole table, not cell by cell
+            cursor.setPosition(self._past_table(table, down), mode)
         self.setTextCursor(cursor)
         self.ensureCursorVisible()
+
+    def _past_table(self, table: QTextTable, down: bool) -> int:
+        """The start of the paragraph after the table `table` (`down`), or before it."""
+        op = QTextCursor.MoveOperation
+        if not down:
+            edge = table.firstCursorPosition()
+            if not edge.movePosition(op.PreviousBlock):
+                return 0
+            edge.movePosition(op.StartOfBlock)
+            return edge.position()
+        edge = table.lastCursorPosition()
+        while edge.movePosition(op.NextBlock):
+            if edge.currentTable() is None and edge.block().length() > 1:
+                return edge.position()  # the empty line where the table ends is part of it
+        return self.document().characterCount() - 1
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
         self.pinned = ""

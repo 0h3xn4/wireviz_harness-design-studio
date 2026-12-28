@@ -14,6 +14,8 @@ def script():
     say("=== About by its action")  # noqa: F405
     QTimer.singleShot(0, about.trigger)
     yield 4000
+    take_foreground()  # noqa: F405
+    yield 800
     focus("About open")  # noqa: F405
     d = w.dialogs.get("about")
     say("blocks:", d.text.document().blockCount(), "lines of text:", len(d.text.text().split("\n")))  # noqa: F405

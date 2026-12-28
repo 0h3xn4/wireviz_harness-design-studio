@@ -119,6 +119,27 @@ def test_w422_01_with_a_screen_reader_on_windows_the_arrows_step_by_paragraph(
     assert not page.by_paragraph()
 
 
+def test_w422_01_a_step_by_paragraph_goes_over_a_whole_table(
+    book: ManualWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.gui import manual_window
+
+    monkeypatch.setattr(manual_window, "WINDOWS", True)
+    monkeypatch.setattr(manual_window, "screen_reader_running", lambda: True)
+    page = book.page
+    doc = page.document()
+    at = doc.find("Below the list, the card says")
+    assert not at.isNull()
+    page.put_caret(at.block().position())
+    page.step_paragraph(down=True)
+    c = page.textCursor()
+    assert c.currentTable() is None  # over the table of the start card
+    assert c.block().text().startswith("When the folder has all three")
+    page.step_paragraph(down=False)  # one step back over the table too
+    c = page.textCursor()
+    assert c.currentTable() is None and c.block().text().startswith("Below the list")
+
+
 def test_w422_01_tab_selects_the_links_and_enter_follows_one(
     book: ManualWindow, qtbot: Any
 ) -> None:
