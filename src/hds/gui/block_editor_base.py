@@ -827,7 +827,7 @@ class EditorBase(QWidget):
         big project shows at once, without the status, and `_harnesses_read` shows the status
         when they are read. A folder of few harnesses is read when the status is shown."""
         key = self._harness_key()
-        if not many_harnesses([name for name, _, _ in key]):
+        if not many_harnesses(key):
             return
         if self._reading is None:
             self._reading = HarnessReading(self._harnesses_read, self)

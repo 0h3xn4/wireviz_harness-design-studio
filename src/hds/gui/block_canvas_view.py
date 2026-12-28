@@ -58,6 +58,7 @@ class BlockCanvasView(BlockCanvasBase):
 
     _shown: tuple[DrawingRequest, Drawing] | None = None  # the request and drawing on the scene
     _shown_look: tuple[object, ...] = ()  # the theme, font, ports and highlight it was built in
+    _ask_on_show = False  # a drawing waits for the hidden tab to show (`_ask`)
 
     # ---- a change that draws nothing new (LAG3-04) --------------------------------------------
     def show_diagram(
@@ -192,6 +193,27 @@ class BlockCanvasView(BlockCanvasBase):
         super().showEvent(event)
         if self._fit_on_show:  # once the layout gave the viewport its size
             QTimer.singleShot(0, self, self._fit_when_shown)  # dropped with the view
+        if self._ask_on_show:  # the drawing kept while the tab was hidden (LAG4-03)
+            self._ask_on_show = False
+            QTimer.singleShot(0, self, self._ask)
+
+    # ---- a hidden tab keeps its drawing (LAG4-03) ------------------------------------------
+    def _ask(self) -> None:
+        """`BlockCanvasBase._ask`, but a canvas on a hidden tab of a shown window (the System
+        tab while the person looks at a harness) gives its drawing to the worker only when it
+        shows: started with a harness file of a 400-harness project, the drawing of the hidden
+        System tab took the lock of Python from the window thread, which stopped for 0.4 to 1.1
+        s right after the harness showed. What waits for the drawing (`finish_drawing`) gets it
+        at once, as before."""
+        if self._waiting is not None and self.window().isVisible() and not self.isVisible():
+            self._ask_on_show = True
+            return
+        super()._ask()
+
+    def finish_drawing(self) -> None:
+        self._ask_on_show = False
+        BlockCanvasBase._ask(self)
+        self._drawing.finish()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)

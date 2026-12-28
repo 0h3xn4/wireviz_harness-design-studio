@@ -47,18 +47,31 @@ def load_blocks(path: str | Path, types: Types | None = None) -> Diagram:
     return replace(blocks_from_text(path, read_utf8(path, BlocksError)), types=types)
 
 
+# The last diagram read, by the name of its file and its text: a diagram is made of tuples and
+# frozen items, so the same text gives the same diagram. When a harness file opens, the Inspector
+# and the System tab each read the block diagram of its project (90 ms each for 400 links in a
+# Linux container, LAG4-03); the second read takes the first one's diagram.
+_last_read: tuple[str, str, Diagram] | None = None
+
+
 def blocks_from_text(path: Path, text: str) -> Diagram:
     """The block diagram of the file `path` whose text is `text`, with the shipped types (as
     `load_blocks` reads it, before it gives it the types of the project)."""
+    global _last_read
+    last = _last_read
+    if last is not None and last[0] == path.name and last[1] == text:
+        return last[2]
     try:
         data = load_yaml(text)
     except yaml.YAMLError as exc:
         raise BlocksError(yaml_error(path, exc, text)) from exc
     try:
-        return Diagram.from_dict(data)
+        diagram = Diagram.from_dict(data)
     except BlocksError as exc:
         unknown = ": unknown " in str(exc)
         raise BlocksError(located(path.name, text, str(exc), key=unknown)) from exc
+    _last_read = (path.name, text, diagram)
+    return diagram
 
 
 def find_blocks(folder: str | Path, types: Types | None = None) -> Diagram | None:

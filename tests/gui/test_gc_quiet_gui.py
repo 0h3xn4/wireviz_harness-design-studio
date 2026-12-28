@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gc
 import shutil
+import weakref
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -138,3 +139,52 @@ def test_a_project_frozen_before_its_editor_went_is_collected_first(qtbot: Any) 
     assert gq.frozen() > 0
     editor.deleteLater()
     _gone_now(qtbot)
+
+
+def test_the_reader_moves_what_it_read_out_of_the_passes(
+    tmp_path: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-124: the reader of the harnesses of a big project in the background moves what it
+    read out of the passes as it reads (every `FREEZE_EVERY` harnesses and at its end), after a
+    pass over the young objects, so that a full pass while it reads does not go through them (a
+    pass held the window 160-240 ms after a 400-harness project opened, LAG4-03); the garbage of
+    the reading is not kept; the views and the status are those read in the window; the objects
+    go back into the passes when the project closes. A small project is left as it was."""
+    import hds.gui.harness_reading as hr
+    from hds import block_edit
+    from hds.block_verify import link_status, verify
+    from hds.blocks import load_blocks
+    from hds.connection_list import load_views
+
+    folder = tmp_path / "project"
+    shutil.copytree(PROJECT, folder)
+    monkeypatch.setattr(hr, "IN_WINDOW", 0)  # read beside
+    monkeypatch.setattr(hr, "FREEZE_EVERY", 2)
+    gq.freeze_read(gq.FROM_HARNESSES)
+    assert gq.frozen() == 0  # a small project
+    monkeypatch.setattr(gq, "FROM_HARNESSES", 2)  # the example project has 3 harnesses here
+    freezes: list[int] = []
+    real_freeze = gc.freeze
+
+    def counted() -> None:
+        freezes.append(1)
+        real_freeze()
+
+    monkeypatch.setattr(gc, "freeze", counted)
+    tab = SystemTab()
+    qtbot.addWidget(tab)
+    tab.set_folder(folder)
+    editor = tab.editor
+    assert editor is not None
+    qtbot.waitUntil(lambda: editor.status is not None, timeout=20000)
+    assert len(freezes) >= 3 and gq.frozen() > 0  # after 2 harnesses, the reading, the compare
+    diagram = block_edit.placed(load_blocks(folder / "system.blocks.yaml"))
+    assert editor.status == link_status(verify(diagram, load_views(folder)), None, None)
+    tab.set_folder(None)
+    _gone_now(qtbot)
+    qtbot.waitUntil(lambda: gq.frozen() == 0, timeout=5000)
+    garbage = _Node()  # a cycle of the reading, dropped just before the reader freezes
+    gone = weakref.ref(garbage)
+    del garbage
+    gq.freeze_read(3)
+    assert gone() is None  # collected, not frozen

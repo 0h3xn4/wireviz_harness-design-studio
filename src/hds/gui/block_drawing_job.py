@@ -11,7 +11,7 @@ in the window thread. While a drawing is made, a newer request waits and replace
 that waits: only the drawing of the newest state is shown, and the drawing that is being made
 for an older state stops at the next line or label (`stop`, `hds.block_outputs.stopped_when`).
 The worker reads the diagram and the status (immutable) and writes nothing; while it works,
-Python hands its lock to the window thread after 1 ms (`hds.gui.fill_count`, LAG-10). The
+Python hands its lock to the window thread after 0.2 ms (`hds.gui.fill_count`, LAG-10). The
 drawing is the one `drawing` gives in the window thread, the same shapes."""
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from hds.block_outputs import (
     stopped_when,
 )
 from hds.blocks import Diagram
-from hds.gui.fill_count import _window_first, after_window, window_in_use
+from hds.gui.fill_count import _window_first, after_window, window_in_use, window_waits
 
 
 @dataclass(frozen=True, eq=False)
@@ -145,6 +145,8 @@ class DrawingJobs(QObject):
     def finish(self) -> None:
         """Wait until the newest drawing is made and shown (for a test, a picture of the canvas
         or a shut-down)."""
+        if self._running is not None:
+            window_waits()  # the worker no longer lets the window thread go first
         while self._running is not None:
             self._pool.waitForDone()
             self._done(self._running)

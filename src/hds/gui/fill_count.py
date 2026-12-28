@@ -26,7 +26,18 @@ from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import (
+    QAbstractEventDispatcher,
+    QCoreApplication,
+    QEvent,
+    QObject,
+    QRunnable,
+    Qt,
+    QThread,
+    QThreadPool,
+    QTimer,
+    Signal,
+)
 
 from hds import count_cache
 from hds.adapter import HarnessView
@@ -44,8 +55,11 @@ PROGRESS_EVERY_S = 2.0
 # the usual 5 ms (`sys.setswitchinterval`): the window thread gives the lock up at each call into
 # Qt and waited up to 5 ms to get it back each time, so a drag on the System tab of a 150-harness
 # project still took about 25 ms a step beside the worker (98 steps over 33 ms in 20 s); at 1 ms
-# it takes about 11 ms (12 steps over 33 ms), and the count takes about a tenth longer.
-SWITCH_S = 0.001
+# it takes about 11 ms (12 steps over 33 ms), and the count takes about a tenth longer. 0.2 ms
+# since LAG4-03: a tab switch while the reader compared 400 harnesses with the diagram (one long
+# step without a pause) took 0.3 s at 1 ms, 0.1 s at 0.2 ms; the reading took as long. A worker
+# that the window thread does not wait for is not switched more often.
+SWITCH_S = 0.0002
 _switch_lock = threading.Lock()
 _switching = [0, 0.0]  # the workers that count now, and the interval of before the first one
 
@@ -73,9 +87,12 @@ def window_in_use(seconds: float = QUIET_S) -> None:
 
 
 def window_waits() -> None:
-    """The window waits for a reader (a test, a shut-down): the readers wait no more."""
+    """The window waits for a reader or a drawing (a test, a shut-down, a picture): they wait
+    no more, also not for the event that the window thread handles now."""
     _quiet_until[0] = 0.0
     _used_at[0] = 0.0
+    _awake[0] = 0.0
+    _busy[1] = 0.0
 
 
 # The drawing in the worker of the System tab canvas (`hds.gui.block_drawing_job`) waits, between
@@ -103,6 +120,45 @@ def window_free() -> None:
     _busy[0] = max(_busy[0] - 1, 0)
 
 
+# The window thread is awake (it handles events: of the main window, and those that Qt sends to
+# a widget, a timer or a layout directly, which do not pass through the main window), from the
+# first event that it handles until its event dispatcher is about to wait for more
+# (`aboutToBlock`), since time.monotonic() (0.0: it waits for events). The `awake` signal of the
+# dispatcher is not used: on Linux (GLib) it comes before `aboutToBlock` and the events after
+# both. A drawing in the worker waits meanwhile, as while the main window handles an event
+# (LAG4-03: started with a harness file of a 400-harness project, the window thread stopped for
+# 0.4 to 1.1 s on Windows, waiting for the lock of Python at each call of Qt into Python while
+# it laid out and painted the new harness).
+_awake = [0.0]
+_watched: list[QObject] = []  # the dispatcher and the filter that follow it (one per process)
+
+
+class _Awake(QObject):
+    """An event filter of the application: each event of the window thread marks it awake."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt name)
+        if not _awake[0]:
+            _awake[0] = time.monotonic()
+        return False
+
+
+def watch_window_thread() -> None:
+    """Follow the events of the window thread (`_awake`); call in the window thread, with the
+    application made. Once per process: later calls do nothing."""
+    app = QCoreApplication.instance()
+    dispatcher = QAbstractEventDispatcher.instance(QThread.currentThread())
+    if _watched or app is None or dispatcher is None:
+        return
+    awake = _Awake(app)
+    app.installEventFilter(awake)
+    dispatcher.aboutToBlock.connect(_sleeps, Qt.ConnectionType.DirectConnection)
+    _watched.extend((dispatcher, awake))
+
+
+def _sleeps() -> None:
+    _awake[0] = 0.0
+
+
 def window_goes_first() -> None:
     """For a reader in the background, between two harnesses: wait while the window paints or
     was used a moment ago (`after_window`)."""
@@ -120,7 +176,12 @@ def after_window(stopped: Callable[[], bool]) -> bool:
     while not stopped():
         now = time.monotonic()
         depth, since = _busy
-        if not (depth and now - since < BUSY_CAP_S) and now - _used_at[0] >= YIELD_S:
+        woke = _awake[0]
+        if (
+            not (depth and now - since < BUSY_CAP_S)
+            and not (woke and now - woke < BUSY_CAP_S)
+            and now - _used_at[0] >= YIELD_S
+        ):
             return False
         time.sleep(0.002)  # the window thread takes the lock of Python meanwhile
     return True
