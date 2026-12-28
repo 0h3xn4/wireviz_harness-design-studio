@@ -211,8 +211,30 @@ def test_a_pair_with_several_links_gets_lines_side_by_side() -> None:
     lines = _lines(d, layout(d))
     runs = {tuple(pts) for _, pts, _ in lines}
     assert len(runs) == 3
-    starts = sorted(pts[0][1] for _, pts, _ in lines)
-    assert starts[1] - starts[0] >= SPREAD and starts[2] - starts[1] >= SPREAD
+    # the ends on one side of the OBC are SPREAD apart (R254: the lines may leave by more than
+    # one side, nested so that none crosses another)
+    ends: dict[str, list[float]] = {}
+    for _, pts, _ in lines:
+        (x, y), (nx, _ny) = pts[0], pts[1]
+        side, at = ("right", y) if x == 150 and nx > x else ("bottom", x) if y == 56 else ("?", 0)
+        ends.setdefault(side, []).append(at)
+    assert "?" not in ends
+    for found in ends.values():
+        found.sort()
+        assert all(b - a >= SPREAD for a, b in zip(found, found[1:], strict=False))
+    for n, (_, a, _) in enumerate(lines):
+        for _, b, _ in lines[n + 1 :]:
+            for (p, q), (r, t) in (
+                (u, v) for u in zip(a, a[1:], strict=False) for v in zip(b, b[1:], strict=False)
+            ):
+                level, upright = (p, q), (r, t)
+                if p[1] != q[1]:
+                    level, upright = (r, t), (p, q)
+                if level[0][1] != level[1][1] or upright[0][0] != upright[1][0]:
+                    continue
+                x0, x1 = sorted((level[0][0], level[1][0]))
+                y0, y1 = sorted((upright[0][1], upright[1][1]))
+                assert not (x0 < upright[0][0] < x1 and y0 < level[0][1] < y1)
 
 
 def test_two_facing_blocks_get_one_straight_run() -> None:
