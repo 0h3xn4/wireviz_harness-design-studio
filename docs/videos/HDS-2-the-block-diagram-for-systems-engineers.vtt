@@ -1,0 +1,370 @@
+WEBVTT
+
+00:00:00.605 --> 00:00:02.645
+This video is for systems engineers.
+
+00:00:03.315 --> 00:00:05.655
+It shows the block diagram of a project:
+
+00:00:05.835 --> 00:00:09.535
+how to draw it, how to read the state of the harnesses on it,
+
+00:00:09.795 --> 00:00:14.055
+and how to use it to prepare reviews and decisions with other teams.
+
+00:00:14.887 --> 00:00:17.947
+A systems engineer does not work at connector level.
+
+00:00:18.507 --> 00:00:19.547
+The statement is:
+
+00:00:19.787 --> 00:00:24.527
+the on-board computer connects to the payload with an RS422 data link,
+
+00:00:24.927 --> 00:00:28.167
+and the power unit feeds the payload with 28 V.
+
+00:00:28.807 --> 00:00:30.867
+The block diagram holds exactly that:
+
+00:00:31.007 --> 00:00:33.527
+blocks, subsystems and typed interfaces.
+
+00:00:34.167 --> 00:00:37.327
+It holds no connectors, no pins and no wires.
+
+00:00:38.033 --> 00:00:42.428
+Each project has one block diagram, the file system.blocks.yaml in the
+
+00:00:42.408 --> 00:00:43.828
+folder of its harnesses.
+
+00:00:44.483 --> 00:00:50.203
+The harness designers and the AIT engineers build the harnesses of each interface,
+
+00:00:50.463 --> 00:00:53.043
+and the diagram shows which interfaces are built.
+
+00:00:55.133 --> 00:00:56.473
+We start a new project.
+
+00:00:57.293 --> 00:01:00.333
+Block diagram on the toolbar asks for the project folder,
+
+00:01:00.773 --> 00:01:02.213
+and we choose an empty folder.
+
+00:01:02.918 --> 00:01:07.058
+It has no diagram yet, so the tab offers Create diagram.
+
+00:01:07.618 --> 00:01:10.098
+HDS never makes a diagram by itself.
+
+00:01:10.792 --> 00:01:12.272
+Unit adds a flight unit.
+
+00:01:12.752 --> 00:01:17.092
+We name it OBC, the name that the harness connectors use for this device,
+
+00:01:17.392 --> 00:01:21.992
+and tick the models that it has, here the engineering model and the flight model.
+
+00:01:22.512 --> 00:01:23.872
+You can rename a block later.
+
+00:01:24.437 --> 00:01:27.017
+HDS then offers to rename it in the harnesses too.
+
+00:01:27.767 --> 00:01:30.707
+We add the payload and the power unit the same way.
+
+00:01:31.457 --> 00:01:35.977
+Test equipment is added with EGSE, GSE or Facility.
+
+00:01:36.642 --> 00:01:40.002
+These blocks serve every model, so they have no model ticks.
+
+00:01:40.737 --> 00:01:44.037
+Select blocks and click Subsystem to put a frame round them,
+
+00:01:44.437 --> 00:01:47.337
+here the platform with the computer and the power unit.
+
+00:01:48.000 --> 00:01:51.390
+To add an interface, choose its type next to Link,
+
+00:01:51.710 --> 00:01:55.390
+here data, and drag from the edge of one block to the other.
+
+00:01:56.070 --> 00:01:59.910
+We name the new interface RS422 data nominal.
+
+00:02:00.550 --> 00:02:05.310
+Then we choose the type power, and draw the 28 V supply from the power
+
+00:02:05.450 --> 00:02:06.690
+unit to the payload.
+
+00:02:07.333 --> 00:02:12.098
+Requirement IDs go into the Requirements field of a block or an interface,
+
+00:02:12.618 --> 00:02:13.858
+with a comma between them.
+
+00:02:14.708 --> 00:02:17.888
+The trace matrix lists them before any harness exists.
+
+00:02:18.600 --> 00:02:19.735
+There is nothing to save.
+
+00:02:20.235 --> 00:02:25.055
+Each change is written to the file at once, the head of the tab says Saved,
+
+00:02:25.435 --> 00:02:27.055
+and every change can be undone.
+
+00:02:29.167 --> 00:02:33.007
+The second example of HDS shows a project in progress.
+
+00:02:33.792 --> 00:02:36.672
+A solid line names the harness that builds it.
+
+00:02:37.397 --> 00:02:41.817
+A grey dashed line is not built yet, and a magenta line has a problem.
+
+00:02:42.458 --> 00:02:43.818
+Show chooses one model.
+
+00:02:44.478 --> 00:02:48.278
+With the flight model, the RS422 link is solid,
+
+00:02:48.498 --> 00:02:50.338
+with the box connectors at its ends:
+
+00:02:50.618 --> 00:02:53.378
+the flight harness W001 is built.
+
+00:02:53.988 --> 00:02:56.128
+For the engineering model it is still open.
+
+00:02:57.700 --> 00:02:59.185
+We select the magenta line.
+
+00:02:59.640 --> 00:03:01.820
+Its Properties say why it is a problem.
+
+00:03:02.435 --> 00:03:05.315
+W003 is a qualification model harness,
+
+00:03:05.295 --> 00:03:07.975
+but the two blocks have no qualification model in common.
+
+00:03:08.672 --> 00:03:11.692
+Check on the System tab looks at the whole project.
+
+00:03:12.247 --> 00:03:16.167
+For each interface and each model, it lists the harness that implements it,
+
+00:03:16.567 --> 00:03:19.967
+with its box connectors, or that the interface is still open.
+
+00:03:22.300 --> 00:03:28.065
+When several interfaces are not built yet, HDS can propose which of them go together
+
+00:03:28.085 --> 00:03:29.245
+into one harness.
+
+00:03:29.905 --> 00:03:33.365
+Propose harnesses opens a panel in place of the Properties.
+
+00:03:34.045 --> 00:03:35.425
+We tick two goals:
+
+00:03:35.925 --> 00:03:40.385
+first one link type per harness, then fewest harnesses.
+
+00:03:41.285 --> 00:03:43.005
+The first goal counts most.
+
+00:03:43.740 --> 00:03:45.920
+HDS proposes two harnesses.
+
+00:03:46.400 --> 00:03:49.360
+The two power links of the power unit go into one harness,
+
+00:03:49.700 --> 00:03:52.200
+and the redundant data link gets a harness of its own.
+
+00:03:52.835 --> 00:03:55.815
+Each row gives the links, the plugs, and why they are together,
+
+00:03:56.255 --> 00:03:59.035
+and the line below says how far each goal is met.
+
+00:03:59.605 --> 00:04:03.145
+These blocks have no library device yet, so the plugs are left to fill in.
+
+00:04:03.850 --> 00:04:06.250
+Nothing is written until you click Create.
+
+00:04:06.935 --> 00:04:11.295
+Each new harness then gets its end connectors, its kind and the interfaces that it
+
+00:04:11.235 --> 00:04:13.375
+implements, and no wires yet.
+
+00:04:15.400 --> 00:04:19.075
+The flatsat example is a finished project, with twelve blocks,
+
+00:04:19.015 --> 00:04:21.655
+sixteen interfaces and fourteen harnesses.
+
+00:04:22.115 --> 00:04:26.355
+Highlight keeps one kind of link as it is, and draws the rest faint.
+
+00:04:26.955 --> 00:04:29.735
+With the type power, the power tree stands out,
+
+00:04:30.055 --> 00:04:32.115
+and the head counts 8 of 16 links.
+
+00:04:32.833 --> 00:04:38.283
+Across the boundary of a subsystem shows the interfaces to agree with another team,
+
+00:04:38.603 --> 00:04:40.163
+for example with the payload team.
+
+00:04:40.703 --> 00:04:42.383
+Here these are two links:
+
+00:04:42.363 --> 00:04:45.483
+the power supply of the camera and its SpaceWire link.
+
+00:04:46.360 --> 00:04:49.560
+A highlight is a view only, and nothing is saved.
+
+00:04:50.010 --> 00:04:50.990
+Escape ends it.
+
+00:04:51.790 --> 00:04:55.590
+Fold draws a subsystem as one box, Align lines blocks up,
+
+00:04:55.890 --> 00:05:01.070
+and Go to finds any block, link, harness or requirement by a part of its name.
+
+00:05:03.167 --> 00:05:08.027
+The block types, the interface types and the models that come with HDS are only
+
+00:05:08.047 --> 00:05:08.627
+defaults.
+
+00:05:09.307 --> 00:05:12.907
+Diagram, Types of the project, opens the list of this project.
+
+00:05:13.517 --> 00:05:19.897
+The flatsat adds its own, such as SpaceWire, CAN bus and a type for the on-board
+
+00:05:19.857 --> 00:05:20.437
+computer.
+
+00:05:21.082 --> 00:05:25.742
+You can rename or recolour any type, and a rename goes through the diagram,
+
+00:05:25.882 --> 00:05:28.422
+the sidecars and the folders of the harness kinds.
+
+00:05:29.220 --> 00:05:31.900
+A type can also have fields of its own.
+
+00:05:32.565 --> 00:05:35.525
+The on-board computer type here has a part number,
+
+00:05:35.525 --> 00:05:38.765
+a supplier, and the power in watts.
+
+00:05:39.470 --> 00:05:44.990
+HDS adds up a number field per subsystem, so the diagram carries a simple power
+
+00:05:45.010 --> 00:05:45.470
+budget.
+
+00:05:46.190 --> 00:05:50.910
+A team can save its config folder as a team standard and start each new project from
+
+00:05:50.830 --> 00:05:51.070
+it.
+
+00:05:53.167 --> 00:05:56.967
+The pin table of one interface, as the harnesses build it,
+
+00:05:57.327 --> 00:05:59.347
+is what you send to a unit supplier.
+
+00:05:59.992 --> 00:06:03.072
+Do not copy it by hand from the pins of the two devices,
+
+00:06:03.492 --> 00:06:07.492
+because a pin that only one harness carries is easily left out.
+
+00:06:08.117 --> 00:06:13.417
+We select the RS422 link between the on-board computer and the
+
+00:06:13.377 --> 00:06:16.297
+transceiver, and choose Pins of link.
+
+00:06:16.967 --> 00:06:18.802
+The first line gives the state:
+
+00:06:19.042 --> 00:06:22.482
+five pin pairs and five wires in W105,
+
+00:06:22.842 --> 00:06:25.402
+and every line of the interface type is carried.
+
+00:06:26.002 --> 00:06:28.902
+Each row is one pair of box pins, with the signal,
+
+00:06:29.262 --> 00:06:30.922
+the line, the harness and the wire.
+
+00:06:31.712 --> 00:06:33.652
+Export writes the table for the supplier.
+
+00:06:35.800 --> 00:06:42.005
+For a review board, Export picture writes the drawing as SVG or PNG,
+
+00:06:42.625 --> 00:06:47.325
+or as a PDF page with a title line that names the project,
+
+00:06:47.645 --> 00:06:49.565
+the Git revision and the date.
+
+00:06:50.205 --> 00:06:55.665
+Export list writes the interfaces as a table, and the project report writes one
+
+00:06:55.605 --> 00:06:57.365
+spreadsheet for the whole project.
+
+00:06:58.033 --> 00:07:01.208
+When the diagram is in Git, Highlight, Changed since,
+
+00:07:01.588 --> 00:07:06.288
+marks what changed since a baseline tag, and Changes in the project since,
+
+00:07:06.808 --> 00:07:11.188
+in the File menu, lists the changes of all harnesses for the change board.
+
+00:07:12.267 --> 00:07:15.102
+To summarise, draw the system at interface level,
+
+00:07:14.982 --> 00:07:18.082
+let the diagram show what is built for each model,
+
+00:07:18.562 --> 00:07:22.242
+and use highlights, pin tables and proposals to prepare decisions.
+
+00:07:22.822 --> 00:07:26.862
+The next video shows how an electrical engineer designs and checks the harness of an
+
+00:07:26.802 --> 00:07:27.422
+interface.

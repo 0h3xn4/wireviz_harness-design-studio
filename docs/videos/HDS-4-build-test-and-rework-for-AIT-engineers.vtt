@@ -1,0 +1,244 @@
+WEBVTT
+
+00:00:00.600 --> 00:00:03.245
+This video is for AIT engineers:
+
+00:00:03.765 --> 00:00:05.985
+the people who build the harnesses on the bench,
+
+00:00:06.365 --> 00:00:10.565
+test them, connect them to the units and rework them when something changes.
+
+00:00:11.265 --> 00:00:16.005
+It shows what HDS gives you for that work, and how to keep the tests and the files
+
+00:00:16.065 --> 00:00:17.765
+in step after a rework.
+
+00:00:18.467 --> 00:00:23.122
+For AIT, the main output of HDS is the harness plan:
+
+00:00:23.562 --> 00:00:26.722
+one spreadsheet per harness, written at each export.
+
+00:00:27.272 --> 00:00:30.892
+It is the work instruction for the bench and the record of the tests.
+
+00:00:31.552 --> 00:00:35.012
+With it come the drawing for print, the bill of materials,
+
+00:00:35.152 --> 00:00:37.052
+the labels and the rule report.
+
+00:00:37.733 --> 00:00:39.153
+Two principles matter here.
+
+00:00:39.993 --> 00:00:44.493
+HDS counts the results that you type, but it does not judge them.
+
+00:00:45.118 --> 00:00:48.218
+And after a change, it carries nothing over:
+
+00:00:48.578 --> 00:00:53.218
+it tells you which tests are new or changed, and the team decides what to repeat.
+
+00:00:55.367 --> 00:00:58.297
+We open the flatsat example with its test bench.
+
+00:00:58.957 --> 00:01:02.377
+File, Export project lists every harness of the folder with the state of its
+
+00:01:02.357 --> 00:01:02.877
+outputs.
+
+00:01:03.517 --> 00:01:07.437
+Here all fourteen are not exported yet, so all fourteen are ticked.
+
+00:01:08.042 --> 00:01:11.672
+We add PDF for print, for the drawings on paper.
+
+00:01:12.387 --> 00:01:17.327
+One click exports them all, each into the folder of its last export.
+
+00:01:17.777 --> 00:01:22.797
+The line under the list says that the outputs of all fourteen harnesses are current.
+
+00:01:23.417 --> 00:01:26.977
+When a harness changes later, this window marks it as stale,
+
+00:01:27.317 --> 00:01:28.297
+and ticks it again.
+
+00:01:30.420 --> 00:01:35.200
+Here is the plan of W203, the cable from the breakout box to the battery
+
+00:01:35.220 --> 00:01:39.300
+input of the PCDU, as it prints from a spreadsheet program.
+
+00:01:39.905 --> 00:01:42.705
+The sheet Start here counts what is still open:
+
+00:01:43.025 --> 00:01:47.065
+ends not decided, values to fill in, open errors and warnings,
+
+00:01:47.225 --> 00:01:48.425
+and the rules not checked.
+
+00:01:49.067 --> 00:01:51.622
+The Pinout sheet gives each pin with its signal,
+
+00:01:51.722 --> 00:01:54.042
+its role, the contact part and the crimp tool.
+
+00:01:54.622 --> 00:01:58.682
+The Workmanship sheet names the process standard that the team chose for each step,
+
+00:01:59.042 --> 00:02:00.182
+from the config folder.
+
+00:02:01.082 --> 00:02:03.262
+HDS does not choose that standard for you.
+
+00:02:04.033 --> 00:02:08.628
+The Test sheet lists one continuity test per wire and one isolation test per net,
+
+00:02:09.048 --> 00:02:10.588
+each with the expected result.
+
+00:02:11.048 --> 00:02:12.908
+The bench types the result and the name.
+
+00:02:13.468 --> 00:02:17.608
+Here the bench has tested W203, and every test passed.
+
+00:02:19.710 --> 00:02:23.130
+On the bench, a problem usually comes with a signal name.
+
+00:02:23.695 --> 00:02:28.075
+Go to, with Ctrl+P, looks into every harness of the project.
+
+00:02:28.675 --> 00:02:32.995
+Type +BAT, and it lists each wire that carries the battery line,
+
+00:02:33.215 --> 00:02:34.135
+with both ends:
+
+00:02:34.555 --> 00:02:37.715
+one in W202 and one in W203.
+
+00:02:38.420 --> 00:02:40.920
+So you do not miss one harness of a chain.
+
+00:02:41.567 --> 00:02:43.327
+The same field takes a part number.
+
+00:02:44.002 --> 00:02:46.562
+If a batch of sockets fails incoming inspection,
+
+00:02:46.882 --> 00:02:50.662
+type the part number, and Go to lists the six connectors that use it,
+
+00:02:50.902 --> 00:02:52.062
+harness by harness.
+
+00:02:52.727 --> 00:02:55.127
+Enter opens the harness with the item selected.
+
+00:02:57.233 --> 00:02:58.373
+Now a rework.
+
+00:02:59.033 --> 00:03:05.473
+The bench moved the return wire of W203 from pin three to pin two of the
+
+00:03:05.473 --> 00:03:06.773
+PCDU connector.
+
+00:03:07.463 --> 00:03:11.243
+On the Wires tab, we type the new end of that wire.
+
+00:03:11.973 --> 00:03:16.873
+HDS asks whether the signal and the pin data move with the wire.
+
+00:03:17.528 --> 00:03:23.228
+Keep is the default here, because the library entry of the PCDU still gives pin
+
+00:03:23.268 --> 00:03:26.148
+three this signal, and the box has not changed.
+
+00:03:26.593 --> 00:03:28.193
+We keep it, and save.
+
+00:03:30.833 --> 00:03:35.048
+File, Retest list compares the harness with the plan that the bench filled in.
+
+00:03:35.683 --> 00:03:40.763
+One test is new, two are changed, one is gone, and one is unchanged.
+
+00:03:41.363 --> 00:03:44.703
+The isolation tests are changed because the pins around them changed.
+
+00:03:45.163 --> 00:03:46.843
+So three tests are to repeat.
+
+00:03:47.530 --> 00:03:51.550
+Write retest list makes a new spreadsheet next to the plan:
+
+00:03:51.950 --> 00:03:57.290
+the tests to repeat with empty results, then the unchanged and gone tests with the
+
+00:03:57.250 --> 00:03:58.370
+results written before.
+
+00:03:59.190 --> 00:04:01.190
+The filled-in plan itself is only read.
+
+00:04:03.300 --> 00:04:06.155
+Before the new version goes out, record the change.
+
+00:04:06.665 --> 00:04:09.725
+The change register gives the next version and today's date.
+
+00:04:10.220 --> 00:04:14.620
+Type who changed it and what changed, in words the cable maker understands,
+
+00:04:14.680 --> 00:04:15.040
+and save.
+
+00:04:15.880 --> 00:04:20.480
+An export warns when a harness changed but the register has no new row.
+
+00:04:22.733 --> 00:04:28.768
+For a hand-over or a review, File, Project report writes one spreadsheet on all the
+
+00:04:28.748 --> 00:04:29.968
+harnesses of the folder.
+
+00:04:30.633 --> 00:04:34.673
+It holds the status of each harness, the test results that the bench typed,
+
+00:04:34.933 --> 00:04:39.613
+the tests to repeat in every harness, a check of each box connector before mating,
+
+00:04:39.913 --> 00:04:43.033
+the values still to fill in, and the parts list.
+
+00:04:43.538 --> 00:04:44.758
+It changes no harness.
+
+00:04:45.900 --> 00:04:49.335
+To summarise, export the whole project for each delivery,
+
+00:04:49.855 --> 00:04:55.755
+work from the harness plan, find a signal or a part across all harnesses with Go to,
+
+00:04:56.235 --> 00:05:02.255
+write a retest list after every rework, and record each change before the new
+
+00:05:02.355 --> 00:05:03.475
+version goes out.
+
+00:05:04.180 --> 00:05:05.500
+This ends the series.
+
+00:05:06.220 --> 00:05:10.140
+The user manual, with F1, has the details of every step.

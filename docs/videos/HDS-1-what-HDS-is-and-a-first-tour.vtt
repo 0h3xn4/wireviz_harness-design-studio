@@ -1,0 +1,433 @@
+WEBVTT
+
+00:00:00.600 --> 00:00:04.835
+This video introduces Harness Design Studio, HDS for short.
+
+00:00:05.460 --> 00:00:09.700
+It is the first of a short series for engineers who start to work with the tool:
+
+00:00:10.220 --> 00:00:14.040
+systems engineers, electrical engineers who design harnesses,
+
+00:00:14.360 --> 00:00:17.260
+and AIT engineers who build and test them.
+
+00:00:17.973 --> 00:00:21.773
+A spacecraft and its test setup are connected by many harnesses.
+
+00:00:22.438 --> 00:00:25.198
+The same information is needed by several groups.
+
+00:00:25.758 --> 00:00:29.158
+Which unit connects to which, on which connector and pin,
+
+00:00:29.438 --> 00:00:30.538
+and with which signal.
+
+00:00:31.083 --> 00:00:33.843
+Systems engineering needs it for the interfaces,
+
+00:00:33.943 --> 00:00:37.003
+the harness designer for the drawings and the bill of materials,
+
+00:00:37.263 --> 00:00:40.503
+and AIT for building, testing and reworking.
+
+00:00:41.153 --> 00:00:44.953
+When each group keeps its own lists, the lists drift apart.
+
+00:00:45.638 --> 00:00:49.758
+A wrong pin that is found during integration costs days on the flatsat,
+
+00:00:50.098 --> 00:00:52.478
+and in the worst case it damages a unit.
+
+00:00:53.148 --> 00:00:57.268
+HDS keeps this information in one set of files per project,
+
+00:00:57.688 --> 00:00:58.488
+and it checks them.
+
+00:00:59.108 --> 00:01:02.728
+It is an offline desktop application for Ubuntu and Windows.
+
+00:01:03.348 --> 00:01:08.228
+It needs no server and no network connection, so it also works on a closed company
+
+00:01:08.208 --> 00:01:08.708
+network.
+
+00:01:09.308 --> 00:01:13.888
+This video explains what the tool is for and how its files are organised.
+
+00:01:14.523 --> 00:01:18.223
+Then it gives a first tour of the window with the example project that comes with
+
+00:01:18.263 --> 00:01:18.863
+HDS.
+
+00:01:21.000 --> 00:01:26.915
+The engine of HDS is WireViz, an open source tool by Daniel Rojas and the WireViz
+
+00:01:26.875 --> 00:01:27.675
+contributors.
+
+00:01:28.370 --> 00:01:31.730
+WireViz describes a harness in a YAML text file:
+
+00:01:31.810 --> 00:01:36.270
+the connectors, the cables, the wires and the connections between them.
+
+00:01:36.865 --> 00:01:40.725
+From that file it draws the harness diagram and writes the bill of materials.
+
+00:01:41.377 --> 00:01:46.217
+HDS calls WireViz for every harness, and it does not change it.
+
+00:01:46.867 --> 00:01:51.547
+A harness therefore stays a pure WireViz file, which standard WireViz can read and
+
+00:01:51.527 --> 00:01:51.707
+draw.
+
+00:01:52.397 --> 00:01:56.957
+Because it is a text file, you can keep it in Git and review a change line by line,
+
+00:01:57.077 --> 00:01:58.037
+like source code.
+
+00:01:58.667 --> 00:02:02.142
+Data that WireViz does not hold go into two other places.
+
+00:02:02.772 --> 00:02:07.032
+The sidecar file next to each harness, with the extension .meta.yaml,
+
+00:02:07.292 --> 00:02:10.852
+holds for example the harness kind, the requirement IDs,
+
+00:02:11.312 --> 00:02:14.112
+and the warnings that were accepted, each with its reason.
+
+00:02:14.722 --> 00:02:17.922
+The config folder of the project holds the settings of the team,
+
+00:02:18.102 --> 00:02:21.322
+such as the connector library, the types and the rule limits.
+
+00:02:22.033 --> 00:02:25.083
+Above the harnesses there is one block diagram per project,
+
+00:02:25.443 --> 00:02:27.523
+the file system.blocks.yaml.
+
+00:02:28.268 --> 00:02:31.228
+It shows the units, the test equipment and the subsystems,
+
+00:02:31.248 --> 00:02:35.588
+and the interfaces between them, such as 28 V power or a data link.
+
+00:02:36.258 --> 00:02:38.418
+It holds no connectors and no pins.
+
+00:02:39.348 --> 00:02:42.068
+Each harness states which interfaces it implements.
+
+00:02:43.270 --> 00:02:44.830
+One rule holds everywhere.
+
+00:02:45.490 --> 00:02:48.390
+HDS never invents engineering values.
+
+00:02:49.085 --> 00:02:54.725
+It holds no derating values, no strip lengths, no masses and no approved parts.
+
+00:02:55.405 --> 00:02:58.765
+When a value is missing, the rule check shows not checked,
+
+00:02:58.985 --> 00:03:00.825
+and the harness plan shows to fill in.
+
+00:03:01.385 --> 00:03:04.665
+Qualified engineers check every design before it is built.
+
+00:03:06.792 --> 00:03:09.012
+Systems engineers work on the block diagram.
+
+00:03:09.637 --> 00:03:14.217
+They draw the units and the interfaces, give each interface a type and its
+
+00:03:14.157 --> 00:03:19.057
+requirement IDs, and follow which interfaces already have a harness for each model,
+
+00:03:19.397 --> 00:03:22.897
+such as the flatsat, the engineering model or the flight model.
+
+00:03:23.638 --> 00:03:26.118
+Electrical engineers design each harness.
+
+00:03:26.753 --> 00:03:30.953
+They add the connectors, often from the connector library of the team,
+
+00:03:31.373 --> 00:03:35.293
+give the pins their signals, and draw the wires and cables.
+
+00:03:35.983 --> 00:03:42.703
+They check the result against design rules that are based on ECSS and ESCC
+
+00:03:42.703 --> 00:03:46.223
+standards, and against the wire list of an ICD.
+
+00:03:47.003 --> 00:03:51.163
+Then they export the drawing, the bill of materials and the harness plan for
+
+00:03:51.163 --> 00:03:51.743
+production.
+
+00:03:52.353 --> 00:03:57.933
+AIT engineers use the block diagram as the map of the harnesses to build.
+
+00:03:58.448 --> 00:04:03.108
+They start a harness from an interface, use the harness plan as the test plan,
+
+00:04:03.388 --> 00:04:04.748
+and enter the results.
+
+00:04:05.348 --> 00:04:10.228
+After a rework, HDS lists the tests that have to be repeated.
+
+00:04:10.872 --> 00:04:13.672
+All three roles work on the same files.
+
+00:04:14.447 --> 00:04:18.467
+A change that one of them makes is in the files that the others open,
+
+00:04:18.827 --> 00:04:21.307
+and the checks show where something no longer fits.
+
+00:04:23.505 --> 00:04:26.265
+When you start the Workbench, the window is empty.
+
+00:04:26.995 --> 00:04:28.975
+The start card is the home screen.
+
+00:04:29.650 --> 00:04:33.270
+At the first start its list of recent files is still empty,
+
+00:04:33.410 --> 00:04:36.130
+and it offers the flatsat example instead.
+
+00:04:36.733 --> 00:04:38.833
+The flatsat is a fictitious project:
+
+00:04:38.833 --> 00:04:44.153
+a satellite on a table, with its power, avionics and payload units,
+
+00:04:44.413 --> 00:04:46.693
+and an EGSE bench next to it.
+
+00:04:47.363 --> 00:04:49.643
+All names and values in it are examples.
+
+00:04:50.343 --> 00:04:51.943
+We click Open the example.
+
+00:04:52.563 --> 00:04:57.643
+HDS copies the example into the documents folder and opens its block diagram.
+
+00:04:58.263 --> 00:05:00.703
+It never writes over a file that is already there.
+
+00:05:03.000 --> 00:05:05.580
+The System tab shows the block diagram.
+
+00:05:06.170 --> 00:05:08.030
+The blue blocks are the flight units.
+
+00:05:08.630 --> 00:05:13.290
+The blocks in the frame at the bottom are the EGSE and the test equipment of the
+
+00:05:13.270 --> 00:05:13.650
+bench.
+
+00:05:14.375 --> 00:05:16.255
+The grey frames are subsystems:
+
+00:05:16.255 --> 00:05:19.575
+power, avionics and payload on the flatsat table,
+
+00:05:19.895 --> 00:05:22.015
+and the EGSE bench below it.
+
+00:05:22.705 --> 00:05:26.225
+Each line is an interface, and its colour shows the type.
+
+00:05:26.755 --> 00:05:32.255
+Red is power, blue is data, and the dashed blue line is the CAN bus.
+
+00:05:33.025 --> 00:05:36.285
+The label names the interface and the harness that builds it,
+
+00:05:36.605 --> 00:05:41.605
+for example W101 for the 28 V supply of the on-board computer.
+
+00:05:42.463 --> 00:05:45.523
+The line above the toolbar gives the state of the project.
+
+00:05:46.053 --> 00:05:49.713
+Here, sixteen interfaces are done and none are open,
+
+00:05:50.173 --> 00:05:52.173
+and there are no errors and no warnings.
+
+00:05:52.788 --> 00:05:55.688
+On the right, the Properties show the selected item.
+
+00:05:56.363 --> 00:05:58.623
+We select the on-board computer.
+
+00:05:59.333 --> 00:06:02.833
+The Properties show its type, the models it belongs to,
+
+00:06:03.293 --> 00:06:07.393
+its subsystem, its requirement IDs and the list of its interfaces,
+
+00:06:08.073 --> 00:06:09.813
+each with the harness that builds it.
+
+00:06:12.040 --> 00:06:15.120
+A double-click on an interface opens its harness.
+
+00:06:15.785 --> 00:06:18.745
+W101 opens on the Harness tab.
+
+00:06:19.370 --> 00:06:20.630
+It has three connectors.
+
+00:06:21.270 --> 00:06:25.050
+The power distribution unit feeds the on-board computer and the transceiver,
+
+00:06:25.450 --> 00:06:27.850
+each with a supply wire and a return wire.
+
+00:06:28.533 --> 00:06:32.793
+Each connector box shows its name, its type, the part number,
+
+00:06:33.113 --> 00:06:37.273
+and in brackets the harness, the device and the connector of the device that it
+
+00:06:37.193 --> 00:06:37.853
+plugs into.
+
+00:06:38.498 --> 00:06:40.358
+The pins show their signals.
+
+00:06:41.053 --> 00:06:44.253
+On the right, the Inspector shows the values of the harness:
+
+00:06:44.353 --> 00:06:49.013
+its label, its kind, the interfaces it implements and its requirement IDs.
+
+00:06:49.867 --> 00:06:53.327
+The Wires tab lists every wire as a row of a table,
+
+00:06:53.607 --> 00:06:57.347
+with its two ends, its cable, its colour, its gauge,
+
+00:06:57.687 --> 00:06:59.147
+its length and its part.
+
+00:06:59.777 --> 00:07:02.677
+The Pin matrix is the review table of the pins.
+
+00:07:03.177 --> 00:07:07.337
+It has one block per connector, with the signal and the wire of each pin,
+
+00:07:07.757 --> 00:07:09.317
+and the pin at the far end.
+
+00:07:10.000 --> 00:07:13.290
+The Preview tab shows the drawing that WireViz makes from the same file.
+
+00:07:14.085 --> 00:07:16.685
+This is the drawing that goes into the production documents.
+
+00:07:18.843 --> 00:07:21.523
+Check runs the design rules on the harness.
+
+00:07:22.188 --> 00:07:25.948
+For W101 there are no errors and no warnings.
+
+00:07:26.588 --> 00:07:28.608
+Twelve rules are listed as not checked.
+
+00:07:29.188 --> 00:07:32.288
+For each of them, the text says what was missing,
+
+00:07:32.648 --> 00:07:37.308
+for example the other side of a connector that plugs into a unit outside this
+
+00:07:37.248 --> 00:07:37.768
+harness.
+
+00:07:38.693 --> 00:07:41.053
+A rule that is not checked is not a pass.
+
+00:07:41.783 --> 00:07:45.063
+It tells you which data or which review is still needed.
+
+00:07:45.703 --> 00:07:50.483
+A warning that you accept gets a reason, and that reason is kept in the sidecar
+
+00:07:50.523 --> 00:07:50.923
+file.
+
+00:07:52.467 --> 00:07:56.167
+Export saves the harness and writes its outputs into a folder:
+
+00:07:56.587 --> 00:08:00.227
+the diagram, the bill of materials, the harness plan,
+
+00:08:00.467 --> 00:08:02.667
+the rule report and a provenance file.
+
+00:08:03.262 --> 00:08:07.022
+If you select them, it also writes a PDF for print,
+
+00:08:07.522 --> 00:08:10.002
+the connection overview and a label list.
+
+00:08:12.110 --> 00:08:15.130
+F1 opens the user manual inside the Workbench,
+
+00:08:15.630 --> 00:08:18.230
+at the part about the tab or the window you are in.
+
+00:08:18.905 --> 00:08:23.285
+It has a contents list and a search box, and it opens no web pages,
+
+00:08:23.545 --> 00:08:25.285
+so it also works offline.
+
+00:08:25.885 --> 00:08:29.905
+The shortcut Ctrl+Shift+P finds any command by a part of its name.
+
+00:08:30.700 --> 00:08:36.195
+To summarise, HDS keeps the harnesses of a project as WireViz files,
+
+00:08:36.215 --> 00:08:39.575
+the extra data in sidecar files and the config folder,
+
+00:08:39.915 --> 00:08:42.535
+and the system view in one block diagram.
+
+00:08:43.180 --> 00:08:47.220
+It checks what it can, and it says clearly what it could not check.
+
+00:08:48.425 --> 00:08:50.945
+The next videos go deeper, one for each role:
+
+00:08:51.465 --> 00:08:55.645
+the block diagram for systems engineers, the design and check of a harness for
+
+00:08:55.605 --> 00:09:00.525
+electrical engineers, and building, testing and rework for AIT engineers.

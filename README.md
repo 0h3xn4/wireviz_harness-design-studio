@@ -342,12 +342,12 @@ lists each command with its Workbench entry, or the reason why it has none.
 
 ### Tutorial videos
 
-Four short videos show the Workbench of Harness Design Studio 6.43 with the made-up flatsat example. Each has English subtitles (`.vtt`). They are files of the [6.43.1 release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/tag/v6.43.1), not of the program or its packages, so you need a network connection to download them once. The narrator is an AI voice (see [Credits](CREDITS.md#the-tutorial-videos) and [Disclaimer](DISCLAIMER.md#the-tutorial-videos)). The user manual (`F1`) stays the reference: a later version of the tool can look different from the videos.
+Four short videos show the Workbench of Harness Design Studio 6.43 with the made-up flatsat example. Each has English subtitles (`.vtt`). They are in this repository, in [`docs/videos/`](docs/videos/), and are also files of the [6.43.1 release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/tag/v6.43.1). They are not in the program or its packages. The narrator is an AI voice (see [Credits](CREDITS.md#the-tutorial-videos) and [Disclaimer](DISCLAIMER.md#the-tutorial-videos)). The user manual (`F1`) stays the reference: a later version of the tool can look different from the videos.
 
-1. [What HDS is, and a first tour (all roles, 9 min)](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-1-what-HDS-is-and-a-first-tour.mp4) ([subtitles](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-1-what-HDS-is-and-a-first-tour.vtt))
-2. [The block diagram, for systems engineers (8 min)](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-2-the-block-diagram-for-systems-engineers.mp4) ([subtitles](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-2-the-block-diagram-for-systems-engineers.vtt))
-3. [Design and check a harness, for electrical engineers (6 min)](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-3-design-and-check-a-harness-for-electrical-engineers.mp4) ([subtitles](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-3-design-and-check-a-harness-for-electrical-engineers.vtt))
-4. [Build, test and rework, for AIT engineers (6 min)](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-4-build-test-and-rework-for-AIT-engineers.mp4) ([subtitles](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/download/v6.43.1/HDS-4-build-test-and-rework-for-AIT-engineers.vtt))
+1. [What HDS is, and a first tour (all roles, 9 min)](docs/videos/HDS-1-what-HDS-is-and-a-first-tour.mp4) ([subtitles](docs/videos/HDS-1-what-HDS-is-and-a-first-tour.vtt))
+2. [The block diagram, for systems engineers (8 min)](docs/videos/HDS-2-the-block-diagram-for-systems-engineers.mp4) ([subtitles](docs/videos/HDS-2-the-block-diagram-for-systems-engineers.vtt))
+3. [Design and check a harness, for electrical engineers (6 min)](docs/videos/HDS-3-design-and-check-a-harness-for-electrical-engineers.mp4) ([subtitles](docs/videos/HDS-3-design-and-check-a-harness-for-electrical-engineers.vtt))
+4. [Build, test and rework, for AIT engineers (5 min)](docs/videos/HDS-4-build-test-and-rework-for-AIT-engineers.mp4) ([subtitles](docs/videos/HDS-4-build-test-and-rework-for-AIT-engineers.vtt))
 
 ## What is where in this repository
 
