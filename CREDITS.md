@@ -11,6 +11,7 @@ Harness Design Studio is built on the work of other people. This page names each
 - [Tools that build and test the program](#tools-that-build-and-test-the-program)
 - [Standards and documents that the program refers to](#standards-and-documents-that-the-program-refers-to)
 - [The example data](#the-example-data)
+- [The tutorial videos](#the-tutorial-videos)
 - [How the program was made](#how-the-program-was-made)
 - [Where the licence texts are](#where-the-licence-texts-are)
 
@@ -82,6 +83,19 @@ The rules, the plans and the manuals name these documents. Harness Design Studio
 ## The example data
 
 The examples in `src/hds/examples/`, `examples/` and `tutorial/` are made up to show the program. Their parts, makers (`EXAMPLE`), part numbers, values and requirement IDs are examples. They are not real data and are not approved for any use. A part in the examples that has `unverified: true` is marked as such in the program.
+
+## The tutorial videos
+
+The four [tutorial videos](README.md#tutorial-videos) were made for Harness Design Studio (GPL-3.0-only). They show the Workbench of version 6.43 with the made-up flatsat example; the slides use the Inter font.
+
+| Work | Authors | Licence | What it did for the videos |
+| --- | --- | --- | --- |
+| [Chatterbox Turbo](https://github.com/resemble-ai/chatterbox) (text to speech) | Resemble AI | MIT | Spoke the narration. The voice is an AI voice made from a voice sample of the owner of the repository, with the owner's consent. |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with the Whisper model `small.en` | SYSTRAN; OpenAI | MIT | Listened to the narration to find misspoken words |
+| [FFmpeg](https://ffmpeg.org) | The FFmpeg developers | LGPL-2.1-or-later (parts GPL) | Encoded the videos and mixed in the narration |
+| [LibreOffice](https://www.libreoffice.org) Calc | The Document Foundation and the LibreOffice contributors | MPL-2.0 | Printed the pages of a harness plan that video 4 shows |
+
+None of these tools is in the program, its packages or the videos as code.
 
 ## How the program was made
 
