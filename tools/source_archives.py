@@ -277,14 +277,16 @@ def windows_table(path: Path = WINDOWS_TABLE) -> dict[str, Any]:
 def mirrors_of(url: str, file: str, version: str) -> tuple[str, ...]:
     """Other official places of the file at `url`, tried in turn when `url` fails. Only for a file
     with a pinned hash, so a file from a mirror is checked against the same hash."""
-    gnu = re.fullmatch(r"https://ftp\.gnu\.org/(?:pub/)?gnu/(.+)", url)
+    gnu = re.fullmatch(r"https://(?:ftp|ftpmirror)\.gnu\.org/(?:pub/)?gnu/(.+)", url)
     if gnu:  # the GNU mirror network (ftpmirror.gnu.org sends to a nearby GNU mirror)
-        return (f"https://ftpmirror.gnu.org/{gnu.group(1)}",
-                f"https://mirrors.kernel.org/gnu/{gnu.group(1)}")  # fmt: skip
+        places = (f"https://ftpmirror.gnu.org/{gnu.group(1)}",
+                  f"https://mirrors.kernel.org/gnu/{gnu.group(1)}")  # fmt: skip
+        return places[1:] if url.startswith("https://ftpmirror.") else places
     sf = re.fullmatch(r"https://sourceforge\.net/projects/([^/]+)/files/(.+)/download", url)
     if sf:  # SourceForge's own download host
         return (f"https://downloads.sourceforge.net/project/{sf.group(1)}/{sf.group(2)}",)
-    if url.startswith("https://cairographics.org/releases/") and file.startswith("cairo-"):
+    cairo = ("https://cairographics.org/releases/", "https://www.cairographics.org/releases/")
+    if url.startswith(cairo) and file.startswith("cairo-"):
         return (f"{UBUNTU_POOL}/c/cairo/cairo_{version}.orig.tar.xz",)
     return ()
 
@@ -661,6 +663,23 @@ def _spdx_source(spdx: dict[str, Any], port: str, version: str) -> dict[str, str
     return None
 
 
+def _port_files(spdx: dict[str, Any], port: str) -> dict[str, str]:
+    """The files of the vcpkg port (name in the port folder: SHA-256) of a vcpkg.spdx.json.
+
+    Older vcpkg (Graphviz 16.1.2) lists only the port files, by their path on the build machine
+    (`./C:/Users/.../ports/pango/portfile.cmake`). Newer vcpkg (Graphviz 16.1.3) lists the port
+    files as `SPDXRef-port-file-N` with a name relative to the port (`./portfile.cmake`), and also
+    the files of the built binary, which are not part of the port."""
+    files: dict[str, str] = {}
+    for f in spdx["files"]:
+        name, sha = str(f["fileName"]), f["checksums"][0]["checksumValue"]
+        if f"/ports/{port}/" in name:
+            files[name.rsplit(f"/ports/{port}/", 1)[1]] = sha
+        elif str(f.get("SPDXID", "")).startswith("SPDXRef-port-file-"):
+            files[name.removeprefix("./")] = sha
+    return files
+
+
 def pin_windows(graphviz: str, licences: dict[str, str]) -> dict[str, Any]:
     """packaging/sources-windows.json for a Graphviz version (needs the network: curl, git)."""
     gv = f"{GITLAB_API}/graphviz%2Fgraphviz"
@@ -681,10 +700,7 @@ def pin_windows(graphviz: str, licences: dict[str, str]) -> dict[str, Any]:
             spdx = json.loads(_curl(f"{deps}/repository/files/{path}/raw?ref={commit}"))
             info = next(p for p in spdx["packages"] if p["SPDXID"] == "SPDXRef-port")
             version, _, port_version = str(info["versionInfo"]).partition("#")
-            files = {
-                f["fileName"].rsplit(f"/ports/{port}/", 1)[1]: f["checksums"][0]["checksumValue"]
-                for f in spdx["files"]
-            }
+            files = _port_files(spdx, port)
             db = json.loads(_curl(
                 f"https://raw.githubusercontent.com/microsoft/vcpkg/master/versions/{port[0]}-/{port}.json"
             ))  # fmt: skip
