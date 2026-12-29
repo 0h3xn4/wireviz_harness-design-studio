@@ -6,6 +6,8 @@ The names on this page (`OBC`, `RS422 data nominal`, `FM`, `TVAC` and so on) are
 
 All the data on this page is fictitious (EXAMPLE).
 
+If you like to watch first: four short [tutorial videos](../README.md#tutorial-videos) show the same steps in the Workbench, one for all roles and one each for systems, electrical and AIT engineers.
+
 ## Before you start
 
 1. Check how Harness Design Studio is installed on your computer:

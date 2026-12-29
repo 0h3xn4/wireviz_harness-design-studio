@@ -677,3 +677,31 @@ def test_every_job_that_installs_the_source_uses_the_pinned_versions() -> None:
                 found += 1
                 assert "-c packaging/constraints.txt -e " in line, f"{path.name}: {line.strip()}"
     assert found >= 8
+
+
+def test_the_tutorial_videos_come_from_their_branch_only_when_asked() -> None:
+    """R-DOC-104: the videos stay outside the history of master; a release attaches the four
+    videos and their subtitles from the branch tutorial-videos only when "videos" is ticked."""
+    data = _load(WORKFLOWS / "release.yml")
+    videos = data["on"]["workflow_dispatch"]["inputs"]["videos"]
+    assert videos["type"] == "boolean" and videos["default"] is False
+    assert videos["required"] is False  # a pushed tag (no inputs) attaches no videos
+    steps = data["jobs"]["release"]["steps"]
+    (step,) = [s for s in steps if "tutorial-videos" in str(s.get("run", ""))]
+    assert step["if"] == "github.event_name == 'workflow_dispatch' && inputs.videos"
+    assert "git fetch --no-tags --depth 1 origin tutorial-videos" in step["run"]
+    assert "-eq 4" in step["run"]  # all four or the release stops
+    names = [str(s.get("name", "")) for s in steps]
+    assert names.index(step["name"]) < names.index("Checksums")  # SHA256SUMS covers them
+    assert not list((ROOT / "docs").rglob("*.mp4"))  # never in the history of master
+
+
+def test_the_readme_links_each_video_and_its_subtitles() -> None:
+    """R-DOC-105: the README links the four videos and their .vtt files of the release that
+    holds them; the credits and the disclaimer say that the narrator is an AI voice."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for n in range(1, 5):
+        assert readme.count(f"/releases/download/v6.43.1/HDS-{n}-") == 2
+    for page in ("CREDITS.md", "DISCLAIMER.md"):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        assert "## The tutorial videos" in text and "AI voice" in text
