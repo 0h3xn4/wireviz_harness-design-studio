@@ -1,19 +1,19 @@
 {
   "about": "The source of each copyleft part of the Windows Graphviz bundle: written by python tools/source_archives.py pin-windows --graphviz VERSION, from the graphviz-windows-dependencies commit of that Graphviz tag and the vcpkg.spdx.json of each port there. Do not edit by hand.",
-  "graphviz": "16.1.2",
-  "dependencies_commit": "92e3bb73c8b6532e3f546e3f128cde679e527e67",
+  "graphviz": "16.1.3",
+  "dependencies_commit": "a57566a57f3faaf4425a22e60224c8625c008147",
   "not_needed": {
     "FreeType": "FTL OR GPL-2.0-or-later: distributed under the FTL, which asks for no source code (CREDITS.md has the credit that the FTL asks for)"
   },
   "parts": [
     {
       "part": "Graphviz",
-      "version": "16.1.2",
+      "version": "16.1.3",
       "licence": "EPL-1.0",
       "source": {
-        "url": "https://gitlab.com/api/v4/projects/graphviz%2Fgraphviz/packages/generic/graphviz-releases/16.1.2/graphviz-16.1.2.tar.xz",
-        "file": "graphviz-16.1.2.tar.xz",
-        "sha256": "9780938f03659e2effbbfbbaec94940108e794199b73196fa339ca911890e8c9"
+        "url": "https://gitlab.com/api/v4/projects/graphviz%2Fgraphviz/packages/generic/graphviz-releases/16.1.3/graphviz-16.1.3.tar.xz",
+        "file": "graphviz-16.1.3.tar.xz",
+        "sha256": "aa41b9b8f670bc5e898b79ea450751c4f8a6c726c5e15b5a76b0e083e88fd823"
       }
     },
     {
@@ -41,69 +41,63 @@
     },
     {
       "part": "cairo",
-      "version": "1.18.0",
+      "version": "1.18.6",
       "licence": "LGPL-2.1-only OR MPL-1.1",
       "source": {
-        "url": "https://cairographics.org/releases/cairo-1.18.0.tar.xz",
-        "file": "cairo-1.18.0.tar.xz",
-        "sha256": "243a0736b978a33dee29f9cca7521733b78a65b5418206fef7bd1c3d4cf10b64",
-        "sha256_from": "https://cairographics.org/releases/cairo-1.18.0.tar.xz.sha256sum"
+        "url": "https://www.cairographics.org/releases/cairo-1.18.6.tar.xz",
+        "file": "cairo-1.18.6.tar.xz",
+        "sha512": "a38bc075ef562a8cc027a3389490f970ed0af3d1c914cfafc91203f7fc8c9d2f6b44b0976d861655f346a2dc51d95a2abceb88e02d0e4999ecb19febf87c4ea6"
       },
       "port": {
         "name": "cairo",
-        "version": "1.18.0#1",
-        "git_tree": "0fda02793cfc3911468cd200b0a889c65035db1d",
+        "version": "1.18.6",
+        "git_tree": "49da3c4503966d65dd093ef9ab0ef61a4c3e552b",
         "files": {
-          "cairo_add_lzo_feature_option.patch": "eaee8dc3585c1a2eb94d0286c5ea52b579cca9aa7619ba71989777ab7a2f73e5",
-          "cairo_static_fix.patch": "1d5dae5becb334cb48b2757205ef7a240e1e129ba141223f0be67334f5f5971e",
-          "disable-atomic-ops-check.patch": "a3a97a30cbf6ca2fb814f54d462fc1564b07e1e292853b8e7002fa892c7bcf6f",
-          "fix-alloca-undefine.patch": "e0a501ff3206fa69ed6fe2af21e50bba9f28a6c73611aebeb70582e3d754f039",
-          "fix-static-missing-lib-msimg32.patch": "8a6e596a7037a6efac6429ba098799670c8f1e0c980520c32ddf53670327f2cb",
-          "fix_clang-cl_build.patch": "ea175a5542dd8e9a248c244f6b6ae4da6123c051ad1fb92a86270dd0dfe402a0",
-          "portfile.cmake": "a425e836b51eb82dae7864b04159ca2d4de053b50f4c13de1850c0174c721e96",
-          "usage": "bd37dab72c1ebb40acd5212f779557755f8cecbb77003ec3689b03ca3da362e8",
-          "vcpkg.json": "1023849cac0c32746bad6dd196371589afe89c6dcff56b46a4826672f0157631"
+          "fix_clang-cl_build.patch": "b935baf5344a489429373e792edc9d7d3b5cb7ccd07705aebd232609c916a389",
+          "msvc-convenience.diff": "8a6e596a7037a6efac6429ba098799670c8f1e0c980520c32ddf53670327f2cb",
+          "portfile.cmake": "64d835ac4779e10c1373db5195b40bc4d4871c225924a0c184c9ae1c5e71f22d",
+          "vcpkg.json": "add94a65a107237533d48127a87c9ecf705a71b2b542333e07d9cbd7a540a097"
         }
       }
     },
     {
       "part": "Pango",
-      "version": "1.50.14",
+      "version": "1.58.0",
       "licence": "LGPL-2.0-or-later",
       "source": {
-        "url": "https://download.gnome.org/sources/pango/1.50/pango-1.50.14.tar.xz",
-        "file": "pango-1.50.14.tar.xz",
-        "sha256": "1d67f205bfc318c27a29cfdfb6828568df566795df0cb51d2189cde7f2d581e8",
-        "sha256_from": "https://download.gnome.org/sources/pango/1.50/pango-1.50.14.sha256sum"
+        "url": "https://download.gnome.org/sources/pango/1.58/pango-1.58.0.tar.xz",
+        "file": "pango-1.58.0.tar.xz",
+        "sha512": "5edf537653eee47aba5de53faac8d3906894069902fc4b301fc99daff5da3f35037ca14d75e21769ef0abcafb12a031e3ea8c02cafe967b678c11977f612485f"
       },
       "port": {
         "name": "pango",
-        "version": "1.50.14#4",
-        "git_tree": "e2a88ce998fab5ed3f3a2edf817f32734c78187b",
+        "version": "1.58.0",
+        "git_tree": "e8e38f73f1aad2bcacda5a7b6da548f97862aa6f",
         "files": {
-          "portfile.cmake": "e05bb7ba20f1cffaeaabcf74b9f52fccf998a1bde06c81fab39398804cd49d98",
-          "vcpkg.json": "713f66c4ed96a87a807536cc322509f67ca3dd055d6621ebfbe36770a7846363"
+          "portfile.cmake": "26a37da1650dd56ff10abce9af6308792319eb4011d4758b3daf4fea41d0c060",
+          "relax-gi-requirement.diff": "4b36cef6ec980f79d0a914a1115ac702ffc625332b56d7f7a032247a976ffa81",
+          "vcpkg.json": "41de596e03e4a9cf5ec3eaa8f186ab177ac52a919be6b1483aed50fd57611eb9"
         }
       }
     },
     {
       "part": "GLib",
-      "version": "2.78.4",
+      "version": "2.90.1",
       "licence": "LGPL-2.1-or-later",
       "source": {
-        "url": "https://download.gnome.org/sources/glib/2.78/glib-2.78.4.tar.xz",
-        "file": "glib-2.78.4.tar.xz",
-        "sha512": "6f3a06e10e7373a2dbf0688512de4126472fb73cbec488b7983b5ffecff09c64d7e1ca462f892e8f215d3d277d103ca802bad7ef0bd0f91edf26fc6ce67187b6"
+        "url": "https://download.gnome.org/sources/glib/2.90/glib-2.90.1.tar.xz",
+        "file": "glib-2.90.1.tar.xz",
+        "sha512": "d2d76deaad64e307034b09635c64a60537b0d625d1695b314bc33e9e3c9b20284270d2105333474eb1fbe5afcaa814d4c52ded3a1c2a46b4b2652f7b66a211c3"
       },
       "port": {
         "name": "glib",
-        "version": "2.78.4#3",
-        "git_tree": "ca77eedd8dca92c9e6c021316e81b9c7f648b58a",
+        "version": "2.90.1",
+        "git_tree": "e5174d2c0c514f742fc96e49761afa4e61108ce0",
         "files": {
-          "libintl.patch": "cd1e15ff1024c05de5f291ec21b8d276f9c6fbb3686ca7d13871aa174b66b900",
-          "portfile.cmake": "bb979078406971a0f3a4bacc7616ac835fbcf8e507014a894174decbb6331bec",
-          "use-libiconv-on-windows.patch": "088f5ef3217780b1fcd19b68a22eb2ff93f149980136df22c7f34c1257f62c98",
-          "vcpkg.json": "d3537a324253e131237c5e23b5266b6f487417f1c5ce0b02f57c0da14710a578"
+          "libintl.patch": "79aa0f09e52ffc0c732ee5deacd03adb3d32d47b05def2ce4413cae40b0cc41f",
+          "portfile.cmake": "36939da8f2120e5c66648f987f8e2e002cee7c37d2959e58dbc0ffc52b3e6c10",
+          "use-libiconv-on-windows.patch": "6dc4cbce595bba19a611ff414d6c637951a7ffe005681b3760b2765244938382",
+          "vcpkg.json": "371d02082368a3472c168bf57e6fa0a8b6a455706fc816456dead8ff4d0363ab"
         }
       }
     },
@@ -112,67 +106,67 @@
       "version": "0.22.5",
       "licence": "LGPL-2.1-or-later",
       "source": {
-        "url": "https://ftp.gnu.org/pub/gnu/gettext/gettext-0.22.5.tar.gz",
+        "url": "https://ftpmirror.gnu.org/gnu/gettext/gettext-0.22.5.tar.gz",
         "file": "gettext-0.22.5.tar.gz",
         "sha512": "d8b22d7fba10052a2045f477f0a5b684d932513bdb3b295c22fbd9dfc2a9d8fccd9aefd90692136c62897149aa2f7d1145ce6618aa1f0be787cb88eba5bc09be"
       },
       "port": {
         "name": "gettext-libintl",
-        "version": "0.22.5#1",
-        "git_tree": "ac89519d5ec11430978a4e45619befb7a1c4a062",
+        "version": "0.22.5#4",
+        "git_tree": "f68d5e391ae2bc2cf4ed86cb26097b2f0c218e2c",
         "files": {
           "0003-Fix-win-unicode-paths.patch": "2ef9ec9d0fdf4fad272c17942350c380509cf06ec84e7ea646177439b6cea4fe",
           "bashify.cmake": "232f0e8bbaa56e78b4363c3996a21d225b71f278d870959036ee2addb0bb3875",
-          "portfile.cmake": "69ab22d1bc1178c0dbdf9a770849993021b9756256cc669332cebdacb7c50c9e",
+          "detect/CMakeLists.txt": "941971cf714a4b681f91b2937b4431693d6d89d917782c18a37b91fd219087bb",
+          "portfile.cmake": "eb2d2f4c5e92b4be462da420cbc4d4b000ccf3d8bf2d32af4b58f548e474e1f1",
           "usage": "bd01a4f80d9d6312a1f6a9f3f3ff1cf372e365c48c36f3fe26c1e50763b3ccfb",
           "uwp.patch": "d97dbff25ece4bd0de06f5ebf7b7862b0f6f3dafbb69a5da7ebd8709dea16e4a",
           "vcpkg-cmake-wrapper.cmake": "a7df340997d805224757e8482cd6655cacbe2341c30334c223655226249794d6",
-          "vcpkg.json": "22550f77db41c9901c466d40c647634d2781a49ce5d371b0b89d14befb0c8cbc"
+          "vcpkg.json": "602bdb599045398d950f183a0c37dff4cbeedd7fd730bc514207a6e608fe9c24"
         }
       }
     },
     {
       "part": "GNU libiconv",
-      "version": "1.17",
+      "version": "1.19",
       "licence": "LGPL-2.1-or-later",
       "source": {
-        "url": "https://ftp.gnu.org/gnu/libiconv/libiconv-1.17.tar.gz",
-        "file": "libiconv-1.17.tar.gz",
-        "sha512": "18a09de2d026da4f2d8b858517b0f26d853b21179cf4fa9a41070b2d140030ad9525637dc4f34fc7f27abca8acdc84c6751dfb1d426e78bf92af4040603ced86"
+        "url": "https://ftpmirror.gnu.org/gnu/libiconv/libiconv-1.19.tar.gz",
+        "file": "libiconv-1.19.tar.gz",
+        "sha512": "1e8150f9bca907579330cd9c44ebbee46a260271fbe8f50d5ee24a39ef29c8d254505e85c3409324f7440596da711a8bd49e89f848a6be0cb3238a58c24aaecd"
       },
       "port": {
         "name": "libiconv",
-        "version": "1.17#3",
-        "git_tree": "0d6e7ebdbfeca59f047e66f632d1d38c2659fc14",
+        "version": "1.19#1",
+        "git_tree": "dfe6e616cbf6f01dee3c6009af04df55be697a06",
         "files": {
-          "0002-Config-for-MSVC.patch": "7eb9dded5bc1e34a02d2bfa88f8c1cf1f454b3cf5e82d0d0c45cf7bf45a54c19",
+          "0002-Config-for-MSVC.patch": "f0efb5af1ca500aab48a6463cef3b2f30eb9c8c91dc7392ee8932473044ff779",
           "0003-Add-export.patch": "e920b915952a0fb574a10538ac117e2d668465ea5353586296a923cb3319159d",
-          "0004-ModuleFileName.patch": "5405e2493fa1846788e2bb2fd62334d2d98d2a5fa47a36a52047608472125d46",
-          "clang-fortify.patch": "1e8bf046ffe3fe05d7b7485489a8aed80df5a084341c986a72b809aa91d9a500",
-          "portfile.cmake": "a8ffd508764e172b0afe6e179513428188858aedf437c967914adbf30d2ac1a9",
-          "usage": "d7cbdf659f9d8a102889357ffb9957ce898867c64c20e6afbe736bd21a85a887",
-          "vcpkg-cmake-wrapper.cmake": "d83d9ca94c91ac33648d4286a7a7b855cf1abd53895e82832e389c3362d6c94f",
-          "vcpkg.json": "941db5b59b1e160165706545c3858056878fe16339d87054fb0ec49225680ed7"
+          "0004-ModuleFileName.patch": "514a0cd2ce138fb2c6d927d3f41d24c13c37023fcd88ce63dbf5760a6b9813b7",
+          "portfile.cmake": "4fd50416fde07190457694efad72120512f24393f818c42fe637eb7cf20d75d2",
+          "usage": "c75a4a6af0728c7556596fe2e56529ba36ea03555ffa5d0252ee41eba1ac5702",
+          "vcpkg-cmake-wrapper.cmake": "ec99fa609072dbf97b942229bf93ae8743dfd714eee1a0a449a05afa0521743b",
+          "vcpkg.json": "7661ca984d0f4bd8c740ed0834589c107b2a391e0e50c9c1ff78d37662df7b2f"
         }
       }
     },
     {
       "part": "GNU FriBidi",
-      "version": "1.0.13",
+      "version": "1.0.17",
       "licence": "LGPL-2.1-or-later",
       "source": {
-        "url": "https://github.com/fribidi/fribidi/archive/v1.0.13.tar.gz",
-        "file": "fribidi-v1.0.13.tar.gz",
-        "sha512": "246c904f8e6cc7eee61c03162b42dd0e0ed2163ef02d9d15b8168f0084ccdd9b625b83092915fa42f301106247e3159ad6aee0af42c37643253f7c47d0a520ef"
+        "url": "https://github.com/fribidi/fribidi/archive/v1.0.17.tar.gz",
+        "file": "fribidi-v1.0.17.tar.gz",
+        "sha512": "7cb021b2e2e25f5a9867e0c05cc5c0d2b9668172fb9409dda5b5ec330af57448c83afe82ff287e9f23488175aba65a9b7b628c221a8724959ffb42752361c5a1"
       },
       "port": {
         "name": "fribidi",
-        "version": "1.0.13",
-        "git_tree": "a946b16fa88c02cd11e2e3011fe9ca61e31214b6",
+        "version": "1.0.17",
+        "git_tree": "0da3861f0416f90bf5d5b9a26b957e3b0153a5f8",
         "files": {
           "meson-crosscompile.patch": "34b9f6a5f3422604f21e36d693450650ed241ca21c24a77e2862f9cc62188fd4",
-          "portfile.cmake": "0d8198ce90835cb675e47ed53612e616564ce88aa7d8575e3507957028927ee0",
-          "vcpkg.json": "bcb9391d6af376b5e26c8ece12ba7cb3c000f09267a86cf4b41827f2794e95ed"
+          "portfile.cmake": "dc612dda5d3953c1436d58e7267ff8721ef60682a7e6315c60a813711e923a1a",
+          "vcpkg.json": "729cdc173f0c8d6ad52a3f12fca08b5fab8765716cfc2ca619df69ea04dfd300"
         }
       }
     }

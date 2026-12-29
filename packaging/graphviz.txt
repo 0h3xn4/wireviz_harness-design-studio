@@ -12,4 +12,4 @@
 # package build of that platform.
 # One `platform version` per line.
 linux 2.43.0
-windows 16.1.2
+windows 16.1.3

@@ -352,6 +352,14 @@ def test_the_mirrors_are_official_places_of_the_same_file_and_need_a_pinned_hash
     assert S.mirrors_of(cairo, "cairo-1.18.0.tar.xz", "1.18.0") == (
         f"{S.UBUNTU_POOL}/c/cairo/cairo_1.18.0.orig.tar.xz",
     )
+    www = "https://www.cairographics.org/releases/cairo-1.18.6.tar.xz"
+    assert S.mirrors_of(www, "cairo-1.18.6.tar.xz", "1.18.6") == (
+        f"{S.UBUNTU_POOL}/c/cairo/cairo_1.18.6.orig.tar.xz",
+    )
+    # a GNU file already on the mirror network keeps kernel.org as its second place
+    assert S.mirrors_of("https://ftpmirror.gnu.org/gnu/libiconv/l-1.tar.gz", "l-1.tar.gz", "1") == (
+        "https://mirrors.kernel.org/gnu/libiconv/l-1.tar.gz",
+    )
     assert S.mirrors_of("https://example.org/a-1.tar.xz", "a-1.tar.xz", "1") == ()
     # a part whose hash comes only from a checksum file of its own host gets no mirror
     pkg = _zip(tmp_path / "w.zip", _windows_components(), WIN_QT)
@@ -361,9 +369,11 @@ def test_the_mirrors_are_official_places_of_the_same_file_and_need_a_pinned_hash
 
 def test_every_windows_part_with_a_second_place_has_a_pinned_hash() -> None:
     table = S.windows_table()
-    for name in ("cairo", "Pango"):  # pinned from the checksum files their projects publish
-        part = next(p for p in table["parts"] if p["part"] == name)
-        assert re.fullmatch(r"[0-9a-f]{64}", part["source"]["sha256"]), name
+    for name in ("cairo", "Pango"):  # from the vcpkg SBOM (16.1.3) or the projects' checksum files
+        src = next(p for p in table["parts"] if p["part"] == name)["source"]
+        assert re.fullmatch(r"[0-9a-f]{64}", src.get("sha256", "")) or re.fullmatch(
+            r"[0-9a-f]{128}", src.get("sha512", "")
+        ), name
     for p in table["parts"]:
         src = p["source"]
         if S.mirrors_of(src["url"], src["file"], p["version"]):
@@ -475,3 +485,25 @@ def test_the_readme_names_the_tag_with_the_build_scripts() -> None:
         text = S.readme(S.Plan("9.1.0", platform, "6.12.1", [], []))
         assert "tools/, packaging/" in text
         assert f"{S.PROJECT_URL}/tree/v9.1.0" in text
+
+
+def test_the_port_files_are_read_from_both_spdx_forms_of_vcpkg() -> None:
+    """R-BLD-62: Graphviz 16.1.2's vcpkg names the port files by their build path; 16.1.3's
+    names them `SPDXRef-port-file-N` relative to the port and also lists the built binaries."""
+    old = {"files": [
+        {"SPDXID": "SPDXRef-file-0", "fileName": "./C:/Users/x/vcpkg/ports/pango/portfile.cmake",
+         "checksums": [{"algorithm": "SHA256", "checksumValue": "aa"}]},
+        {"SPDXID": "SPDXRef-file-1", "fileName": "./C:/Users/x/vcpkg/ports/pango/vcpkg.json",
+         "checksums": [{"algorithm": "SHA256", "checksumValue": "bb"}]},
+    ]}  # fmt: skip
+    new = {"files": [
+        {"SPDXID": "SPDXRef-port-file-0", "fileName": "./portfile.cmake",
+         "checksums": [{"algorithm": "SHA256", "checksumValue": "aa"}]},
+        {"SPDXID": "SPDXRef-port-file-1", "fileName": "./vcpkg.json",
+         "checksums": [{"algorithm": "SHA256", "checksumValue": "bb"}]},
+        {"SPDXID": "SPDXRef-binary-file-0", "fileName": "./bin/pango-1.0-0.dll",
+         "checksums": [{"algorithm": "SHA256", "checksumValue": "cc"}]},
+    ]}  # fmt: skip
+    want = {"portfile.cmake": "aa", "vcpkg.json": "bb"}
+    assert S._port_files(old, "pango") == want
+    assert S._port_files(new, "pango") == want
