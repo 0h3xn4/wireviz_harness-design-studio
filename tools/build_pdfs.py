@@ -83,6 +83,8 @@ NOT_IN_SET = {
     "docs/INDEX.md": "the index of the repository pages; HDS-IDX, made from the catalogue, "
     "is the index of the PDF set",
     "docs/README.md": "the way into the docs folder on GitHub; it only links the documents",
+    "docs/videos/README.md": "the list of the tutorial videos beside them on GitHub; the "
+    "videos are not in the PDF set",
 }
 
 
