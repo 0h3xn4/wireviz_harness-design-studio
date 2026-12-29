@@ -11,7 +11,10 @@ distribution is `harness-design-studio`, the Python package stays `hds`. The rel
 `harness-design-studio-X-release-bundle.tar` (SBOMs, offline audit, installer script,
 configuration file, usability kit), `harness-design-studio-X-source-linux.tar` and
 `harness-design-studio-X-source-windows.tar` (the source code of the bundled parts,
-`tools/source_archives.py`). The documentation as PDF is in the installer packages: the `.deb` in
+`tools/source_archives.py`). The four tutorial videos (`HDS-1-...` to `HDS-4-....mp4`, each with a
+`.vtt`) are kept on the branch `tutorial-videos`, outside the history of `master`; a release
+attaches them only when the release workflow runs with the input `videos` ticked (done for
+6.43.1, which the README links to). The documentation as PDF is in the installer packages: the `.deb` in
 `/usr/share/doc/harness-design-studio/`, the `.tar.gz`, the `.zip` and the Windows setup in
 `docs/` of the program folder. It is not a separate release file, and the wheel and the sdist do
 not hold it.

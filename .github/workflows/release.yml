@@ -25,6 +25,11 @@ on:
         description: "The version in src/hds/__init__.py, for example 6.1.0"
         required: true
         type: string
+      videos:
+        description: "Attach the tutorial videos of the branch tutorial-videos (mp4 and vtt)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read  # only the release job below may write
@@ -343,6 +348,17 @@ jobs:
           pattern: dist-*
           merge-multiple: true
           path: dist
+      # The tutorial videos are kept on the branch tutorial-videos, outside the history of master,
+      # so that a clone stays small. A release attaches them only when "videos" is ticked; the
+      # README links to the release that holds them.
+      - name: The tutorial videos (only when "videos" is ticked)
+        if: github.event_name == 'workflow_dispatch' && inputs.videos
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth 1 origin tutorial-videos
+          git archive FETCH_HEAD | tar -x -C dist --wildcards 'HDS-*.mp4' 'HDS-*.vtt'
+          test "$(ls dist/HDS-*.mp4 | wc -l)" -eq 4 && test "$(ls dist/HDS-*.vtt | wc -l)" -eq 4
+          ls -l dist/HDS-*
       - name: The wheel is the Linux build (LF line ends, as in git)
         run: |
           python3 - dist/*.whl <<'EOF'

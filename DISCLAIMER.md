@@ -10,6 +10,7 @@ Read this page before you use Harness Design Studio or anything that it makes. I
 - [Not endorsed by the sources](#not-endorsed-by-the-sources)
 - [Names and trademarks](#names-and-trademarks)
 - [Example data](#example-data)
+- [The tutorial videos](#the-tutorial-videos)
 - [Standards and documents of others](#standards-and-documents-of-others)
 - [Support](#support)
 - [How this page relates to the licence](#how-this-page-relates-to-the-licence)
@@ -37,6 +38,10 @@ The names of products, programs, companies, agencies and standards on these page
 ## Example data
 
 The examples are made up to show the program. Their parts, makers, part numbers, ratings, masses, lengths, requirement IDs and other values are examples only. They are not real data, not checked and not approved. Do not use them for a real design.
+
+## The tutorial videos
+
+The [tutorial videos](README.md#tutorial-videos) show Harness Design Studio 6.43. A later version can look and work differently; the user manual of your version is the reference. The narrator is an AI voice, made with a text-to-speech model from a voice sample of the owner of the repository, with the owner's consent. It is not a recording of a person reading the text, and it can mispronounce a name or a term (for example *WireViz*). The flatsat in the videos is made up: its units, parts, values and test results are examples, as the rest of the [example data](#example-data). Everything on this page applies to the videos too.
 
 ## Standards and documents of others
 
