@@ -23,7 +23,7 @@ graphviz==0.21
 openpyxl==3.1.5
 pillow==13.0.0
 pyside6-essentials==6.12.1
-pyyaml==6.0.4
+pyyaml==6.0.5
 shiboken6==6.12.1
 
 # The freeze tool and the wheel build (pyproject.toml freeze and dev)
@@ -39,33 +39,32 @@ setuptools==84.2.1
 
 # The PDF documents (tools/build_pdfs.py, release only)
 greenlet==3.5.6
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
 mdurl==0.1.2
-playwright==1.63.0
-pyee==13.0.1
-pypdf==7.3.1
+playwright==1.66.1
+pypdf==7.4.2
 
 # The checks in the package job (pyproject.toml dev)
 ast-serialize==0.13.1
 attrs==26.1.0
-coverage==7.18.0
+coverage==7.18.1
 execnet==2.1.2
 iniconfig==2.3.1
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 librt==0.17.0
-mypy==2.4.1
+mypy==2.5.0
 mypy-extensions==1.2.0
 pathspec==1.1.1
 pluggy==1.7.0
-pygments==2.21.0
+pygments==2.21.1
 pytest==9.2.0
 pytest-cov==7.1.0
 pytest-qt==4.5.0
 pytest-timeout==2.4.0
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 referencing==0.37.0
-rpds-py==2026.9.1
-ruff==0.17.6
-types-pyyaml==6.0.12.20261223
+rpds-py==2026.12.2
+ruff==0.17.8
+types-pyyaml==6.0.12.20261229
 typing-extensions==4.16.0

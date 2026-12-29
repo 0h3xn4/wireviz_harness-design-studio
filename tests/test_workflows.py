@@ -348,7 +348,7 @@ def test_the_upload_and_download_actions_have_one_version() -> None:
             name, _, ref = str(step.get("uses", "")).partition("@")
             if name in ("actions/upload-artifact", "actions/download-artifact"):
                 found.setdefault(name, set()).add(ref)
-    assert found == {"actions/upload-artifact": {"v6"}, "actions/download-artifact": {"v7"}}
+    assert found == {"actions/upload-artifact": {"v7"}, "actions/download-artifact": {"v8"}}
 
 
 def _job_runs(data: dict[str, Any], job: str) -> str:
