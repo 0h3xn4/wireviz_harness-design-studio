@@ -29,8 +29,8 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Graphviz and Qt system libraries
@@ -51,7 +51,7 @@ jobs:
       - name: Job summary
         if: always()
         run: cat offline-audit/*.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: offline-audit-linux
@@ -65,8 +65,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Graphviz
@@ -90,7 +90,7 @@ jobs:
         if: always()
         shell: pwsh
         run: Get-Content offline-audit/*.md -ErrorAction SilentlyContinue | Add-Content -Path $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: offline-audit-windows

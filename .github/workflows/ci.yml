@@ -37,8 +37,8 @@ jobs:
       # the last step prints what it did
       HDS_CI_DOT_DIAG: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Graphviz and Qt system libraries (Linux)
@@ -66,7 +66,7 @@ jobs:
       - name: Playwright and Chromium for the PDF documents (Ubuntu 24.04)
         if: matrix.os == 'ubuntu-24.04'
         run: |
-          python -m pip install "playwright==1.63.0"
+          python -m pip install "playwright==1.66.1"
           python -m playwright install --with-deps chromium
       - run: dot -V
       # Lint and types do not depend on the runner: run them once, on Ubuntu 24.04. Mypy also
@@ -116,7 +116,7 @@ jobs:
         run: python tools/build_pdfs.py --out dist/docs-pdf
       - name: Upload the PDF documents (Ubuntu 24.04)
         if: matrix.os == 'ubuntu-24.04'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: docs-pdf
           path: dist/docs-pdf/*.pdf
@@ -135,8 +135,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       # pytest collects the GUI tests too, and pytest-qt (in the dev extra) needs Qt
@@ -183,8 +183,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Graphviz, Xvfb and the X11 libraries of Qt (Linux)
@@ -245,8 +245,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Graphviz and Qt system libraries
@@ -275,7 +275,7 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Graphviz, Qt system libraries, venv and strace
         run: |
           # The runner image's packages.microsoft.com source answers 403 at times and stops
@@ -303,12 +303,12 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: lowest
         with:
           python-version: "3.11"
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Graphviz and Qt system libraries
@@ -361,8 +361,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Graphviz and the X11 libraries of Qt (Linux)
@@ -487,7 +487,7 @@ jobs:
             --gui-seconds 10 --out "$RUNNER_TEMP/offline-audit/offline-audit-linux.json"
       - name: The offline audit report (Linux)
         if: always() && runner.os == 'Linux'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: offline-audit-deb
           path: ${{ runner.temp }}/offline-audit/
