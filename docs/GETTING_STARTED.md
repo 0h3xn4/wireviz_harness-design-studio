@@ -6,7 +6,7 @@ The names on this page (`OBC`, `RS422 data nominal`, `FM`, `TVAC` and so on) are
 
 All the data on this page is fictitious (EXAMPLE).
 
-If you like to watch first: four short [tutorial videos](../README.md#tutorial-videos) show the same steps in the Workbench, one for all roles and one each for systems, electrical and AIT engineers.
+If you like to watch first: four short tutorial videos show the same steps in the Workbench, one for all roles and one each for systems, electrical and AIT engineers. They are files of the [6.43.1 release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/tag/v6.43.1), with subtitles; the [README](../README.md#tutorial-videos) lists them.
 
 ## Before you start
 

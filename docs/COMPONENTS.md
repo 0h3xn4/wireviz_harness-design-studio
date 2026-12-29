@@ -2582,3 +2582,5 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-W422-03 | `hds.gui.text_view` |
 | R-W422-04 | `hds.gui.dialogs` |
 | R-W422-05 | `hds.gui.proposal_dialog` |
+| R-DOC-104 | `.github/workflows/release.yml` |
+| R-DOC-105 | `README.md`, `CREDITS.md`, `DISCLAIMER.md`, `docs/GETTING_STARTED.md` |
