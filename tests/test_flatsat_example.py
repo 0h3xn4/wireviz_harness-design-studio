@@ -433,7 +433,7 @@ def test_the_page_describes_the_flatsat_project() -> None:
     page = PAGE.read_text(encoding="utf-8")
     assert "\n## The flatsat project\n" in page
     section = page.split("\n## The flatsat project\n", 1)[1].split("\n## ", 1)[0]
-    for name in [FILE_NAME, "config/", "library/", "config/types.json", "786.55"]:
+    for name in [FILE_NAME, "config/", "library/", "config/types.json", "787.15"]:
         assert name in section, name
     for p in HARNESSES:
         assert p.stem in section, p.stem

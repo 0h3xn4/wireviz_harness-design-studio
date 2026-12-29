@@ -116,10 +116,11 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   - Push with `git push -u origin <branch>`.
 - CI checks on a pull request: workflow `ci` (jobs `test (ubuntu-24.04)`, `test (ubuntu-26.04)`,
   `test (windows-2022)`, `test (windows-2025)`, `gui (ubuntu-24.04, xcb)`,
-  `gui (ubuntu-26.04, xcb)`, `gui (windows-2022, windows)`, `performance`)
-  and workflow `offline-audit` (jobs `linux`, `windows`); a full run takes about 11 minutes. The
+  `gui (ubuntu-26.04, xcb)`, `gui (windows-2022, windows)`, `performance`,
+  `test (ubuntu-24.04, system Python 3.12)`, `wheel (ubuntu-24.04, Python 3.11)`)
+  and workflow `offline-audit` (jobs `linux`, `windows`); a full run takes about 20 minutes. The
   job `generated` runs only on a release PR. The `package (ubuntu-24.04)` and
-  `package (windows-2022)` jobs take about 5 minutes. They run on each push to `master`, on a
+  `package (windows-2022)` jobs take about 25 minutes. They run on each push to `master`, on a
   release PR (branch `chore/release-*`) and on a PR with the label `package`; on other PRs
   they show as skipped. Add the label `package` to a PR that changes the packaging
   (`tools/build_installer.py`, `tools/freeze.py`, `packaging/`, the release workflows):

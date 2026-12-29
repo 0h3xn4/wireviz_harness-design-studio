@@ -89,7 +89,7 @@ An AI coding assistant generated most of the Harness Design Studio code, tests a
 
 ## Where the licence texts are
 
-- **This program and WireViz:** GPL-3.0-only, in [`LICENSE`](LICENSE).
+- **This program and WireViz:** GPL-3.0-only, in [`LICENSE`](LICENSE). Copyright 2020-2026 Daniel Rojas and the WireViz contributors; 2026 0h3xn4.
 - **The fonts and the icons:** beside them in `src/hds/fonts/` and `src/hds/gui/resources/`; [`REUSE.toml`](REUSE.toml) names their authors and licences.
 - **The release packages:** the folder `LICENSES/` of the installed program holds the licence text of Python, of each Python package, of Qt, of Graphviz and of each library, and `SOURCES.txt`.
 
