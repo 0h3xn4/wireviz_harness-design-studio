@@ -693,15 +693,20 @@ def test_the_tutorial_videos_come_from_their_branch_only_when_asked() -> None:
     assert "-eq 4" in step["run"]  # all four or the release stops
     names = [str(s.get("name", "")) for s in steps]
     assert names.index(step["name"]) < names.index("Checksums")  # SHA256SUMS covers them
-    assert not list((ROOT / "docs").rglob("*.mp4"))  # never in the history of master
 
 
 def test_the_readme_links_each_video_and_its_subtitles() -> None:
-    """R-DOC-105: the README links the four videos and their .vtt files of the release that
-    holds them; the credits and the disclaimer say that the narrator is an AI voice."""
+    """R-DOC-105: the four videos and their .vtt files are in docs/videos (Burki 2026-12-29: in
+    the repo too, not only in the release) and the README links each of them; the credits and
+    the disclaimer say that the narrator is an AI voice."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for n in range(1, 5):
-        assert readme.count(f"/releases/download/v6.43.1/HDS-{n}-") == 2
+    videos = sorted((ROOT / "docs" / "videos").glob("HDS-*.mp4"))
+    assert [v.name[:6] for v in videos] == ["HDS-1-", "HDS-2-", "HDS-3-", "HDS-4-"]
+    for v in videos:
+        assert v.stat().st_size < 50_000_000  # GitHub warns at 50 MB and refuses 100 MB
+        assert v.with_suffix(".vtt").is_file()
+        assert f"](docs/videos/{v.name})" in readme
+        assert f"](docs/videos/{v.with_suffix('.vtt').name})" in readme
     for page in ("CREDITS.md", "DISCLAIMER.md"):
         text = (ROOT / page).read_text(encoding="utf-8")
         assert "## The tutorial videos" in text and "AI voice" in text

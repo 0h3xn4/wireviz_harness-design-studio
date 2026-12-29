@@ -36,3 +36,9 @@ path = ["docs/images/*.png", "src/hds/help/*.md", "src/hds/help/images/*.png"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 0h3xn4"
 SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ["docs/videos/*.mp4", "docs/videos/*.vtt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 0h3xn4"
+SPDX-License-Identifier = "GPL-3.0-only"

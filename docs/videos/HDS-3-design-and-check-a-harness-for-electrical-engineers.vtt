@@ -1,0 +1,268 @@
+WEBVTT
+
+00:00:00.600 --> 00:00:04.320
+This video is for electrical engineers who design harnesses.
+
+00:00:05.010 --> 00:00:09.310
+It shows how to turn one interface of the block diagram into a harness,
+
+00:00:09.690 --> 00:00:12.170
+how to check it against the rules of the project,
+
+00:00:12.490 --> 00:00:15.650
+and what to hand over to the cable maker and to AIT.
+
+00:00:16.420 --> 00:00:19.520
+A harness in HDS is a WireViz file:
+
+00:00:20.060 --> 00:00:26.400
+connectors, pins, wires and cables, in plain YAML that any WireViz installation can
+
+00:00:26.380 --> 00:00:26.620
+draw.
+
+00:00:27.440 --> 00:00:31.520
+What WireViz does not hold, such as the interface that the harness builds,
+
+00:00:31.800 --> 00:00:34.860
+the pin roles, the twisted pairs and the waivers,
+
+00:00:35.400 --> 00:00:38.080
+goes into a small sidecar file next to it.
+
+00:00:38.650 --> 00:00:41.890
+The config folder of the project holds the values of the team:
+
+00:00:41.990 --> 00:00:45.550
+the connector library, the approved parts, the colour code and the limits.
+
+00:00:46.233 --> 00:00:48.228
+The rules use only these values.
+
+00:00:48.848 --> 00:00:51.648
+Where a value is missing, the rule says not checked,
+
+00:00:51.828 --> 00:00:53.888
+and the harness plan says to fill in.
+
+00:00:54.523 --> 00:00:58.503
+HDS never invents a current, a derating or a strip length.
+
+00:01:00.700 --> 00:01:05.360
+In the flatsat, the project now plans an engineering model of the computer and the
+
+00:01:05.320 --> 00:01:08.540
+transceiver, so we select EM on both blocks.
+
+00:01:09.265 --> 00:01:13.885
+When Show is set to EM, the RS422 link between them is dashed:
+
+00:01:14.165 --> 00:01:15.865
+its EM harness is not built yet.
+
+00:01:16.620 --> 00:01:19.500
+A double-click on the dashed line starts the harness.
+
+00:01:20.025 --> 00:01:24.705
+HDS proposes the kind EM and the two box connectors of this interface,
+
+00:01:24.925 --> 00:01:26.205
+from the library devices:
+
+00:01:26.345 --> 00:01:29.785
+J3 of the computer and J2 of the transceiver.
+
+00:01:31.292 --> 00:01:34.432
+The new harness has only its two end connectors,
+
+00:01:34.592 --> 00:01:37.512
+with the part numbers and the pin labels of the library.
+
+00:01:38.142 --> 00:01:40.922
+The Inspector shows that it implements this interface.
+
+00:01:41.442 --> 00:01:44.062
+The wires and the cable are for you to build.
+
+00:01:46.167 --> 00:01:49.962
+Connect by signal names proposes the wires from the pin labels.
+
+00:01:50.467 --> 00:01:54.467
+Transmit plus at the computer goes to receive plus at the transceiver,
+
+00:01:54.787 --> 00:01:56.307
+as the two ends of one line.
+
+00:01:56.807 --> 00:02:01.247
+The last column says how each row was matched, so you can check it before you add
+
+00:02:01.187 --> 00:02:01.787
+the wires.
+
+00:02:04.067 --> 00:02:06.707
+The five wires come in as cables of their own.
+
+00:02:07.487 --> 00:02:12.267
+We type one cable name for all of them, then the gauge and the length of the cable,
+
+00:02:12.747 --> 00:02:13.827
+each with its unit.
+
+00:02:14.467 --> 00:02:17.267
+HDS refuses a gauge without a unit.
+
+00:02:18.000 --> 00:02:20.845
+The Wires tab lists the same wires as a table.
+
+00:02:21.555 --> 00:02:25.635
+You can sort and filter it, and paste a wire list from a spreadsheet.
+
+00:02:26.260 --> 00:02:31.960
+When you save, HDS asks for the file name and offers the next free number of the
+
+00:02:31.960 --> 00:02:34.180
+project, here W208.
+
+00:02:36.400 --> 00:02:38.790
+Check runs the rules of the project.
+
+00:02:39.355 --> 00:02:42.555
+The first lines name the config folder and the kind,
+
+00:02:42.995 --> 00:02:46.615
+count the findings, and say whether anything blocks a release.
+
+00:02:47.367 --> 00:02:48.982
+Here the findings are warnings.
+
+00:02:49.482 --> 00:02:51.342
+The two pairs are not twisted.
+
+00:02:51.907 --> 00:02:54.827
+The interface type asks for a shielded cable.
+
+00:02:55.507 --> 00:02:59.687
+The cable has no part number, and the wires have no colours yet.
+
+00:03:00.162 --> 00:03:02.462
+Select a finding to read how to fix it.
+
+00:03:03.150 --> 00:03:05.130
+Nineteen rules are not checked.
+
+00:03:05.690 --> 00:03:11.230
+They need values that nobody has given yet, for example the current of a pin or the
+
+00:03:11.210 --> 00:03:12.530
+rating of a contact.
+
+00:03:13.390 --> 00:03:14.890
+Each line gives the reason.
+
+00:03:15.650 --> 00:03:16.730
+This is not a failure:
+
+00:03:16.870 --> 00:03:18.770
+it is the list of what is still open.
+
+00:03:20.867 --> 00:03:22.282
+We correct the design.
+
+00:03:22.962 --> 00:03:25.742
+The two wires of each pair get one twisted group,
+
+00:03:25.842 --> 00:03:30.402
+TP1 and TP2, and each wire gets its colour from the colour code of the
+
+00:03:30.402 --> 00:03:30.942
+project.
+
+00:03:31.582 --> 00:03:34.942
+A change in the Inspector applies to all the selected wires.
+
+00:03:41.467 --> 00:03:45.347
+Suppose the EM review decided on an unshielded bench cable.
+
+00:03:46.107 --> 00:03:49.587
+A warning that you accept gets a waiver, with a reason and a name.
+
+00:03:50.087 --> 00:03:52.367
+The waiver goes into the sidecar with the date,
+
+00:03:52.407 --> 00:03:55.127
+and the warning opens again when the finding changes.
+
+00:03:55.837 --> 00:03:57.597
+An error cannot be waived.
+
+00:03:59.667 --> 00:04:01.947
+The Pin matrix is the quick review table:
+
+00:04:02.427 --> 00:04:06.807
+one row per wire, with both ends, the colour, the gauge and the length.
+
+00:04:07.507 --> 00:04:10.747
+A value that the harness does not hold reads to fill in.
+
+00:04:11.367 --> 00:04:15.547
+The connection overview shows the harness as AIT plans and checks it:
+
+00:04:15.927 --> 00:04:20.627
+one box per connector, and one line for the wires between the same two ends,
+
+00:04:20.987 --> 00:04:23.327
+with their count, their role and their signals.
+
+00:04:26.343 --> 00:04:29.363
+Select a connector, and the Inspector shows its pin face,
+
+00:04:29.643 --> 00:04:33.623
+here the mating face of the pin insert, with the role of each pin.
+
+00:04:34.263 --> 00:04:35.743
+Read the title before you solder:
+
+00:04:36.223 --> 00:04:38.003
+the wire side is the mirror image.
+
+00:04:40.167 --> 00:04:43.687
+The Export window writes the outputs into one folder:
+
+00:04:44.367 --> 00:04:50.677
+the WireViz drawing as SVG, PNG and HTML, the bill of materials,
+
+00:04:51.267 --> 00:04:54.727
+the harness plan as a spreadsheet, and the rule report.
+
+00:04:55.362 --> 00:04:58.942
+PDF for print adds the drawing on a sheet with a title frame,
+
+00:04:59.202 --> 00:05:02.862
+and the connection overview as a PDF is for AIT.
+
+00:05:03.772 --> 00:05:08.772
+HDS saves the harness first, and the export window says when the outputs are
+
+00:05:08.812 --> 00:05:09.292
+current.
+
+00:05:09.897 --> 00:05:15.157
+Back on the System tab, the link is now solid for the engineering model and names W
+
+00:05:15.157 --> 00:05:15.917
+two oh eight.
+
+00:05:18.533 --> 00:05:21.693
+To summarise, start each harness from its interface,
+
+00:05:22.403 --> 00:05:25.523
+let the library and the signal names do the routine work,
+
+00:05:26.083 --> 00:05:30.863
+check the rules and read what is not checked, and hand over the outputs of one
+
+00:05:30.883 --> 00:05:31.483
+export.
+
+00:05:32.058 --> 00:05:37.458
+The next video shows how AIT builds, tests and reworks a harness.
