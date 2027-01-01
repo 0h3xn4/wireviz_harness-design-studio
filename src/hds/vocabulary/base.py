@@ -295,6 +295,8 @@ SHIPPED_TERMINATIONS = (
 )
 # MIL-STD-681 by pin number, pins 1 to 100, in WireViz codes (base colour, then the stripes), as
 # micro-D pigtail makers print it: Glenair, "MIL-STD-681 Color Code Chart for Micro-D Connectors".
+# It is MIL-STD-681F w/Change 1 Table I taken in order (checked for all 100 pins, VAL1-05). It is
+# NOT the code of the MIL-DTL-83513/3 pigtail leads from pin 11 on: see MIL_DTL_83513_3 below.
 # fmt: off
 MIL_STD_681 = (
     "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH",
@@ -313,16 +315,38 @@ MIL_STD_681 = (
 )
 # fmt: on
 MIL_STD_681_SOURCE = (
-    "MIL-STD-681 colour code by pin number, pins 1 to 100, as micro-D pigtail makers print it: "
-    "Glenair, MIL-STD-681 Color Code Chart for Micro-D Connectors, "
-    "https://www.glenair.com/micro-d/pdf/mil-std-681-color-code-chart.pdf"
+    "MIL-STD-681F w/Change 1 Table I, taken in order for pins 1 to 100 (one code per pin, no "
+    "repeat), as micro-D pigtail makers print it: Glenair, MIL-STD-681 Color Code Chart for "
+    "Micro-D Connectors, https://www.glenair.com/micro-d/pdf/mil-std-681-color-code-chart.pdf. "
+    "Not the lead colours of MIL-DTL-83513/3 from pin 11 on (note 5 there repeats every 10 pins: "
+    "use the code MIL-DTL-83513/3 for those parts)"
+)
+# MIL-DTL-83513/3K w/Amendment 1 (27 Jul 2026), note 5: the pigtail leads are coded by MIL-STD-681
+# system I, "except the appropriate color code shall be the individual contact cavity number
+# minus 1 for contact positions 1 through 10 only, 11 through 20, etc." (examples in the note: pin
+# 21 = 0, pin 77 = 6, pin 100 = 9). The digits of system I: 0 black, 1 brown, 2 red, 3 orange,
+# 4 yellow, 5 green, 6 blue, 7 violet, 8 gray, 9 white. So pins 1 to 10 are the same as
+# MIL_STD_681, and from pin 11 on the ten colours repeat (VAL1-05).
+_DIGITS = ("BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH")
+MIL_DTL_83513_3 = _DIGITS * 10
+MIL_DTL_83513_3_SOURCE = (
+    "MIL-DTL-83513/3K w/Amendment 1 (27 Jul 2026), note 5: MIL-STD-681 system I, colour = "
+    "contact cavity number minus 1, repeating every 10 contacts (pin 11 black, pin 21 black, "
+    "pin 77 blue, pin 100 white)"
 )
 SHIPPED_COLOUR_CODES = (
     ColourCode(
         "MIL-STD-681",
-        "MIL-STD-681 (micro-D pigtail)",
+        "MIL-STD-681 Table I order, as printed by Glenair (no repeat)",
         MIL_STD_681,
         MIL_STD_681_SOURCE,
+        shipped=True,
+    ),
+    ColourCode(
+        "MIL-DTL-83513/3",
+        "MIL-DTL-83513/3 note 5 (cavity number minus 1, repeats every 10)",
+        MIL_DTL_83513_3,
+        MIL_DTL_83513_3_SOURCE,
         shipped=True,
     ),
 )

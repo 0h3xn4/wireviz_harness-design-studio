@@ -102,8 +102,11 @@ PRINT_RULES: tuple[Rule, ...] = (
          "an &, < or > there (Smith & Sons, D-sub <9>) stops the drawing, so neither upstream "
          "WireViz nor the Preview and Export can make the SVG, PNG or HTML of the harness.",
          "Change the text that the finding names: write and for &, and words or brackets for < "
-         "and > (Smith and Sons, D-sub (9)). A link <a href=...>text</a>, the Graphviz text "
-         "tags <b>, <i>, <br/> and a character reference such as &amp; still draw.",
+         "and > (Smith and Sons, D-sub (9)). A link <a href=...>text</a> (in a name, part "
+         "number, manufacturer, supplier, type, subtype, note, image caption or accessory "
+         "only), the Graphviz text tags <b>, <i>, <br/> and a character reference such as "
+         "&amp; still draw. In a pin, pin label or wire label write the plain text instead of "
+         "a link.",
          _text_not_drawable, basis=DRAWN_BASIS),
     Rule("pdf-text-size", "warning", "Text of the printed drawing below the team limit", (),
          "Text smaller than the team reads on the bench is misread or not read at all: a wrong "

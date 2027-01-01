@@ -283,17 +283,21 @@ def test_bundle_current_is_not_checked_without_a_temperature_factor(tmp_path: Pa
 
 
 def test_bundle_factor_takes_the_next_listed_count(tmp_path: Path) -> None:
+    """The overload is one finding, of current-over-wire with the requirements of both rules
+    (VAL1-14); bundle-current fails all the same."""
     meta = pins(J1={"1": {"current_a": 5}})  # 6 wires: K of 10 wires, 7.5 x 0.57 = 4.275 A
     r = check(tmp_path, meta=meta, config=reviewed(derating=BUNDLE))
-    [f] = hits(r, "bundle-current")
+    assert hits(r, "bundle-current") == [] and r.status("bundle-current") == "fail"
+    [f] = hits(r, "current-over-wire")
     assert f.target == "W1:1" and "4.275 A" in f.message and "K 0.57" in f.message
+    assert f.requirement == "ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218"
 
 
 def test_bundle_current_at_the_limit_passes(tmp_path: Path) -> None:
     meta = pins(J1={"1": {"current_a": 4.275}})
     r = check(tmp_path, meta=meta, config=reviewed(derating=BUNDLE))
-    assert hits(r, "bundle-current") == []
-    assert any("Table 6-42" in s for s in skipped(r, "bundle-current"))
+    assert hits(r, "bundle-current") == [] and r.status("bundle-current") == "pass"
+    assert any("Table 6-42" in n.text for n in r.notes if n.rule_id == "bundle-current")
 
 
 def test_a_bundle_larger_than_the_table_is_not_checked(tmp_path: Path) -> None:

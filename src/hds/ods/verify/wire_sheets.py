@@ -22,6 +22,8 @@ except ImportError:  # pragma: no cover - defusedxml is a dependency of hds
 from hds.ods.verify.base import (
     B_END,
     BOM_PART_COLUMNS,
+    BUDGET_MM,
+    BUDGET_UNITS,
     HEADS,
     MM,
     NOT_CONNECTED,
@@ -329,9 +331,9 @@ def _frac_value(f: Fraction | None) -> Value:
 
 def _cable_length(c: CableView) -> Fraction | None:
     unit = (c.length_unit or "").strip()
-    if not c.length > 0 or unit not in MM:
+    if not c.length > 0 or unit not in BUDGET_MM:
         return None
-    return Fraction(repr(round(c.length, 9))) * MM[unit]
+    return Fraction(repr(round(c.length, 9))) * BUDGET_MM[unit]
 
 
 def _budget_lengths(cables: list[CableView]) -> Rows:
@@ -398,7 +400,7 @@ def _mass_of(view: HarnessView) -> Callable[[str | None, str, str], tuple[Fracti
 # why an accessory whose part gives only the other mass has none (as `hds.budget` says it)
 _OTHER_MASS = {
     "mass_g": ("mass_g_per_m", "it gives mass_g_per_m: the accessory is counted in pieces; give "
-               "it the unit mm, cm or m to count its length"),
+               "it the unit mm, cm, m, km, in or ft to count its length"),
     "mass_g_per_m": ("mass_g", "it gives mass_g: the accessory is counted by its length; give "
                      "it no length unit and no length multiplier to count it in pieces"),
 }  # fmt: skip
@@ -412,8 +414,8 @@ def _accessory_row(
     got: list[Fraction | None],
 ) -> None:
     """The mass line of one accessory (roadmap R146): a length (multiplier `length` or
-    `total_length` of its cable, or the unit mm, cm or m) times `mass_g_per_m`, else its BOM
-    quantity (qty times the multiplier) times `mass_g`."""
+    `total_length` of its cable, or the unit mm, cm, m, km, in or ft) times `mass_g_per_m`, else
+    its BOM quantity (qty times the multiplier) times `mass_g`."""
     qty = Fraction(repr(round(a.qty, 9)))
     count = qty * Fraction(repr(round(a.multiplier_value, 9)))
     unit = (a.unit or "").strip()
@@ -422,8 +424,8 @@ def _accessory_row(
         key, one = "mass_g_per_m", _cable_length(cable)
         n = cable.wirecount if a.multiplier == "total_length" else 1
         length = None if one is None else qty * one * n
-    elif unit in MM:
-        key, length = "mass_g_per_m", count * MM[unit]
+    elif unit in BUDGET_MM:
+        key, length = "mass_g_per_m", count * BUDGET_MM[unit]
     else:
         key = "mass_g"
     per, note = mass(a.meta.part_id, key, "accessory")
@@ -440,7 +442,8 @@ def _accessory_row(
         note = (
             f"the cable {cable.id} has no length"
             if not cable.length > 0
-            else f"the length unit of {cable.id} ({cable.length_unit or 'none'}) is not mm, cm or m"
+            else f"the length unit of {cable.id} ({cable.length_unit or 'none'}) is not "
+            f"{BUDGET_UNITS}"
         )
     got.append(None if per is None or length is None else per * length / 1000)
     part = a.meta.part_id or TO_FILL
@@ -470,7 +473,7 @@ def _budget(view: HarnessView) -> Rows:
             note = (
                 f"the cable {c.id} has no length"
                 if not c.length > 0
-                else f"the length unit of {c.id} ({c.length_unit or 'none'}) is not mm, cm or m"
+                else f"the length unit of {c.id} ({c.length_unit or 'none'}) is not {BUDGET_UNITS}"
             )
         got.append(None if per_m is None or length is None else per_m * length / 1000)
         rows.append((kind, item, part or TO_FILL, n, _frac_value(length), "",

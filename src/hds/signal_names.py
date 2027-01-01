@@ -8,7 +8,10 @@ compare names here, so that they agree.
 `-` at the end or the start of a word (`TX-`, `-15V`). A space, `_`, `.` and a `-` between two
 words only separate words, so `FSS3-GND`, `FSS3_GND` and `fss3 gnd` are the same name. Any other
 sign is a word of its own. A line-end word with one more letter is read as the word and an
-ending: `TXA` is `TX A`, `RXP` is `RX P`.
+ending: `TXA` is `TX A`, `RXP` is `RX P`. An ending P, N, H or L glued to the last word is split
+off when the other name writes the same ending as a word of its own: `CLKP` is `CLK P` against
+`CLK+` or `CLK_P` (VAL1-06), but `CLKN` stays one word against `CLK+`, so a crossed pair is never
+read as the same line.
 
 **Built in** (the table of the archive): the line ends TX/RX, TXD/RXD, TXP/RXP, TXN/RXN,
 DOUT/DIN, MOSI/MISO, SDO/SDI, and the endings `+` = `P` and `-` = `N`. Two names are the same
@@ -286,6 +289,26 @@ def _without_prefix(words: list[str], n: Naming) -> Iterator[list[str]]:
             yield words[len(p) :]
 
 
+def _glued(words: list[str], other: list[str], n: Naming) -> list[str]:
+    """`words` with an ending glued to its last word split off (`CLKP` -> `CLK P`), when the
+    `other` name writes that ending as a word of its own (`CLK+`, `CLK_P`, `CAN_H`) and the two
+    endings are the same (+ = P, - = N, or the same letter P, N, H or L; VAL1-06): `CLK+` and
+    `CLKP` are then the same line, as `pair-untwisted` reads `CLKP` and `CLKN` as a pair. An
+    ending that differs (`CLKN` against `CLK+`) is never split off, so a crossed pair stays a
+    mismatch. Else `words` as it is."""
+    if not words or not other or len(other[-1]) != 1 or other[-1].isdigit():
+        return words
+    last, end = words[-1], other[-1]
+    if (
+        len(last) < 2
+        or not last.isalpha()
+        or last[-1] not in _PAIR_LETTERS
+        or n.ending(last[-1]) != n.ending(end)
+    ):
+        return words
+    return [*words[:-1], last[:-1], last[-1]]
+
+
 def relation(
     a: str | None, b: str | None, naming: Naming | None = None, both_ends: bool = True
 ) -> str:
@@ -299,6 +322,7 @@ def relation(
     if x.casefold() == y.casefold():
         return "equal"
     wa, wb = [w.word for w in n.words(x)], [w.word for w in n.words(y)]
+    wa, wb = _glued(wa, wb, n), _glued(wb, wa, n)
     tries = [(wa, wb)]
     tries += [(rest, wb) for rest in _without_prefix(wa, n)]  # a prefix off one end
     tries += [(wa, rest) for rest in _without_prefix(wb, n)]

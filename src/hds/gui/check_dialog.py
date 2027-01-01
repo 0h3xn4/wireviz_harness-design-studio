@@ -212,12 +212,13 @@ def _fix_text(fix: str) -> str:
 _TARGET = Qt.ItemDataRole.UserRole + 2  # the target that Show selects on the canvas
 _WAIVERS = Qt.ItemDataRole.UserRole + 3  # index of the waivers that "Remove waiver" removes
 # the keys of the groups of the Check window (not shown)
-_G_FINDINGS, _G_WAIVED, _G_IGNORED, _G_CONFIG, _G_NOT_CHECKED = (
+_G_FINDINGS, _G_WAIVED, _G_IGNORED, _G_CONFIG, _G_NOT_CHECKED, _G_NOTES = (
     "findings",
     "waived",
     "ignored",
     "config",
     "not_checked",
+    "notes",
 )
 
 
@@ -523,6 +524,7 @@ class CheckDialog(Dialog):
         config = [b for b in rc.blockers if b.severity == "config"] if rc is not None else []
         self._fill_config(config)
         self._fill_not_checked(not_checked)
+        self._fill_notes(list(getattr(report, "notes", [])))
         self._fit_columns()
         self._update_buttons()
 
@@ -638,6 +640,17 @@ class CheckDialog(Dialog):
             item = self._item(group, [n.rule_id, "", n.reason], "", [])
             item.setIcon(0, icon("not-checked", "state.notchecked"))
             item.setToolTip(2, f"{n.reason}\n{n.requirement}")
+
+    def _fill_notes(self, notes: list[Any]) -> None:
+        """The group of notes on how a rule judged (VAL1-04: the drop over the return wire is
+        not added); none without such a note. A note is no finding and no value that is
+        missing: nothing to waive or fill in."""
+        if not notes:
+            return
+        group = self._group(S.GROUP_NOTES.format(n=len(notes)), _G_NOTES)
+        for note in notes:
+            item = self._item(group, [note.rule_id, "", note.text], "", [])
+            item.setToolTip(2, f"{note.text}\n{note.requirement}".strip())
 
     def _fit_columns(self) -> None:
         """The Rule and Target columns as wide as their texts (up to a half and a quarter of

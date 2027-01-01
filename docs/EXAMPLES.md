@@ -109,9 +109,10 @@ Some rules stay *not checked* in a clean harness, and the rule report says why. 
 
 - `mate-mismatch` and `connector-manufacturer`: the mating connector is on the box, outside the harness.
 - `emc-class-split`, `bundle-separation`, `multipactor` and `thermal-analysis`: they compare all harnesses between two units, or need routing, RF or thermal analyses outside the tool.
-- `voltage-drop` and `bundle-current`: notes on the method. Each wire is judged alone, and the factor L of a partially loaded bundle is not applied (the conservative check).
 - `power-return-adjacent` (W107, W207), `connector-voltage` and `wire-voltage` (W207): the SpaceWire and RF connectors have no power, return or ground pin, and an RF level is no voltage.
 - `power-return-short` (W104 to W107, W204 to W207): no wired pin of these harnesses has the role `power`, so no net is checked for a short of power to return.
+
+`voltage-drop` and `bundle-current` pass, and the report lists two *notes on the method* beside them: each wire is judged alone (the return wire is not added), and the factor L of a partially loaded bundle is not applied (the conservative check).
 
 W201 waives one warning on purpose: `wire-signal-mismatch` on the joint `S1`, where the remote sense line `SENSE_SA` joins `+SA` (the names of a net through a joint are compared, and these two differ by design).
 
