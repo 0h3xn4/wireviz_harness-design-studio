@@ -200,6 +200,13 @@ def run_drc(view: HarnessView, paper: str | None = None, *, drawing: bool = True
     return copy.deepcopy(hit[1])  # a caller may change its copy
 
 
+def _template_names(view: HarnessView) -> dict[str, str]:
+    """The parts that WireViz made from a template (`__F_1`) -> their Workbench name (`F1`)."""
+    from hds.verify_icd import normal_names  # noqa: PLC0415 (it imports much of hds)
+
+    return {k: v for k, v in normal_names(view).items() if k != v}
+
+
 def _run_drc(view: HarnessView, paper: str | None, drawing: bool) -> DrcReport:
     """`run_drc` without `rules_once`."""
     ctx = Ctx(view, paper, drawing)
@@ -208,6 +215,7 @@ def _run_drc(view: HarnessView, paper: str | None, drawing: bool) -> DrcReport:
         provenance=stamp(view),
         config=config_record(view.config),
         review_rules=tuple(r.id for r in REVIEW_RULES),
+        template_names=_template_names(view),
     )
     found: list[Finding] = []
     for r in RULES:
