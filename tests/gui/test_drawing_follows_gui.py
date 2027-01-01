@@ -112,7 +112,7 @@ def test_the_status_of_a_big_project_is_said_once_when_it_comes_late(
     block_editor_head.say_status_in(system, None)  # no reading after an opening
     assert said == []
     block_editor_head.say_status_in(system, time.monotonic() - 3.0)
-    status = block_editor_head.status_text(system)
+    status = block_editor_head.status_whole(system)  # the whole sentence (VIS10-19)
     assert status is not None and said == [S.SYS_STATUS_IN.format(status=status)]
     system._reading_since = time.monotonic() - 3.0
     system._harnesses_read()
