@@ -4200,6 +4200,14 @@ PROP_SAVE_TEAM_TIP: Final = (
     "window and blocks propose start from them, for everyone who uses this config folder or a "
     "team standard made from it"
 )
+#: where the goals of the team come from, written with Save for team (REC-22)
+PROP_TEAM_SOURCE: Final = "Source of the team goals"
+PROP_TEAM_SOURCE_HOLDER: Final = "optional, such as team meeting 2026-11"
+PROP_TEAM_SOURCE_TIP: Final = (
+    "Where the goals of the team come from (a team meeting, a requirement). Save for team "
+    "writes it in config/proposal.json as the source of the goals and the most plugs; empty, "
+    "the sources in the file stay as they are"
+)
 PROP_TEAM_FROM: Final = "These are the goals of the team (config/proposal.json)."
 PROP_TEAM_DIFFERS: Final = (
     "Not the goals of the team (config/proposal.json: {goals}); Save for team replaces them."

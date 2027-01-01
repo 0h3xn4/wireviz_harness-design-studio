@@ -337,6 +337,37 @@ def test_the_first_name_numbers_the_rows(qtbot: object, plan: Path, tmp_path: Pa
     assert not other.new_series and other.first.isHidden()
 
 
+def test_save_for_team_writes_the_source_of_the_goals(qtbot: object, plan: Path) -> None:
+    """REC-22: the Source of the team goals is written as the source of the goals and the most
+    plugs; it shows the source of the file; empty, the sources of the file stay."""
+    _blocks, dialog = _dialog(qtbot, plan)
+    _settled(qtbot, dialog)
+    assert dialog.team_source.text() == ""  # no team file yet
+    dialog.set_goals(("plugs", "fewest"))
+    dialog.max_plugs.setValue(3)
+    _settled(qtbot, dialog)
+    dialog.team_source.setText("EXAMPLE: team meeting")
+    assert dialog.save_for_team()
+    team = plan / "config" / "proposal.json"
+    saved = json.loads(team.read_text(encoding="utf-8"))
+    both = {"goals": "EXAMPLE: team meeting", "max_plugs": "EXAMPLE: team meeting"}
+    assert saved == {"_sources": both, "goals": ["plugs", "fewest"], "max_plugs": 3}
+    # a source of another key, typed in the file, stays; the field shows the one of the goals
+    saved["_sources"]["goals"] = "EXAMPLE: requirement REQ-1"
+    saved["_sources"]["note"] = "EXAMPLE: kept"
+    team.write_text(json.dumps(saved), encoding="utf-8")
+    _blocks, again = _dialog(qtbot, plan)
+    _settled(qtbot, again)
+    assert again.team_source.text() == "EXAMPLE: requirement REQ-1"
+    again.team_source.setText("")
+    again.set_goals(("fewest",))
+    _settled(qtbot, again)
+    again.confirm_team = lambda _text: True  # type: ignore[method-assign]
+    assert again.save_for_team()
+    kept = json.loads(team.read_text(encoding="utf-8"))["_sources"]
+    assert kept == {**both, "goals": "EXAMPLE: requirement REQ-1", "note": "EXAMPLE: kept"}
+
+
 def test_the_window_starts_from_the_team_goals_and_saves_them(qtbot: object, plan: Path) -> None:
     """D7: config/proposal.json ticks its goals in its order at the start; Save for team writes
     the goals that count now."""
@@ -351,7 +382,8 @@ def test_the_window_starts_from_the_team_goals_and_saves_them(qtbot: object, pla
     dialog.confirm_team = lambda _text: True  # type: ignore[method-assign]
     assert dialog.save_for_team()
     saved = json.loads((plan / "config" / "proposal.json").read_text(encoding="utf-8"))
-    assert saved == {"goals": ["fewest"], "max_plugs": 4}
+    sources = json.loads((FLATSAT / "config" / "proposal.json").read_text("utf-8"))["_sources"]
+    assert saved == {"_sources": sources, "goals": ["fewest"], "max_plugs": 4}  # sources kept
     assert "Saved for the team in config/proposal.json: Fewest harnesses." == (
         dialog.team_note.text()
     )

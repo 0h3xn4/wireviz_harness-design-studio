@@ -602,6 +602,12 @@ class ProposePanel(QWidget):
         self.same.setChecked(True)
         self.same.toggled.connect(lambda _on: self.refresh())
         more.addRow(self.same)
+        # where the goals of the team come from, written with Save for team (REC-22)
+        self.team_source = QLineEdit()
+        self.team_source.setObjectName("propose_team_source")
+        self.team_source.setPlaceholderText(S.PROP_TEAM_SOURCE_HOLDER)
+        self.team_source.setToolTip(S.PROP_TEAM_SOURCE_TIP)
+        more.addRow(S.PROP_TEAM_SOURCE, self.team_source)
         row.addLayout(more)
         return row
 
@@ -663,8 +669,9 @@ class ProposePanel(QWidget):
 
     def _tab_order(self) -> None:
         """As the band of settings reads from left to right: the goals, Up, Down, Save for
-        team, For model, First name, the most plugs, Same; then the questions (each combo after
-        the table, see `_fill_asks`), the proposal, the buttons."""
+        team, For model, First name, the most plugs, Same, the source of the team goals; then
+        the questions (each combo after the table, see `_fill_asks`), the proposal, the
+        buttons."""
         chain = [
             self.goals,
             self.up,
@@ -674,6 +681,7 @@ class ProposePanel(QWidget):
             self.first,
             self.max_plugs,
             self.same,
+            self.team_source,
         ]
         chain += [self.asks, self.table]
         for a, b in zip(chain, chain[1:], strict=False):
@@ -888,6 +896,8 @@ class ProposePanel(QWidget):
         if problem:
             self.save_team.setEnabled(False)
             self.save_team.setToolTip(S.PROP_SAVE_TEAM_OFF)
+        if team is not None:  # the source of the goals in the file (REC-22)
+            self.team_source.setText(dict(team.sources).get("goals", ""))
         if self._goals_before is not None:  # the goals of the panel closed before (PROP6-03)
             ticked, most = self._goals_before
             self.max_plugs.blockSignals(True)
@@ -906,9 +916,16 @@ class ProposePanel(QWidget):
 
     def _team_of(self, settings: Settings) -> TeamGoals:
         """The goals that Save for team writes: those that count now, the most plugs and the
-        `_sources` of the file."""
+        `_sources` of the file, with the Source field as the source of the goals and the most
+        plugs (REC-22; empty: the sources of the file stay)."""
         team = TeamGoals(tuple(settings.used_goals()), settings.max_plugs)
-        return team.keeping_sources(self.team)
+        sources = dict(self.team.sources) if self.team is not None else {}
+        text = self.team_source.text().strip()
+        if text:
+            sources["goals"] = text
+            if team.max_plugs is not None:
+                sources["max_plugs"] = text
+        return replace(team, sources=tuple(sources.items()))
 
     def _show_team(self, settings: Settings) -> None:
         """The line under the goals: the goals of the team, whether those ticked differ from

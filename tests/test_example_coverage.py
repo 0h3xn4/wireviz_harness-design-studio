@@ -62,11 +62,7 @@ FILES = {
 # The elements that a file may hold but that the Workbench cannot make yet, each with its
 # finding: no example may hold them (a person could not make them again from a blank project),
 # and the list only gets shorter.
-NOT_MADE_YET = {
-    # the sources of the team goals: the Config window does not edit proposal.json, and Save for
-    # team of Propose harnesses writes the goals and the most plugs only (REC-22)
-    "proposal:_sources": "REC-22",
-}
+NOT_MADE_YET: dict[str, str] = {}
 CLI_ONLY = "command line only:"  # the Workbench column of an option that has no Workbench way
 # WireViz: the names of connectors, cables, authors and revisions are the person's own.
 WV_NAMES = {("connectors",), ("cables",), ("metadata", "authors"), ("metadata", "revisions")}

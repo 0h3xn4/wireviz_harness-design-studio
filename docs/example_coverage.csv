@@ -546,3 +546,4 @@ setting:start_card/learn_hidden,-,The start card: Hide on the row Open example�
 setting:tool_import/templates,-,File > Import > Harness from the tool format…: Choose… the templates files,-
 proposal:goals,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: tick the goals and put them in order (the first counts most), then Save for team (apart, one-type, plugs, fewest)","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
 proposal:max_plugs,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: Most plugs per harness (4), then Save for team","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
+proposal:_sources,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: Source of the team goals, then Save for team (the source of the goals and the most plugs; empty, the sources in the file stay)",-

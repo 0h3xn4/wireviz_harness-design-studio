@@ -632,6 +632,7 @@ def test_the_flatsat_config_from_blank(
     proposal = json.loads((CONFIG / "proposal.json").read_text("utf-8"))
     panel.set_goals(tuple(proposal["goals"]))
     panel.max_plugs.setValue(proposal["max_plugs"])
+    panel.team_source.setText(proposal["_sources"]["goals"])  # REC-22
     panel.confirm_team = lambda _text: True  # type: ignore[method-assign]
     assert panel.save_for_team()
     for ship in sorted(CONFIG.rglob("*")):
