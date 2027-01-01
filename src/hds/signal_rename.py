@@ -60,6 +60,7 @@ from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.adapter import HarnessError
 from hds.config import Config, ConfigError, library_folder, load_config
+from hds.drawn_texts import INSTEAD, undrawable_char
 from hds.files import can_write, write_files
 from hds.library import Library, LibraryError, load_library
 from hds.library_users import harness_files
@@ -121,7 +122,8 @@ class Place:
 
 def check_names(old: str, new: str) -> tuple[str, str]:
     """The two names without spaces at the ends. Raises `RenameError` for an empty name, a name
-    with a line break, or the same name twice."""
+    with a line break, the same name twice, or a new name that Graphviz cannot draw (`A & B`,
+    `hds.drawn_texts`; VAL2-01)."""
     old, new = old.strip(), new.strip()
     if not old or not new:
         raise RenameError("Give the signal to rename and its new name.")
@@ -129,6 +131,12 @@ def check_names(old: str, new: str) -> tuple[str, str]:
         raise RenameError("A signal name is one line: give it without a line break or tab.")
     if old == new:
         raise RenameError(f"{old} would keep its name; give another new name.")
+    char = undrawable_char(new)
+    if char is not None:  # the harness could no longer be drawn (VAL2-01)
+        raise RenameError(
+            f"The new name “{new}” holds “{char}”, which WireViz cannot draw (Graphviz reads it "
+            f"as markup): {INSTEAD[char]}."
+        )
     return old, new
 
 

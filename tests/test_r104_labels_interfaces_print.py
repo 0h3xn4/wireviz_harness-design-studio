@@ -242,4 +242,4 @@ def test_export_warns_on_text_below_the_limit(tmp_path: Path) -> None:
     assert result.sheet is not None and result.sheet.drawing_mm is not None
     assert any("pdf_min_text_mm" in w and "on A3" in w for w in result.warnings)
     assert any("pdf_min_text_mm" in n for n in result.pdf_notes)
-    assert "smallest text" in result.sheet.line()
+    assert "drawing text" in result.sheet.line()

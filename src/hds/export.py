@@ -78,6 +78,7 @@ from hds.print_sheet import (
     drawing_revision,
     drawing_stopped,
     one_wait_per_drawing,
+    own_graph_label,
     with_revision_label,
 )
 from hds.thread_output import capture
@@ -194,6 +195,11 @@ def wireviz_problem() -> str | None:
 
 
 # ---- the revision on the drawing (AUD-12) -------------------------------------------------------
+OWN_LABEL = (
+    "{name}: the drawing has a graph label of its own (tweak), so the revision line is not "
+    "added to it: the label stays as WireViz draws it. The PDF title frame still names the "
+    "revision."
+)
 NO_REVISION = (
     "{name}: the WireViz metadata has no revision (metadata: revisions), so the drawing shows "
     "none. Add the revision of this harness; the WireViz template din-6771 (metadata: template: "
@@ -315,6 +321,8 @@ def render_files(
         line = drawing_revision(data.get("metadata"))
         if line is None:
             printed.append(NO_REVISION.format(name=yml.name))
+        elif own_graph_label(data):  # its own label stays as WireViz draws it (VAL2-05)
+            printed.append(OWN_LABEL.format(name=yml.name))
         else:
             inp = with_revision_label(data, line)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -357,7 +365,8 @@ def render_files(
         p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()
     ]
     if pdf is not None and got is not None:
-        written.append(_write_pdf(out_dir / f"{yml.stem}{PDF_SUFFIX}", got, pdf, later))
+        svg = out_dir / f"{yml.stem}{RENDER_FORMATS['svg']}" if "svg" in formats else None
+        written.append(_write_pdf(out_dir / f"{yml.stem}{PDF_SUFFIX}", got, pdf, later, svg))
     if later:
         if warnings is not None:
             warnings.extend(later)
@@ -366,10 +375,15 @@ def render_files(
     return written
 
 
-def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Path:
+def _write_pdf(
+    path: Path, got: Any, pdf: PdfRequest, warnings: list[str], svg: Path | None = None
+) -> Path:
     """The PDF for print of the PNG and the Harness object that `wireviz.parse()` returned:
-    the BOM rows are those of `.bom.tsv`, made by WireViz's own `bom_list` and `tuplelist2tsv`."""
+    the BOM rows are those of `.bom.tsv`, made by WireViz's own `bom_list` and `tuplelist2tsv`.
+    `svg`: the SVG that the same call wrote; its size is the natural size of the drawing
+    (VAL2-02: Graphviz draws a PNG over 32767 pixels smaller)."""
     from hds.harness_pdf import (
+        coarse_warning,
         small_text_warning,
         smallest_font_pt,
         split_note,
@@ -382,10 +396,19 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
     png, harness = got
     rows = [line.split("\t") for line in tuplelist2tsv(bom_list(harness.bom())).splitlines()]
     font = smallest_font_pt(harness.graph.source)
+    natural = _natural_size(png, harness, svg)
     pdf.done = write_sheet(
-        path, png, rows, pdf.frame, pdf.paper, font, pdf.leads, min_text_mm=pdf.min_text_mm
+        path,
+        png,
+        rows,
+        pdf.frame,
+        pdf.paper,
+        font,
+        pdf.leads,
+        min_text_mm=pdf.min_text_mm,
+        natural=natural,
     )
-    notes = [unprintable_warning(pdf.done), split_note(pdf.done)]
+    notes = [unprintable_warning(pdf.done), coarse_warning(pdf.done), split_note(pdf.done)]
     drawing = pdf.done.drawing_mm
     if pdf.min_text_mm is not None and drawing is not None:
         by_paper = dict(pdf.done.drawing_by_paper)
@@ -395,6 +418,21 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
             warnings.append(note)
             pdf.notes.append(note)
     return path
+
+
+def _natural_size(png: bytes, harness: Any, svg: Path | None) -> tuple[float, float] | None:
+    """The size in pt that Graphviz laid the drawing out at: that of the SVG `svg` of the same
+    `wireviz.parse()` call. Without it, only a PNG that reaches the largest side of Graphviz
+    (`CAIRO_MAX_PX`, so it may be drawn smaller) is laid out once more as SVG; else None (the
+    PNG has its natural size)."""
+    from hds.print_sheet import CAIRO_MAX_PX, png_size, svg_size_pt
+
+    if svg is not None and svg.is_file():
+        with svg.open(encoding="utf-8", errors="replace") as f:
+            return svg_size_pt(f.read(8192))
+    if max(png_size(png)[0]) < CAIRO_MAX_PX - 1:
+        return None
+    return svg_size_pt(harness.graph.pipe(format="svg").decode("utf-8", "replace"))
 
 
 def _copy_logos(yml: Path, out_dir: Path, data: dict[str, Any]) -> list[str]:
@@ -819,7 +857,9 @@ def export_harness(
     result = ExportResult(out_dir, stem)
     if view is None:
         view = load_harness(yml, meta, config_dir)
-    result.revision = drawing_revision(view.harness.metadata)
+    # a drawing with a graph label of its own shows no revision line (VAL2-05)
+    own = own_graph_label(view.yaml_data)
+    result.revision = None if own else drawing_revision(view.harness.metadata)
     latest = view.meta.latest_change
     result.sub_version = latest.version if latest is not None else None
     changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []

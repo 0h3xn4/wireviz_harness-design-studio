@@ -135,16 +135,25 @@ def _norm(heading: str) -> str:
 
 
 def parse_delimited(text: str, delimiter: str) -> Table:
+    return _numbered_delimited(text, delimiter)[0]
+
+
+def _numbered_delimited(text: str, delimiter: str) -> tuple[Table, list[int]]:
+    """The rows that hold a value, and the row of each as a spreadsheet shows the file (VAL2-09:
+    the row numbers of the problems count the empty rows too; a quoted cell over two lines is
+    one row)."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    rows: Table = []
+    lines: list[int] = []
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
     try:
-        rows = [
-            [c.strip() for c in r]
-            for r in csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
-            if any(c.strip() for c in r)
-        ]
+        for n, r in enumerate(reader, start=1):
+            if any(c.strip() for c in r):
+                rows.append([c.strip() for c in r])
+                lines.append(n)
     except csv.Error as exc:
         raise PartsImportError(f"The file is not valid CSV ({exc}).") from exc
-    return rows
+    return rows, lines
 
 
 def parse_json_table(text: str) -> Table:
@@ -178,7 +187,7 @@ def parse_json_table(text: str) -> Table:
     return rows
 
 
-def _read_xlsx(path: Path) -> Table:
+def _read_xlsx(path: Path) -> tuple[Table, list[int]]:
     import openpyxl.xml
 
     if not openpyxl.xml.DEFUSEDXML:  # the XML of a workbook is parsed with defusedxml only
@@ -201,19 +210,22 @@ def _read_xlsx(path: Path) -> Table:
         if ws is None:
             raise PartsImportError("The workbook has no visible sheet.")
         rows: Table = []
-        for row in ws.iter_rows(values_only=True):
+        lines: list[int] = []
+        for n, row in enumerate(ws.iter_rows(min_row=1, values_only=True), start=1):
             cells = ["" if c is None else _cell_text(c) for c in row[:MAX_COLUMNS]]
             if any(cells):
                 rows.append(cells)
+                lines.append(n)
             if len(rows) > MAX_ROWS + 1:
                 raise PartsImportError(f"The sheet has more than {MAX_ROWS} rows.")
-        return rows
+        return rows, lines
     finally:
         wb.close()
 
 
-def _read_ods(path: Path) -> Table:
-    """The first visible sheet of an `.ods` file (`hds.odf_read`), as rows of text cells."""
+def _read_ods(path: Path) -> tuple[Table, list[int]]:
+    """The first visible sheet of an `.ods` file (`hds.odf_read`), as rows of text cells, and
+    the sheet row of each."""
     from hds.odf_read import OdsError, ods_rows, visible_sheet
 
     try:
@@ -221,15 +233,17 @@ def _read_ods(path: Path) -> Table:
         if name is None:
             raise PartsImportError("The table has no visible sheet.")
         rows: Table = []
-        for _n, cells in ods_rows(path, name):
+        lines: list[int] = []
+        for n, cells in ods_rows(path, name):
             row = [c.strip() for c in cells[:MAX_COLUMNS]]
             if any(row):
                 rows.append(row)
+                lines.append(n)
             if len(rows) > MAX_ROWS + 1:
                 raise PartsImportError(f"The sheet has more than {MAX_ROWS} rows.")
     except OdsError as exc:
         raise PartsImportError(str(exc)) from exc
-    return rows
+    return rows, lines
 
 
 def _cell_text(v: object) -> str:
@@ -241,6 +255,13 @@ def _cell_text(v: object) -> str:
 def read_table(path: Path) -> tuple[Table, str]:
     """The rows of a .csv, .tsv, .json, .xlsx or .ods file (first row: the headings) and its
     format."""
+    table, _lines, fmt = read_numbered(path)
+    return table, fmt
+
+
+def read_numbered(path: Path) -> tuple[Table, list[int], str]:
+    """`read_table`, with the row of the sheet (the line of the file) of each row: empty rows
+    are left out of the table but counted (VAL2-09). A JSON record n is row n + 1."""
     try:
         info = path.stat()
     except OSError as exc:
@@ -251,9 +272,9 @@ def read_table(path: Path) -> tuple[Table, str]:
         raise PartsImportError("The file is too large to import (limit 8 MB).")
     suffix = path.suffix.lower()
     if suffix in (".xlsx", ".xlsm"):
-        return _read_xlsx(path), "xlsx"
+        return (*_read_xlsx(path), "xlsx")
     if suffix == ".ods":
-        return _read_ods(path), "ods"
+        return (*_read_ods(path), "ods")
     if suffix not in (".csv", ".tsv", ".json"):
         raise PartsImportError("Only .csv, .tsv, .json, .xlsx and .ods files can be imported.")
     try:
@@ -261,12 +282,13 @@ def read_table(path: Path) -> tuple[Table, str]:
     except UnicodeDecodeError as exc:
         raise PartsImportError("The file is not UTF-8 text.") from exc
     if suffix == ".json":
-        return parse_json_table(text), "json"
+        table = parse_json_table(text)
+        return table, list(range(1, len(table) + 1)), "json"
     if suffix == ".tsv":
-        return parse_delimited(text, "\t"), "tsv"
+        return (*_numbered_delimited(text, "\t"), "tsv")
     first = next((ln for ln in text.splitlines() if ln.strip()), "")
     delim = max((",", ";", "\t"), key=first.count)
-    return parse_delimited(text, delim if first.count(delim) else ","), "csv"
+    return (*_numbered_delimited(text, delim if first.count(delim) else ","), "csv")
 
 
 # ---- mapping and merging -------------------------------------------------------------------
@@ -334,7 +356,7 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
     """Merge the parts of `source` into `config_dir/parts.json` (see the module text). Rows that
     cannot be read are listed in `problems` and left out; the others are written."""
     source, config_dir = Path(source), Path(config_dir)
-    table, fmt = read_table(source)
+    table, lines, fmt = read_numbered(source)
     if len(table) < 2:
         raise PartsImportError("The file has no rows of parts under its headings.")
     if len(table) > MAX_ROWS + 1:
@@ -346,7 +368,7 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
     result.source = {"file": source.name, "sha256": _sha256(source)}
     result.columns, result.left_out = _column_report(table[0], mapping, rating_cols)
     seen: set[str] = set()
-    for n, row in enumerate(table[1:], start=2):
+    for n, row in zip(lines[1:], table[1:], strict=True):  # the rows of the sheet (VAL2-09)
 
         def cell(col: int | None, row: list[str] = row) -> str:
             return row[col].strip() if col is not None and col < len(row) else ""
