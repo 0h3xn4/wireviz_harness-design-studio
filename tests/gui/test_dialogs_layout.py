@@ -520,7 +520,9 @@ def test_the_main_window_fits_the_screen(
         assert tabs.tabRect(i).width() >= tabs.tabSizeHint(i).width(), (scale, tabs.tabText(i))
     box = window.filter_box
     assert box.isVisible() and box.width() >= box.sizeHint().width(), scale
-    assert box.geometry().left() >= tabs.tabRect(tabs.count() - 1).right(), scale
+    left = box.mapTo(window.tabs, box.rect().topLeft()).x()
+    last = tabs.mapTo(window.tabs, tabs.tabRect(tabs.count() - 1).topRight()).x()
+    assert left >= last, scale
 
     # the Inspector: no label, button or field is cut off, nothing scrolls sideways
     inspector = window.inspector

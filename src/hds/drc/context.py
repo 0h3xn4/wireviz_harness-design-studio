@@ -13,7 +13,7 @@ from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, TypeVar, cast
 
-from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.adapter import ConnectorView, HarnessView, WireView, signal_index
 from hds.config import CHECKS as CHECKS
 from hds.config import ConfigFile
 from hds.config import gauge_table as gauge_table
@@ -240,6 +240,7 @@ def level_word(level: str | None) -> str:
 
 
 POWER_ROLES = ("power", "return", "ground")
+_SIGNALS = "signals"  # the key of `Ctx.cached` for the signal of each pin (`signal_of`)
 
 
 class Ctx:
@@ -364,7 +365,15 @@ class Ctx:
         return c.pin(node[1]) if c else PinMeta()
 
     def signal(self, node: Node) -> str | None:
-        return self.view.signal_of(node[0], node[1])
+        return self.signal_of(node[0], node[1])
+
+    def signal_of(self, connector: str | None, pin: str | None) -> str | None:
+        """`view.signal_of`, by an index of the pins made once per check (SPD-03: each lookup
+        went through every pin of the connector, for each end of each wire, in several
+        rules)."""
+        if connector is None or pin is None:
+            return None
+        return self.cached(_SIGNALS, lambda: signal_index(self.view)).get((connector, pin))
 
     def direction(self, node: Node) -> Direction:
         """The stated direction of a pin, else the one its signal name says. A name that

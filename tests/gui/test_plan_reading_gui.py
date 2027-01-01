@@ -24,7 +24,7 @@ from hds.adapter import load_harness
 from hds.connection_list import load_views
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
-from hds.ods import plan_results, results_head, results_summary, write_plan
+from hds.ods import plan_results, results_short, results_summary, write_plan
 
 PROJECT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "project"
 GATE_S = 20  # a held reading gives up after this long, so a broken test fails instead of hanging
@@ -71,14 +71,13 @@ def _open(folder: Path, qtbot: Any) -> BlockEditor:
 def _expected(folder: Path) -> tuple[str, str]:
     """The head and the tooltip line of the plans of `folder`, read here at once."""
     results = [plan_results(v, folder) for _, v in load_views(folder)]
-    return results_head(results), results_summary(results)
+    return results_short(results), results_summary(results)
 
 
 def _read(editor: BlockEditor, qtbot: Any) -> str:
     qtbot.waitUntil(
         lambda: (
-            "Tests: " in editor.counts.text()
-            and S.SYS_TESTS_READING_HEAD not in editor.counts.text()
+            "test" in editor.counts.text() and S.SYS_TESTS_READING_HEAD not in editor.counts.text()
         ),
         timeout=20000,
     )

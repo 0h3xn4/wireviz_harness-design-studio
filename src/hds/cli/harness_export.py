@@ -258,7 +258,16 @@ def _export_items(args: argparse.Namespace, listing: Any, export_item: Any) -> l
     """Export each harness of `listing` (`export_item`), one line each with its warnings under
     it; the line of a second try comes before the line of its harness (CHKH-12). After
     `DOT_RETRY_HARNESSES` harnesses whose drawing was stopped on both tries, the rest are tried
-    once (CHKH-02)."""
+    once (CHKH-02). The rules of all harnesses read the other harnesses of the folder once
+    (`folder_run`, SPD-04): the export writes none of them."""
+    from hds.drc import folder_run
+
+    with folder_run():
+        return _export_each(args, listing, export_item)
+
+
+def _export_each(args: argparse.Namespace, listing: Any, export_item: Any) -> list[Any]:
+    """`_export_items` (within `folder_run`)."""
     from hds.project_export import DOT_RETRY_HARNESSES
 
     done = []

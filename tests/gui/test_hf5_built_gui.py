@@ -59,6 +59,7 @@ def test_a_link_with_no_wire_is_started_on_the_system_tab(
     window.tabs.setCurrentWidget(window.system)
     editor = window.system.editor
     assert editor is not None
-    assert "1 done, 1 started (no wire yet), 0 open" in editor.head_text()
+    assert "links built 1 of 2 · 1 started (no wire yet)" in editor.head_text()
+    assert "1 done, 1 started (no wire yet), 0 open" in editor.counts.toolTip()
     assert editor.open_links() == {"IF-2"}
     assert "W002 (no wire yet)" in editor.state_text("IF-2")

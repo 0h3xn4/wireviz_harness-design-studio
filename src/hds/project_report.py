@@ -60,7 +60,7 @@ from hds.block_outputs import field_sheets
 from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
-from hds.drc import DrcReport
+from hds.drc import DrcReport, folder_run
 from hds.files import atomic_write_bytes
 from hds.free_pins import free_pins_summary
 from hds.interfaces import Interfaces, bench_sheets, free_sheet, interfaces_of, project_sheets
@@ -358,7 +358,7 @@ def read_report(folder: str | Path, step: Step | None = None) -> ProjectReport:
     is called as each part of `STEPS` is read (the window shows it). The rules of each harness
     run once, for the status table and the values to fill in (PERF-01); each harness is parsed
     once and each sheet of a plan read once, for all parts (R204)."""
-    with reading_once():
+    with reading_once(), folder_run():  # each other harness read once by the rules (SPD-04)
         return _read_report(Path(folder), step or _no_step)
 
 
