@@ -15,7 +15,15 @@ from pathlib import Path
 import openpyxl
 import pytest
 
+from hds.config import KicadSettings
 from hds.drc.parts import import_parts
+from hds.library.device_import import (
+    KicadBoard,
+    KicadConnector,
+    KicadPin,
+    kicad_default_selection,
+    kicad_unticked_reason,
+)
 from hds.odf_read import OdsError, sheet_names
 
 
@@ -71,3 +79,19 @@ def test_a_quoted_cell_over_two_lines_counts_as_one_row(tmp_path: Path) -> None:
     )
     (tmp_path / "config").mkdir()
     assert import_parts(path, tmp_path / "config").problems == ["row 3: no part ID"]
+
+
+def test_a_kicad_part_without_a_pin_starts_unticked(tmp_path: Path) -> None:
+    """The KiCad demo pic_programmer: P101 to P104 are mounting holes with no pin, and the
+    default import stopped on "Connector P101 has no pin."."""
+    pin = KicadPin("1", "VBAT", "/VBAT", "passive")
+    board = KicadBoard(
+        "EXAMPLE board",
+        tmp_path / "board.net",
+        (
+            KicadConnector("J1", "Conn_01x01", "EXAMPLE:Conn", {}, (pin,)),
+            KicadConnector("P101", "MountingHole", "EXAMPLE:Hole", {}, ()),
+        ),
+    )
+    assert kicad_default_selection(board, KicadSettings()) == ["J1"]
+    assert kicad_unticked_reason(board.connectors[1], KicadSettings()) == "no pin"
