@@ -52,7 +52,7 @@ import yaml
 
 from hds.drc import CHECK_FIELDS
 from hds.files import atomic_write, write_files
-from hds.meta import ConnectorMeta, MetaError
+from hds.meta import ConnectorMeta, MetaError, meta_from_text
 from hds.types_edit import _scalar, _value, sidecars
 
 SIDECAR_SUFFIX = ".meta.yaml"
@@ -100,6 +100,9 @@ class Plan:
     unreadable: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)  # values left as they are, one line each
     notes: list[str] = field(default_factory=list)  # what else the change does, one line each
+    # how a change of a whole list (`harness.implements`, `IMPLEMENTS`) is written into a
+    # sidecar text that changed since: (path, text, ids) -> text (`hds.block_tie`, V645-R-03)
+    list_writer: Callable[[Path, str, Sequence[str]], str] | None = None
 
     @property
     def empty(self) -> bool:
@@ -604,6 +607,9 @@ def _swap(
             continue
         # changed since (a save elsewhere in the file): value by value (HF2-22)
         changes = [c.reverse() if back else c for c in plan.changes if c.path == path]
+        # the list harness.implements of a link id or a Tie by id: as one value (V645-R-03)
+        lists = [c for c in changes if (c.connector, c.key) == IMPLEMENTS]
+        changes = [c for c in changes if (c.connector, c.key) != IMPLEMENTS]
         naming = any(c.key == NAMING_DEVICES for c in changes)
         try:
             nodes = mates_nodes(now) if not naming else {"": naming_nodes(now)}
@@ -625,9 +631,43 @@ def _swap(
                 missed = True
                 continue
             edits.append((node, c.new))
-        if edits:
-            atomic_write(path, (_edited_json if naming else _edited)(now, edits))
+        out = (_edited_json if naming else _edited)(now, edits) if edits else now
+        out, missed_list = _implements_swapped(path, out, lists, plan.list_writer)
+        if out != now:
+            atomic_write(path, out)
             done.append(path)
-        if missed:
+        if missed or missed_list:
             left.append(path)
     return done, left
+
+
+#: (connector, key) of the changes of `hds.block_tie`: the list `harness.implements`
+IMPLEMENTS = ("harness", "implements")
+
+
+def _implements_swapped(
+    path: Path,
+    text: str,
+    changes: Sequence[Change],
+    writer: Callable[[Path, str, Sequence[str]], str] | None,
+) -> tuple[str, bool]:
+    """`text` with each change of `harness.implements` made by `writer` where the list still
+    holds the old value (the ids joined by ", "), and whether one was missed (the list holds
+    neither, or there is no writer). The undo of a new link id left the sidecar as it was once
+    anything else in it had changed (V645-R-03)."""
+    missed = False
+    for c in changes:
+        if writer is None:
+            missed = True
+            continue
+        try:
+            ids = ", ".join(meta_from_text(path, text).harness.implements)
+            if ids == c.new:
+                continue  # already the list to write
+            if ids != c.old:
+                missed = True
+                continue
+            text = writer(path, text, [i for i in c.new.split(", ") if i])
+        except MetaError:
+            missed = True
+    return text, missed

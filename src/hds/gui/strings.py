@@ -3766,6 +3766,13 @@ SYS_TO_FILL_TIP: Final = (
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
 BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
+BLK_DRAW_FAILED: Final = (
+    "The change is kept and written, but the drawing cannot show it ({error}). Undo (Ctrl+Z) "
+    "takes it back."
+)
+SYS_RELOADED_NOT_CARRIED: Final = (
+    "Your change that was not written is gone, and {files} stayed as they were."
+)
 BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
 # Export picture… with a highlight on (roadmap R140): the highlighted picture first
@@ -5652,3 +5659,8 @@ ADD_TYPE_OPENED: Final = (
     "afterwards."
 )
 ADD_TYPE_WHAT: Final = {"terminations": "termination", "harness_kinds": "harness kind"}
+# VAL3-15: a settings file of the Workbench that cannot be read, said once at the start
+SETTINGS_DAMAGED: Final = (
+    "The settings file {file} is damaged: the settings that cannot be read use their defaults "
+    "(the recent files, the export choices). Each setting made again is saved."
+)
