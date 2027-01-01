@@ -32,7 +32,7 @@ import io
 import math
 import re
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import cache, lru_cache
@@ -185,9 +185,24 @@ def _spaces(m: re.Match[str]) -> str:
     return (" " if middle else "") + _space_run(n - 1 if middle else n)
 
 
-@lru_cache(maxsize=65536)  # a plan repeats its words (`to fill in`, `rear`) many times
+# A text of up to this many characters is kept with its elements (`paragraphs`): the words that a
+# plan repeats (`to fill in`, `rear`) are short, and a long cell (a list of harnesses in a project
+# report) seldom comes twice. Keeping the long ones too held 160 MB after a project report of 150
+# harnesses, for the whole session (SPD-09).
+_KEEP_CHARS = 64
+
+
 def paragraphs(text: str) -> str:
     """`text:p` elements of a text, one per line; spaces a reader would collapse as elements."""
+    return _kept_paragraphs(text) if len(text) <= _KEEP_CHARS else _paragraphs(text)
+
+
+@lru_cache(maxsize=65536)  # a plan repeats its words (`to fill in`, `rear`) many times
+def _kept_paragraphs(text: str) -> str:
+    return _paragraphs(text)
+
+
+def _paragraphs(text: str) -> str:
     out = []
     for line in _clean(text).split("\n"):
         parts = [re.sub(r"^ +| +$| {2,}", _spaces, escape(p)) for p in line.split("\t")]
@@ -523,7 +538,9 @@ def _row_xml(
     return f"<table:table-row{style}>{cells}</table:table-row>"
 
 
-def _table_xml(sh: Sheet, styles: _Styles) -> str:
+def _table_xml(sh: Sheet, styles: _Styles) -> list[str]:
+    """The XML of the sheet `sh`, in pieces (one row each) that give the text of the table when
+    joined: the package writes them as they are, not as one text (SPD-09)."""
     name = f"sheet {sh.name!r}"
     maps = _condition_maps(sh, styles, name)
     _check_print_and_page(sh, name)
@@ -548,16 +565,19 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
         out.extend(rows)
     else:
         out.extend(rows[: head[0]])
-        out.append(f"<table:table-header-rows>{''.join(rows[head[0] : head[1] + 1])}")
+        out.append("<table:table-header-rows>")
+        out.extend(rows[head[0] : head[1] + 1])
         out.append("</table:table-header-rows>")
         out.extend(rows[head[1] + 1 :])
-    return "".join(out) + "</table:table>"
+    out.append("</table:table>")
+    return out
 
 
 # ---- the package ------------------------------------------------------------------------------
 
 
-def _content(book: Workbook, styles: _Styles) -> str:
+def _content(book: Workbook, styles: _Styles) -> list[str]:
+    """`content.xml` in pieces that give its text when joined (`_table_xml`)."""
     names = [sh.name for sh in book.sheets]
     if not names:
         raise ValueError("a workbook needs at least one sheet")
@@ -566,7 +586,7 @@ def _content(book: Workbook, styles: _Styles) -> str:
             raise ValueError(f"{n!r} is not a sheet name")
         if names.count(n) > 1:
             raise ValueError(f"the sheet name {n!r} is used twice")
-    body = "".join(_table_xml(sh, styles) for sh in book.sheets)
+    body = [piece for sh in book.sheets for piece in _table_xml(sh, styles)]
     auto = [
         f'<style:style style:name="co{i}" style:family="table-column">'
         f'<style:table-column-properties style:column-width="{number(w)}mm"/></style:style>'
@@ -592,12 +612,13 @@ def _content(book: Workbook, styles: _Styles) -> str:
             f'style:parent-style-name="Default">{_properties(style)}{conds}</style:style>'
         )
     ns = " ".join(_NS[k] for k in ("office", "style", "text", "table", "fo", "of"))
-    return (
+    return [
         f'{_HEAD}<office:document-content {ns} office:version="1.3">'
         f"<office:automatic-styles>{''.join(auto)}</office:automatic-styles>"
-        f"<office:body><office:spreadsheet>{CALCULATION_SETTINGS}{body}"
-        "</office:spreadsheet></office:body></office:document-content>"
-    )
+        f"<office:body><office:spreadsheet>{CALCULATION_SETTINGS}",
+        *body,
+        "</office:spreadsheet></office:body></office:document-content>",
+    ]
 
 
 def _styles(styles: _Styles) -> str:
@@ -707,20 +728,48 @@ def _manifest(names: list[str]) -> str:
     )
 
 
+# the text of a part of the package goes into the file in pieces of about this many characters:
+# the whole `content.xml` of a big project report as one text, then as bytes, held the memory of
+# the report several times over (SPD-09: a peak of 0.9 GB for 150 harnesses)
+_PIECE_CHARS = 1 << 20
+
+
+def _pieces(texts: Sequence[str]) -> Iterator[str]:
+    """`texts` joined into pieces of about `_PIECE_CHARS` characters (the same text)."""
+    run: list[str] = []
+    size = 0
+    for text in texts:
+        run.append(text)
+        size += len(text)
+        if size >= _PIECE_CHARS:
+            yield "".join(run)
+            run, size = [], 0
+    if run:
+        yield "".join(run)
+
+
 def write_ods(book: Workbook) -> bytes:
-    """The `.ods` package of a workbook. Raises `ValueError` for a model the writer refuses."""
+    """The `.ods` package of a workbook. Raises `ValueError` for a model the writer refuses.
+    Each part is written into the package piece by piece: the same bytes as the whole text at
+    once, with a fraction of the memory (SPD-09)."""
     styles = _Styles()
     content = _content(book, styles)  # first: the walk of the sheets numbers the styles
-    parts = {"meta.xml": _meta(book), "styles.xml": _styles(styles), "content.xml": content}
+    parts = {"meta.xml": [_meta(book)], "styles.xml": [_styles(styles)], "content.xml": content}
     if any(sh.freeze_rows for sh in book.sheets):
-        parts["settings.xml"] = _settings(book)
-    entries = {"mimetype": MIMETYPE, "META-INF/manifest.xml": _manifest(list(parts)), **parts}
+        parts["settings.xml"] = [_settings(book)]
+    entries = {
+        "mimetype": [MIMETYPE],
+        "META-INF/manifest.xml": [_manifest(list(parts))],
+        **parts,
+    }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-        for name, text in entries.items():
+        for name, texts in entries.items():
             info = zipfile.ZipInfo(name, date_time=ZIP_DATE)
             info.compress_type = zipfile.ZIP_STORED
             info.create_system = 3  # ZipInfo takes it from the platform (0 on Windows)
             info.external_attr = 0o644 << 16
-            z.writestr(info, text.encode("utf-8"))
+            with z.open(info, "w") as part:
+                for piece in _pieces(texts):
+                    part.write(piece.encode("utf-8"))
     return out.getvalue()

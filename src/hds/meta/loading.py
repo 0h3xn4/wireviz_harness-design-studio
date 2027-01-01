@@ -63,11 +63,19 @@ def _pin_key_error(name: str, text: str) -> str | None:
     (R158, decision D5), with the file, the line and the column; None when there is none. Two
     keys of one connector that YAML reads as the same number (`01` and `1`) lost the record of
     the first without a word, and a key such as `010` is the octal number 8 to YAML. Only the
-    pin keys of a sidecar are judged: no other file stops opening for it."""
+    pin keys of a sidecar are judged: no other file stops opening for it. The nodes come from
+    the Python parser here; `meta_from_text` judges the nodes of the C parser when it read the
+    text with it (`_pin_key_error_of`, SPD-11)."""
     try:
         root = yaml.compose(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
     except (yaml.YAMLError, RecursionError):
         return None  # said by the reader
+    return _pin_key_error_of(name, root)
+
+
+def _pin_key_error_of(name: str, root: Node | None) -> str | None:
+    """`_pin_key_error` of the nodes `root` of a sidecar (of the Python or of the C parser: the
+    same tags, texts, styles and lines for every text that `_fast_load` reads)."""
     if not isinstance(root, MappingNode):
         return None
     pins = next((v for k, v in root.value if isinstance(k, ScalarNode) and k.value == "pins"), None)
@@ -163,19 +171,23 @@ def load_yaml(text: str) -> Any:
     its nodes (`_fast_load`), with the same result; every other text is read by `StrictLoader`,
     which gives its own error with its line and column."""
     data = _fast_load(text)
-    if data is not _SLOW:
-        return data
+    return _strict_load(text) if data is _SLOW else data
+
+
+def _strict_load(text: str) -> Any:
+    """`text` read with `StrictLoader` (the Python parser). Raises `yaml.YAMLError`."""
     try:
         return yaml.load(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
     except RecursionError:
         raise yaml.YAMLError("the file is nested too deep") from None
 
 
-def _fast_load(text: str) -> Any:
+def _fast_load(text: str, judge: Callable[[Node], None] | None = None) -> Any:
     """`text` built by the safe constructor from the nodes of the C parser, or `_SLOW` when there
     is no C parser, when the text cannot be read so (a YAML error, a too deep nesting, anything
     else: `StrictLoader` then says why in its own words), or when a mapping writes a key twice
-    (`_twice`, which `StrictLoader` refuses with the lines of both)."""
+    (`_twice`, which `StrictLoader` refuses with the lines of both). `judge` gets the nodes
+    before they are built (the build merges the keys of `<<` into the mappings)."""
     if _FAST is None or _PYTHON_ONLY.search(text):
         return _SLOW
     loader = None
@@ -186,6 +198,8 @@ def _fast_load(text: str) -> Any:
             return None
         if _twice(node):
             return _SLOW
+        if judge is not None:
+            judge(node)
         return loader.construct_document(node)
     except Exception:  # noqa: BLE001 (StrictLoader reads it again and raises its own error)
         return _SLOW
@@ -348,11 +362,22 @@ def load_meta(path: Path | None) -> Meta:
 def meta_from_text(path: Path, text: str) -> Meta:
     """The sidecar `path` whose text is `text` (as `load_meta` reads it), for a caller that has
     read the file already."""
-    try:
-        data = load_yaml(text)
-    except yaml.YAMLError as exc:
-        raise MetaError(yaml_error(path, exc, text)) from exc
-    pin_key = _pin_key_error(path.name, text) if "pins" in text else None
+    judged: list[str | None] = []  # the pin key error of the nodes of the C parser (SPD-11)
+
+    def judge(root: Node) -> None:
+        judged.append(_pin_key_error_of(path.name, root))
+
+    data = _fast_load(text, judge if "pins" in text else None)
+    if data is _SLOW:
+        judged.clear()
+        try:
+            data = _strict_load(text)
+        except yaml.YAMLError as exc:
+            raise MetaError(yaml_error(path, exc, text)) from exc
+    if judged:
+        pin_key = judged[0]
+    else:  # no C parser, a text it does not read, or no nodes at all: the Python parser
+        pin_key = _pin_key_error(path.name, text) if "pins" in text else None
     if pin_key is not None:
         raise MetaError(pin_key)
     try:

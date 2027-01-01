@@ -55,13 +55,26 @@ def shared_tracks(diagram: Diagram) -> list[tuple[str, str, str]]:
     as `x, y` of the middle of the shared part). The router keeps its own lines apart, so this
     is a safety net for a line drawn through bend points of the file (HF3-09)."""
     found = _lines(diagram, layout(diagram))
+    runs = [[r for r in _runs(p) if _upright_or_level(r, p)] for _, p, _ in found]
+    # the lines with a run on each track (level or upright, by `at` in steps of SHARED_GAP):
+    # only two lines with runs on the same or the next track can share one (SPD-02: every two
+    # lines were compared, 0.3-0.4 s for 400 to 658 links)
+    on: dict[tuple[bool, int], set[int]] = {}
+    for n, mine in enumerate(runs):
+        for flat, at, _, _ in mine:
+            on.setdefault((flat, math.floor(at / SHARED_GAP)), set()).add(n)
     out: list[tuple[str, str, str]] = []
-    for n, (i, p, _) in enumerate(found):
-        mine = [r for r in _runs(p) if _upright_or_level(r, p)]
-        for k, q, _ in found[n + 1 :]:
-            hit = _shared_at(mine, [r for r in _runs(q) if _upright_or_level(r, q)])
+    for n, (i, _, _) in enumerate(found):
+        mine = runs[n]
+        near: set[int] = set()
+        for flat, at, _, _ in mine:
+            track = math.floor(at / SHARED_GAP)
+            for t in (track - 1, track, track + 1):
+                near.update(on.get((flat, t), ()))
+        for m in sorted(k for k in near if k > n):
+            hit = _shared_at(mine, runs[m])
             if hit is not None:
-                out.append((i.id, k.id, f"{round(hit[0])}, {round(hit[1])}"))
+                out.append((i.id, found[m][0].id, f"{round(hit[0])}, {round(hit[1])}"))
     return out
 
 

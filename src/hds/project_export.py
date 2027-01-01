@@ -27,11 +27,18 @@ list takes the decision of one export (`hds.export.plan_to_keep`, `plan_to_carry
 that the export keeps (HF6-03) or writes again with its results carried over after a change of
 the change register only (HF7-04) needs no `force`.
 
-The harnesses are exported one after another; one that fails does not stop the others."""
+The harnesses are exported by a few threads at a time (`export_items`, SPD-07: while one harness
+waits for Graphviz `dot` or zlib, the next one is read and checked); each harness is written by
+its own `export_harness`, as alone, and the results come in the order of the list. One that fails
+does not stop the others."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import contextvars
+import os
+import threading
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -67,6 +74,18 @@ CANNOT_READ = "cannot be read"
 #: whose drawing was stopped on both tries, the rest are tried once only, since a `dot` that never
 #: answers would cost two waits for each (CHKH-02, R226)
 DOT_RETRY_HARNESSES = 2
+#: how many harnesses an export of several harnesses writes at the same time, at most (SPD-07):
+#: threads of the one program, no process of its own (`tests/test_offline.py`). About a third of
+#: an export waits for Graphviz `dot`, and zlib and the XML parser of the plan check let other
+#: threads run meanwhile; measured 2027-01-01 (30 harnesses, 4 cores): 1 thread 30.8 s, 2 threads
+#: 20.4 s, 3 threads 17.8 s. More threads gain little and hold more harnesses in memory.
+EXPORT_THREADS = 3
+
+
+def export_threads() -> int:
+    """The threads of an export of several harnesses: `EXPORT_THREADS`, not more than the
+    processors of the computer."""
+    return max(1, min(EXPORT_THREADS, os.cpu_count() or 1))
 
 
 @dataclass(frozen=True)
@@ -489,7 +508,7 @@ def export_item(
     paper: str = "A3",
     overview_paper: str = "A3",
     labels: bool = False,
-    dot_retry: bool = False,
+    dot_retry: bool | Callable[[], bool] = False,
 ) -> ItemDone:
     """Export one harness (`hds.export.export_harness`) unless its outputs are current (`every`
     exports it anyway). `force` replaces outputs changed after the last export (a filled-in plan
@@ -498,7 +517,8 @@ def export_item(
     may have changed since the list was made). `overview_pdf`: the connection overview PDF too
     (R102), on the sheet `overview_paper`; `pdf`, `paper`: also the PDF for print (R91);
     `labels`: also the label list (R142); `dot_retry`: a drawing whose Graphviz `dot` was stopped
-    at its time limit is tried once more (the command line, R200; Export project, R226). A
+    at its time limit is tried once more (the command line, R200; Export project, R226; a
+    callable is asked when it happens, `export_items`). A
     current harness whose last export did not make an asked PDF or label list is exported.
     Never raises for one harness: the problem is in `error`."""
     if not item.readable:
@@ -537,10 +557,105 @@ def export_item(
     return ItemDone(item, result=result, unnamed_overview=result.unnamed_overview)
 
 
+class _RetryCount:
+    """The second tries of a stopped `dot` in an export of several harnesses, as one after
+    another takes them (CHKH-02, R226): a harness tries again while fewer than
+    `DOT_RETRY_HARNESSES` harnesses before it were stopped on both tries. A harness whose `dot`
+    stops waits for the harnesses before it, so the answer is the one of an export one at a time
+    (it waited at least the time limit of `dot` already)."""
+
+    def __init__(self, n: int) -> None:
+        self._asked: list[bool | None] = [None] * n  # what each harness was told, if it asked
+        self._done: list[ItemDone | None] = [None] * n
+        self._changed = threading.Condition()
+
+    def twice_before(self, k: int) -> int:
+        """The harnesses before the `k`-th whose drawing was stopped on both tries (all known)."""
+        return sum(
+            1
+            for asked, done in zip(self._asked[:k], self._done[:k], strict=True)
+            if asked and done is not None and done.result is not None and done.result.dot_stopped
+        )
+
+    def ask(self, k: int) -> bool:
+        """Whether the `k`-th harness tries its stopped drawing once more."""
+        with self._changed:
+            self._changed.wait_for(lambda: all(d is not None for d in self._done[:k]))
+            self._asked[k] = self.twice_before(k) < DOT_RETRY_HARNESSES
+            return self._asked[k] is True
+
+    def done(self, k: int, item: ItemDone) -> None:
+        with self._changed:
+            self._done[k] = item
+            self._changed.notify_all()
+
+    def tried_again(self, k: int) -> bool:
+        """Whether the `k`-th harness was told to try again (it asked, or would have been)."""
+        asked = self._asked[k]
+        return self.twice_before(k) < DOT_RETRY_HARNESSES if asked is None else asked
+
+
+@dataclass(frozen=True)
+class Exported:
+    """One harness of `export_items`: what was done, and whether it was (or would have been)
+    told to try a stopped drawing again (the count of `DOT_RETRY_HARNESSES`)."""
+
+    done: ItemDone
+    retry: bool
+
+
+def export_items(
+    items: Sequence[ProjectItem],
+    *,
+    threads: int | None = None,
+    started: Callable[[int, ProjectItem], None] | None = None,
+    dot_retry: bool = True,
+    export: Callable[..., ItemDone] | None = None,
+    **options: Any,
+) -> Iterator[Exported]:
+    """`export(item, **options)` (default `export_item`) of each of `items`, by `threads`
+    threads at a time
+    (default `export_threads()`), in the order of `items` (SPD-07). Each harness is exported as
+    alone: its files and its messages are the ones of an export one after another. With
+    `dot_retry`, a stopped drawing is tried once more until `DOT_RETRY_HARNESSES` harnesses
+    before it were stopped on both tries (CHKH-02). `started(k, item)` is called from the thread
+    that starts the `k`-th harness. The context of the caller (a `folder_run` of the rules) is
+    the one of each thread. Closing the iterator early waits for the harnesses that run."""
+    count = _RetryCount(len(items))
+    context = contextvars.copy_context()
+
+    def one(k: int, item: ProjectItem) -> ItemDone:
+        if started is not None:
+            started(k, item)
+        retry: bool | Callable[[], bool] = (lambda: count.ask(k)) if dot_retry else False
+        try:
+            call: Callable[..., ItemDone] = export or export_item
+            done = context.copy().run(call, item, dot_retry=retry, **options)
+        except BaseException:
+            count.done(k, ItemDone(item, error="failed"))  # never leaves the others waiting
+            raise
+        count.done(k, done)
+        return done
+
+    n = max(1, threads if threads is not None else export_threads())
+    with ThreadPoolExecutor(n, thread_name_prefix="hds-export") as pool:
+        futures: list[Future[ItemDone]] = [
+            pool.submit(one, k, item) for k, item in enumerate(items)
+        ]
+        try:
+            for k, future in enumerate(futures):
+                done = future.result()
+                yield Exported(done, dot_retry and count.tried_again(k))
+        finally:
+            for future in futures:
+                future.cancel()
+
+
 __all__ = [
     "CANNOT_READ",
     "CURRENT",
     "DOT_RETRY_HARNESSES",
+    "EXPORT_THREADS",
     "FAILED",
     "KEPT_PLAN_NO_OVERVIEW",
     "MISSING",
@@ -548,11 +663,14 @@ __all__ = [
     "NOT_EXPORTED",
     "STALE",
     "UNREADABLE",
+    "Exported",
     "ItemDone",
     "ProjectError",
     "ProjectItem",
     "ProjectListing",
     "export_item",
+    "export_items",
+    "export_threads",
     "has_labels",
     "has_overview",
     "has_pdf",
