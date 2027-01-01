@@ -287,7 +287,9 @@ class MainWindow(WindowActions):
         self.splitter.addWidget(self.inspector)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
-        self.splitter.setSizes([960, 340])  # room for the values of the Inspector (VIS-11)
+        # room for the values of the Inspector (VIS-11): about 400 px at 1280, where 340 cut
+        # the title, the serial number and the kind of a harness (VIS10-08)
+        self.splitter.setSizes([880, 400])
         self.setCentralWidget(self.splitter)
 
         self._make_actions()

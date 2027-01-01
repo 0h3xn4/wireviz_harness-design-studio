@@ -50,6 +50,7 @@ from hds.gui.inspector_widgets import (
     ElidedCombo,
     FitNote,
     _button_row,
+    section_head,
 )
 from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme, mark
@@ -73,10 +74,8 @@ class InspectorSections(InspectorBase):
     def _add_field(self, form: QFormLayout, spec: Field) -> None:
         """The row of one field, with the heading, notes and panels that go with it."""
         if spec.key == metadata.TEXT_KEYS[0]:
-            section = QLabel(S.METADATA_HEADING)
-            section.setWordWrap(True)
+            section = section_head(S.METADATA_HEADING)
             section.setToolTip(S.METADATA_TIP)
-            mark(section, "muted")
             form.addRow(section)
         editor = self._editor(spec)
         if spec.key in FIELD_TIPS:

@@ -60,6 +60,7 @@ from hds.gui.a11y import TypedCount, announce, field_help, status_hushed
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import (
     Dialog,
+    EmptyNote,
     NoteLabel,
     _button_row,
     _FolderRow,
@@ -196,6 +197,7 @@ class FindDialog(Dialog):
         self.count_said = TypedCount(self.text)  # once typing pauses (R-A11Y-96)
         self.results = QListWidget()
         self.results.setAccessibleName(S.FOUND_ITEMS)
+        self.empty_note = EmptyNote(self.results, S.LIST_EMPTY)  # not a blank box (VIS10-07)
         self.box.addWidget(self.results, 1)
         self.note = NoteLabel()
         # the count is said by `typed` once typing pauses, the keys once in the window's

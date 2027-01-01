@@ -50,7 +50,7 @@ from hds.gui.inspector_fields import (
     split_name_note,
     without_path,
 )
-from hds.gui.inspector_widgets import _CLEAR_KEYS
+from hds.gui.inspector_widgets import _CLEAR_KEYS, CutValueTip
 from hds.gui.lookup import auto_direction, auto_role
 from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme
@@ -197,6 +197,7 @@ class InspectorBase(QWidget):
         self._refused_owner: tuple[str, tuple[tuple[str, ...], ...]] = ("", ())
         self._said_refusals: frozenset[str] = frozenset()  # as `refusals_changed` last said
         self._keys = _FieldKeys(self)
+        self._cut_tip = CutValueTip(self)
         self.setObjectName("inspector")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         theme = current_theme()

@@ -1962,6 +1962,8 @@ N_IMPORTS: Final = " ({n} imports)"
 
 # Find
 FIND_TITLE: Final = "Find"
+#: the muted note inside an empty list of Find, Go to and Find command (VIS10-07)
+LIST_EMPTY: Final = "Nothing listed"
 # short enough for the field of the window: the hint below it lists the rest (VIS10-17)
 FIND_PLACEHOLDER: Final = "A name, signal or part number, such as J1 or CAN_H"
 FIND: Final = "Find"
@@ -4603,6 +4605,7 @@ STD_SAVED: Final = "Saved the standard {name} in {folder}: {files}."
 STD_APPLIED: Final = "Applied {name}: {lines}"
 STD_NOTHING: Final = "The config folder has the files of {name} already."
 STD_KEPT: Final = "Nothing written: these files differ from the standard and stay: {files}."
+STD_EMPTY: Final = "No team standard yet"  # inside the empty table (VIS10-07)
 STD_NONE: Final = "No standard in this folder yet: save the config of a project as one."
 STD_NO_CONFIG: Final = "Choose the config folder of the project first (Design > Config and parts…)."
 STD_CHOOSE: Final = "Choose a standard first."

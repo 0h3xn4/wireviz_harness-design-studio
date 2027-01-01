@@ -13,6 +13,7 @@ The larger windows have a module each, built on this one and on no other of them
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -54,6 +55,7 @@ from hds.gui.icons import icon
 from hds.gui.recent import short_folder
 from hds.gui.text_view import WINDOWS, TextView
 from hds.gui.theme import current_theme
+from hds.gui.theme.tokens import FOCUS_RING
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
 
@@ -209,6 +211,40 @@ class OutcomeLabel(NoteLabel):
         super()._keep_room(False)
 
 
+class EmptyNote(QLabel):
+    """The note of an empty list or table, as centred muted text inside it (VIS10-07): an
+    empty framed box looked like a broken window. It only shows: the window says the same in
+    its own note or outcome line for a screen reader, so the note is left out of the
+    accessibility tree (a child of the viewport, no focus, no name)."""
+
+    def __init__(self, view: QAbstractItemView, text: str) -> None:
+        super().__init__(text, view.viewport())
+        self.view = view
+        self.setObjectName("empty_note")
+        self.setWordWrap(True)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setProperty("muted", True)
+        view.viewport().installEventFilter(self)
+        model = view.model()
+        for signal in (model.rowsInserted, model.rowsRemoved, model.modelReset):
+            signal.connect(lambda *_a: self.follow())
+        self.follow()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Resize:
+            self.follow()
+        return False
+
+    def follow(self) -> None:
+        """Shown while the view has no row, over the whole viewport."""
+        with contextlib.suppress(RuntimeError):  # a view that Qt is taking down
+            gap = current_theme().space(16)
+            self.setGeometry(self.view.viewport().rect().adjusted(gap, gap, -gap, -gap))
+            self.setVisible(self.view.model().rowCount() == 0)
+
+
 def note_label(text: str = "") -> QLabel:
     """A label that wraps its words and whose text can be selected and copied; hidden while it
     has no text (`NoteLabel`)."""
@@ -228,6 +264,7 @@ def frameless_box(*widgets: QWidget) -> QWidget:
 
 
 FOLDER_CHARS = 40  # the width of a folder field, in characters
+LINE_EDIT_MARGIN = 2  # the side margin of the text in a QLineEdit (Qt's horizontalMargin)
 PLACEHOLDER_CHARS = 60  # a field is not made wider than this for its placeholder
 
 
@@ -240,9 +277,10 @@ def fit_placeholders(root: QWidget) -> None:
         if not text:
             continue
         metrics = edit.fontMetrics()
-        room = current_theme().space(8) * 2 + 2 * edit.style().pixelMetric(
-            QStyle.PixelMetric.PM_DefaultFrameWidth
-        )
+        frame = max(FOCUS_RING, edit.style().pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth))
+        # the padding, the focus ring (the field has the focus when the window opens), Qt's
+        # own margin each side and a pixel to spare: a placeholder was cut by 4 px (VIS10-17)
+        room = current_theme().space(8) * 2 + 2 * frame + 2 * LINE_EDIT_MARGIN + 2
         need = min(metrics.horizontalAdvance(text), metrics.averageCharWidth() * PLACEHOLDER_CHARS)
         target: QWidget = edit
         parent = edit.parentWidget()

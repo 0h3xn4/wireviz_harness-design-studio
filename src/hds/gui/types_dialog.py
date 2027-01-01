@@ -85,7 +85,7 @@ from hds.gui.dialogs import (
 )
 from hds.gui.harness_fields import HarnessFieldsDialog
 from hds.gui.icons import swatch_icon
-from hds.gui.theme import current_theme
+from hds.gui.theme import current_theme, mark
 from hds.gui.theme.vision import LOOK_ALIKE, is_hex, red_green_distance
 from hds.vocabulary import (
     COLOUR_PATTERN,
@@ -660,6 +660,7 @@ class TypesDialog(Dialog):
         self.outcome = OutcomeLabel()
         self.box.addWidget(self.outcome)
         self.add_button = QPushButton(S.TYPES_ADD)
+        mark(self.add_button, "primary")  # the one main action of the window (VIS10-05)
         self.edit_button = QPushButton(S.TYPES_EDIT)
         self.rename_button = QPushButton(S.TYPES_RENAME)
         self.remove_button = QPushButton(S.TYPES_REMOVE)
