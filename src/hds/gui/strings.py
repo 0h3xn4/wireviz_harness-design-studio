@@ -841,6 +841,8 @@ WIRE_UPDATED: Final = "its values were changed"
 WIRE_UNCHANGED: Final = "nothing changed"
 END_NO_CONNECTOR: Final = "{end}: there is no connector {cid}."
 END_NO_PIN: Final = "{end}: {cid} has no pin {pin}."
+# E2E-H-17: a connector typed without a pin in From or To, whose pin is not clear
+END_NEEDS_PIN: Final = "{end}: write connector:pin, such as {cid}:{pin}."
 END_FROM: Final = "From"
 END_TO: Final = "To"
 WIRE_NEEDS_END: Final = "A wire needs at least one end on a pin."
