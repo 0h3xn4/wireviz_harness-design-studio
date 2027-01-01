@@ -37,11 +37,13 @@ if TYPE_CHECKING:
 
 RestoreAnswer = Literal["restore", "delete", "keep"]
 
-STAMP = "%Y-%m-%d %H:%M"
+
+def _when(seconds: float) -> str:
+    return datetime.fromtimestamp(seconds).strftime("%Y-%m-%d %H:%M")
 
 
 def _stamp(path: Path) -> str:
-    return datetime.fromtimestamp(path.stat().st_mtime).strftime(STAMP)
+    return _when(path.stat().st_mtime)
 
 
 def autosave_now(win: FileCommands) -> bool:
@@ -95,7 +97,7 @@ def file_changed_at(win: FileCommands) -> str:
     path = win.store.path
     assert path is not None
     times = [p.stat().st_mtime for p in (path, meta_path_for(path)) if p.exists()]
-    return datetime.fromtimestamp(max(times)).strftime(STAMP) if times else ""
+    return _when(max(times)) if times else ""
 
 
 def offer_autosave(win: FileCommands) -> bool:
