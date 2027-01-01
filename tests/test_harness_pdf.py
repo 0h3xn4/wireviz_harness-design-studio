@@ -404,7 +404,7 @@ def test_the_flatsat_w101_pdf_has_its_logo_fields_and_bom(tmp_path: Path) -> Non
     pages = len(pdf.pages)
     assert pages in (1, 2)
     with Image.open(project / "logo" / "example-logo.png") as logo:
-        assert pdf.images(0)[1][:2] == logo.size == (160, 40)  # the placeholder, not a real logo
+        assert pdf.images(0)[1][:2] == logo.size == (576, 160)  # the placeholder, not a real logo
     text = pdf.text(0)
     for want in (
         "W101",

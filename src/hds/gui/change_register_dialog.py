@@ -48,8 +48,16 @@ import shutil
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHeaderView, QInputDialog, QMessageBox, QPushButton, QWidget
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import (
+    QHeaderView,
+    QInputDialog,
+    QLayoutItem,
+    QMessageBox,
+    QPushButton,
+    QWidget,
+)
 
 from hds.adapter import HarnessView, view_of
 from hds.change_register import (
@@ -261,6 +269,42 @@ class ChangeRegisterDialog(Dialog):
         least += 2 * table.frameWidth()
         if least != table.minimumHeight():
             table.setMinimumHeight(least)
+
+    def _fit_minimum(self) -> None:
+        """The smallest height of the window for its width counts the wrapped lines of the
+        harness and the pattern as wrapped: Qt counts one line each, so made small the table
+        lost its third row on Windows (VIS10-04, as the Settings window does: VIS4-20)."""
+        box = self.box
+        margins = box.contentsMargins()
+        width = self.width() - margins.left() - margins.right()
+        items: list[QLayoutItem] = []
+        for i in range(box.count()):
+            item = box.itemAt(i)
+            if item is not None and not item.isEmpty():
+                items.append(item)
+        # each line as the layout gives it: at least its minimum, a wrapped one as high as its
+        # lines (`totalMinimumHeightForWidth` counts the header 3 px lower than it is laid out)
+        need = sum(
+            max(item.minimumSize().height(), item.heightForWidth(width))
+            if item.hasHeightForWidth()
+            else item.minimumSize().height()
+            for item in items
+        )
+        need += max(0, box.spacing()) * max(0, len(items) - 1) + margins.top() + margins.bottom()
+        need = max(need, box.totalMinimumHeightForWidth(self.width()))
+        if need != self.minimumHeight():
+            self.setMinimumHeight(need)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():  # the texts wrap anew
+            self._fit_minimum()
+
+    def event(self, event: QEvent) -> bool:
+        done = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest:  # a text changed: it may wrap anew
+            self._fit_minimum()
+        return done
 
     def _fit_columns(self) -> None:
         """*By* and *Sheets* as wide as their header and values, at most `BY_SHARE` and `SHARE`

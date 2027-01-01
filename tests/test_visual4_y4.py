@@ -30,7 +30,7 @@ from typing import Any
 import pytest
 
 from hds.adapter import HarnessView, load_harness, view_of
-from hds.block_outputs import PDF_DPI, Rect, Text, drawing_page
+from hds.block_outputs import PDF_DPI, Rect, Text
 from hds.cli import main
 from hds.meta import Meta
 from hds.overview import (
@@ -261,20 +261,19 @@ def test_the_tails_of_a_bold_label_are_drawn() -> None:
 @pytest.mark.parametrize("name", ["W101", "W102", "W201"])
 def test_the_overview_fills_the_page(name: str) -> None:
     """The drawing has the shape of the room on the page, so the 300 dpi picture fills the room
-    in height as well as in width (W101 filled only the top 60 %)."""
-    from hds.block_outputs import HEADING_GAP, HEADING_MM, PAGE_MARGIN
+    in height as well as in width (W101 filled only the top 60 %). The room is above the title
+    frame since VIS10-21."""
+    from hds.block_outputs import room_picture
+    from hds.overview_pdf import room_pixels
 
     view = _flatsat(name)
     drawing = overview_drawing(overview(view), aspect=page_aspect("A3"))
-    page, _ = drawing_page(drawing, "A3", "x", OVERVIEW_PAPERS)
-    w_mm, h_mm = OVERVIEW_PAPERS["A3"]
-    room_w = (w_mm - 2 * PAGE_MARGIN) / 25.4 * PDF_DPI
-    room_h = (h_mm - 2 * PAGE_MARGIN - HEADING_MM * 1.3 - HEADING_GAP) / 25.4 * PDF_DPI
-    scale = min(room_w / drawing.width, room_h / drawing.height)
+    room_w, room_h = room_pixels("A3")
+    picture, scale, _text = room_picture(drawing, room_w, room_h)
     if scale < 2.0 * PDF_DPI / 96:  # not held back by the largest enlargement
         assert drawing.height * scale >= 0.9 * room_h
         assert drawing.width * scale >= 0.9 * room_w
-    assert page.size == (round(w_mm / 25.4 * PDF_DPI), round(h_mm / 25.4 * PDF_DPI))
+    assert picture.size == (room_w, room_h)
 
 
 def test_w101_prints_larger_than_before() -> None:

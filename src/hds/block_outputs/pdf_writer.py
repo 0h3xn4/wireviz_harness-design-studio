@@ -252,10 +252,7 @@ def drawing_page(
     left = margin + (room_w - picture.width) // 2
     page.paste(picture, (left, top))
     labels = [t for t in d.shapes if isinstance(t, Text)]
-    for t in labels:
-        size = t.size * scale
-        x = left + t.x * scale - (_text_length(t.text, size) / 2 if t.anchor == "middle" else 0)
-        texts.append(_page_text(x, top + t.y * scale, t.text, size))
+    texts += _label_texts(labels, left, top, scale)
     # the disclaimer under the drawing, inside the margin of the page (DISCLAIMER.md,
     # R-CREDIT-06): in the margin itself it was 3 to 6 mm from the edge (VIS9-05)
     draw = ImageDraw.Draw(page)
@@ -266,6 +263,40 @@ def drawing_page(
     page.info[TEXT_LAYER] = tuple(x for x in texts if x.text.strip())
     smallest = min((t.size for t in labels), default=SMALL_SIZE)
     return page, smallest * scale / PDF_DPI * 25.4
+
+
+def _label_texts(labels: Sequence[Text], left: float, top: float, scale: float) -> list[PageText]:
+    """The `PageText` of each text of a drawing painted at `scale` with its top left corner at
+    (`left`, `top`) pixels."""
+    out = []
+    for t in labels:
+        size = t.size * scale
+        x = left + t.x * scale - (_text_length(t.text, size) / 2 if t.anchor == "middle" else 0)
+        out.append(_page_text(x, top + t.y * scale, t.text, size))
+    return out
+
+
+def room_picture(d: Drawing, width: int, height: int) -> tuple[Image.Image, float, float]:
+    """`d` painted into a room of `width` x `height` pixels at PDF_DPI: fitted to it (a small
+    drawing grows to at most MAX_ENLARGE), in the middle of its width and at its top, with its
+    invisible text layer (`text_layer`). Also the pixels per canvas unit and the height of the
+    smallest text in mm. The connection overview puts it above its title frame (VIS10-21)."""
+    scale = min(width / d.width, height / d.height, MAX_ENLARGE * PDF_DPI / 96)
+    room = Image.new("RGB", (width, height), PAPER)
+    picture = raster(d, scale)
+    left = (width - picture.width) // 2
+    room.paste(picture, (left, 0))
+    labels = [t for t in d.shapes if isinstance(t, Text)]
+    room.info[TEXT_LAYER] = tuple(x for x in _label_texts(labels, left, 0, scale) if x.text.strip())
+    smallest = min((t.size for t in labels), default=SMALL_SIZE)
+    return room, scale, smallest * scale / PDF_DPI * 25.4
+
+
+def placed_image(image: Image.Image, x_pt: float, y_pt: float) -> bytes:
+    """The content that shows the picture /Im0 (`image`, at PDF_DPI) with its bottom left corner
+    at (`x_pt`, `y_pt`) points from the bottom left of the page, with its text layer."""
+    w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
+    return b"q 1 0 0 1 %.2f %.2f cm\n%s\nQ" % (x_pt, y_pt, _image_content(image, w_pt, h_pt))
 
 
 def _text_length(text: str, size: float) -> float:

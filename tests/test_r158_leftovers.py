@@ -48,7 +48,7 @@ def _pin_numbers(name: str, paper: str) -> tuple[list[Text], float]:
     are bold) and the scale it prints at."""
     ov = overview(_view(name))
     pins = {p for n in ov.nodes for p in n.pins}
-    d, scale = page_drawing(ov, paper, "Connection overview")
+    d, scale = page_drawing(ov, paper)
     texts = [
         s
         for s in d.shapes
@@ -92,7 +92,7 @@ def test_larger_faces_never_make_the_smallest_text_of_a_page_smaller(
 def test_the_pins_of_a_larger_face_keep_their_strokes_and_stay_round() -> None:
     """The face grows as one picture: the pins stay circles round their numbers, and their
     rings keep the line width of the page."""
-    d, _scale = page_drawing(overview(_view("W101")), "A4", "Connection overview")
+    d, _scale = page_drawing(overview(_view("W101")), "A4")
     pin_rings = [
         s
         for s in d.shapes

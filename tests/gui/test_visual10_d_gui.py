@@ -96,6 +96,24 @@ def test_each_window_starts_with_one_header_of_one_sentence(
         dialog.close()
 
 
+def test_the_change_register_made_small_squeezes_no_line(window: MainWindow, flatsat: Path) -> None:
+    """The smallest height counts the wrapped harness line as wrapped and the header as laid
+    out: the table was squeezed below its three rows on Windows (gui windows-2022)."""
+    assert window.open_file(flatsat / "W104.yml")
+    _pump()
+    dialog = window.show_change_register()
+    assert dialog is not None
+    _pump()
+    dialog.resize(480, 1)  # as small as the window goes
+    _pump()
+    box = dialog.box
+    shown = [box.itemAt(i) for i in range(box.count())]
+    places = [item.geometry() for item in shown if item is not None and not item.isEmpty()]
+    gaps = [b.top() - a.bottom() - 1 for a, b in zip(places, places[1:], strict=False)]
+    assert min(gaps) >= box.spacing(), (gaps, dialog.size())
+    assert dialog.table.height() >= dialog.table.minimumHeight()
+
+
 def test_the_rest_of_the_old_intro_is_on_how_this_works(window: MainWindow, flatsat: Path) -> None:
     windows = _windows(window, flatsat)
     register = _header(windows["Change register"])

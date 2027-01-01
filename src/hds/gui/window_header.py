@@ -148,14 +148,19 @@ class WindowHeader(QWidget):
         box.addWidget(self.line)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt name)
-        """At least the height of the title row, as high as its button, and of the smallest
-        sentence: the layout took the row lower than the button, and the header then took 3 px
-        from the tables under it (the New device window made small, VIS7-05)."""
+        """At least the height of the title row, as high as its button, and of the sentence at
+        the narrowest width: the layout took the row lower than the button, and the header then
+        took 3 px from the tables under it (the New device window made small, VIS7-05)."""
         hint = super().minimumSizeHint()
         row = max(self.title.sizeHint().height(), self.help.sizeHint().height() if self.help else 0)
         layout = self.layout()
         spacing = max(0, layout.spacing()) if layout is not None else 0
-        least = row + spacing + self.line.minimumSizeHint().height()
+        # the sentence as it wraps at the narrowest width of the header: its own minimum is one
+        # line, and a window made small then gave the table under it less than its rows
+        # (Change register on Windows showed two rows of three, VIS5-13)
+        width = max(self.minimumWidth(), hint.width())
+        line = max(self.line.minimumSizeHint().height(), self.line.heightForWidth(width))
+        least = row + spacing + line
         return QSize(hint.width(), max(hint.height(), least))
 
     def set_title(self, title: str, follow: bool | None = None) -> None:
