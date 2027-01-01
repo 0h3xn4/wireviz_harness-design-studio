@@ -55,6 +55,7 @@ from typing import Any
 
 from hds.adapter import HarnessError
 from hds.config import colour_code
+from hds.drawn_texts import new_text_problems
 from hds.meta import MetaError
 from hds.odf_read import OdsError, ods_rows
 from hds.pigtail import fill_wire
@@ -756,12 +757,28 @@ def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow], types: Types | None = N
             run.work.check()
         except HarnessError as exc:
             problems.append(f"WireViz refuses the result: {exc}")
+    if not problems:  # a text that Graphviz cannot draw, as the Workbench refuses it (VAL2-01)
+        problems += _undrawable(doc.data, run.work.data, rows)
     if problems:
         return WireImport(problems)
     cables = tuple(_cable_changes(doc, run.work))
     doc.data = run.work.data
     doc.meta = run.work.meta
     return WireImport([], run.added, run.updated, run.filled, cables)
+
+
+def _undrawable(
+    before: dict[str, Any], after: dict[str, Any], rows: Sequence[WireRow]
+) -> list[str]:
+    """One problem for each text that the rows add and that Graphviz cannot draw (`A & B`,
+    `hds.drawn_texts`): upstream WireViz could no longer draw the harness. It names the first
+    row with a cell of that text."""
+    out = []
+    for problem in new_text_problems(before, after):
+        text = problem.text.strip()
+        line = next((r.line for r in rows if text in (c.strip() for c in r.cells()) and r.line), 0)
+        out.append(f"{f'Row {line}: ' if line else ''}{problem.message()}.")
+    return out
 
 
 def _cable_changes(before: HarnessDoc, after: HarnessDoc) -> Iterator[str]:
