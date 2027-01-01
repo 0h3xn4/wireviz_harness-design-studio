@@ -279,6 +279,24 @@ LINE_WORDS = {
 }
 
 
+def section_words(section: str) -> str:
+    """A section of `library_sections` in words: `the part`, `the interface fields`, `the pin
+    list` or `pin 3`."""
+    return {PART: "the part", FIELDS: "the interface fields", PINS: "the pin list"}.get(
+        section, section
+    )
+
+
+def line_side(side: str, section: str) -> str:
+    """What a line of a drift says about its side (`LINE_WORDS`). The hashes are kept per
+    section, not per line, so a section changed on both sides is named as such: the line in
+    it may have changed on one side only (E2E-H-14: a line changed only in the library read
+    "changed on both sides")."""
+    if side == BOTH:
+        return f"{section_words(section)} changed on both sides"
+    return LINE_WORDS[side]
+
+
 def pin_section(pin: str) -> str:
     """The section of `library_sections` that holds the label and the pin data of `pin`."""
     return f"{PIN_PREFIX}{pin}"
@@ -374,7 +392,7 @@ def marked_differences(
         return [text for _section, text in items]
     sides = section_sides(harness, library, recorded, list(dict.fromkeys(s for s, _ in items)))
     return [
-        f"{text} ({LINE_WORDS[side]})" if (side := sides[section]) else text
+        f"{text} ({line_side(side, section)})" if (side := sides[section]) else text
         for section, text in items
     ]
 

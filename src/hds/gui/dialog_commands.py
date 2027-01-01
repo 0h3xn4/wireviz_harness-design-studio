@@ -794,7 +794,9 @@ class DialogCommands(EditCommands):
         HF2-15). The sidecar of the open harness: saved work is read again, unsaved work gets
         the same IDs under its unsaved steps (`DocStore.follow`), so that Ctrl+Z here takes back
         the person's own last edit and not the rename, which is undone in that window (HF3-12).
-        The block diagram is read again."""
+        The System tab takes the new IDs into its diagram and its undo steps; only when the file
+        changed in more is it read again, and then the status bar says that its undo history
+        starts again (E2E-S-09)."""
         path = self.store.path
         meta = meta_path_for(path).resolve() if path is not None else None
         mine = [c for c in changes if meta is not None and c.path.resolve() == meta]
@@ -813,8 +815,14 @@ class DialogCommands(EditCommands):
                 renames = ", ".join(S.REQS_RENAME_PAIR.format(old=o, new=n) for o, n in ids.items())
                 message = S.REQS_FOLLOWED_OPEN.format(name=path.name, renames=renames)
                 message += " " + S.REQS_UNDO_THERE
-        if any(c.path.name == BLOCKS_FILE for c in changes):
-            self.system.refresh(force=True)
+        ids = {c.old: c.new for c in changes if c.path.name == BLOCKS_FILE}
+        if ids:
+            editor = self.system.editor
+            steps = editor.undo_stack.count() if editor is not None else 0
+            if editor is None or not editor.follow_requirements(ids):
+                self.system.refresh(force=True)
+                if steps:
+                    message = f"{S.REQS_SYSTEM_UNDO_CLEARED} {message}".strip()
         if message:  # after the line of the block diagram, so that it is the one that shows
             self.show_message(message)
 

@@ -209,12 +209,40 @@ def test_each_line_of_a_drift_names_the_side_that_changed_it(
     assert "pin label of pin 2: RTN_FIXED in the harness, RTN in the library (changed here)" in (
         found
     )
-    assert "level of pin 1: 27V in the harness, 29V in the library (changed on both sides)" in (
-        found
+    assert (
+        "level of pin 1: 27V in the harness, 29V in the library (pin 1 changed on both sides)"
+        in (found)
     )
     doc = HarnessDoc.load(harness)
     with pytest.raises(Exception, match=r"\(changed here\)"):
         update_entry(doc, "J1", entry(lib))
+
+
+def test_a_line_in_a_section_changed_on_both_sides_names_the_section(
+    harness: Path, config: Path, lib: Path
+) -> None:
+    """E2E-H-14: the hashes are kept per section, so a line changed only in the library, in a
+    section that the harness changed in another line, cannot be told apart. It named the line as
+    changed on both sides, which was not true; now it names the section (here pin 1)."""
+    doc = HarnessDoc.load(harness)
+    pins = dict(doc.meta.pins["J1"])
+    pins["1"] = replace(pins["1"], level="27V")  # changed here: the level of pin 1
+    doc.meta.pins["J1"] = pins
+    doc.save(harness)
+    edit_entry(lib, "[PWR, RTN, '']", "[PWR_28V, RTN, '']")  # the library: the label of pin 1
+    (found,) = findings(harness, config)
+    assert "pin label of pin 1: PWR in the harness, PWR_28V in the library (pin 1 changed on " in (
+        found
+    )
+    assert "(changed on both sides)" not in found
+    doc = HarnessDoc.load(harness)
+    doc.meta.connectors["J1"] = replace(doc.meta.connector("J1"), part_id="CONN-009")
+    doc.save(harness)
+    edit_entry(lib, "pn: P-123", "pn: P-124")  # the part changed on both sides
+    (found,) = findings(harness, config)
+    assert "pn: P-123 in the harness, P-124 in the library (the part changed on both sides)" in (
+        found
+    )
 
 
 def test_an_own_label_where_the_entry_gives_none_is_no_change_here(
@@ -259,7 +287,7 @@ def test_merge_takes_the_library_lines_and_keeps_the_own(
     assert taken == ["pn: P-123 in the harness, P-124 in the library (library changed)"]
     assert kept == [
         "pin label of pin 2: RTN_FIXED in the harness, RTN in the library (changed here)",
-        "level of pin 1: 27V in the harness, 29V in the library (changed on both sides)",
+        "level of pin 1: 27V in the harness, 29V in the library (pin 1 changed on both sides)",
     ]
     assert doc.connectors["J1"]["pn"] == "P-124"
     assert doc.signals("J1")["2"] == "RTN_FIXED"
@@ -308,7 +336,8 @@ def test_merge_that_takes_nothing_records_the_entry(harness: Path, lib: Path) ->
     taken, kept = merge_entry(doc, "J1", entry(lib))
     assert taken == []
     assert kept == [
-        "pin label of pin 1: PWR_FIX in the harness, PWR_28V in the library (changed on both sides)"
+        "pin label of pin 1: PWR_FIX in the harness, PWR_28V in the library (pin 1 changed on both "
+        "sides)"
     ]
     assert doc.signals("J1")["1"] == "PWR_FIX"
     assert doc.meta.connector("J1").library_sections == entry_sections(entry(lib))
