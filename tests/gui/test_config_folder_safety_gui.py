@@ -48,7 +48,7 @@ def _set(dialog: ConfigDialog, key: str, text: str) -> list[Path]:
 
 
 def _files(folder: Path) -> list[str]:
-    return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*"))
 
 
 # ---- V645-R-01 ------------------------------------------------------------------------------

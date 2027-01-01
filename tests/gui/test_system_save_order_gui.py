@@ -114,7 +114,9 @@ def test_a_saved_step_still_writes_its_sidecars_and_undo_writes_them_back(
     assert "IF-101" in (project / "W101.meta.yaml").read_text(encoding="utf-8")
     assert "IF-101" in (project / FILE_NAME).read_text(encoding="utf-8")
     editor.undo_stack.undo()
-    assert _sidecars(project)["W101.meta.yaml"] == before["W101.meta.yaml"]
+    # the text of before (a checkout on Windows may have given the file CRLF line ends)
+    back = (project / "W101.meta.yaml").read_text(encoding="utf-8")
+    assert back == before["W101.meta.yaml"].decode("utf-8").replace("\r\n", "\n")
     editor.undo_stack.redo()
     assert "IF-101" in (project / "W101.meta.yaml").read_text(encoding="utf-8")
 

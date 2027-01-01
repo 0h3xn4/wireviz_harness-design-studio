@@ -82,7 +82,7 @@ def settings_problem() -> str:
     s.allKeys()  # (read)
     if s.status() == QSettings.Status.NoError and _readable(Path(s.fileName())):
         return ""
-    return S.SETTINGS_DAMAGED.format(file=s.fileName())
+    return S.SETTINGS_DAMAGED.format(file=Path(s.fileName()))  # in the form of the system
 
 
 def _readable(path: Path) -> bool:
