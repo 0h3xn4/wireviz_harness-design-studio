@@ -85,6 +85,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # export and the Workbench name them
     ("drawn texts", ("hds.drawn_texts",)),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
+    # the points of the long project loops where a worker of the Workbench gives way to the work
+    # that the person waits for (V645-S-01): the project, pin, signal and part lists call them
+    ("give way", ("hds.give_way",)),
     # what one thread prints, kept apart (R225): the adapter, the export and the harness writer
     # keep the warnings of WireViz while other threads read or draw harnesses
     ("thread output", ("hds.thread_output",)),
@@ -675,6 +678,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.example_copy": (
         "The examples (package data), a folder",
         "The list of the examples; a copy of one with its sidecar and config folder",
+    ),
+    "hds.give_way": (
+        "A call that a worker gives for the long loops over the harnesses of a project",
+        "Its call at the start of each harness, device or row of those loops (nothing without one)",
     ),
     "hds.thread_output": (
         "What a thread prints (WireViz prints its warnings)",

@@ -228,6 +228,7 @@ class MainWindow(WindowActions):
         self._pin_cache = ProjectPinsCache()
         self._go_to_cache = GoToCache()  # Go to… reads a harness again only when it changed
         self._go_to_warm = GoToWarm(self)  # ... and a worker makes it ready (SPD-01)
+        self._go_to_project: Path | None = None  # the project of the System tab they are for
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
@@ -328,6 +329,7 @@ class MainWindow(WindowActions):
         # a row of Pins of OBC… (R155): the harness with the wire of the pin selected
         self.system.show_in_harness_requested.connect(self.show_in_harness)
         self.system.harnesses_ready.connect(self.warm_go_to)  # SPD-01
+        self.system.editor_changed.connect(self._forget_go_to)  # V645-S-03
         self.system.new_harness_requested.connect(self.new_harness_from_links)
         self.system.implement_requested.connect(self.implement_interfaces)
         self.system.types_written.connect(self.types_written)
@@ -421,6 +423,20 @@ class MainWindow(WindowActions):
         view.viewport().setProperty(_WATCHED, True)
         view.viewport().installEventFilter(self)
         view.installEventFilter(self)
+
+    def _forget_go_to(self) -> None:
+        """The System tab shows another project, or none: what Go to… kept of the one before
+        goes, and its warm-up stops (V645-S-03: 70-140 MB of a big project stayed after it was
+        closed). Go to… reads again what it needs when it opens."""
+        editor = self.system.editor
+        folder = Path(editor.folder) if editor is not None else None
+        if folder == self._go_to_project:
+            return
+        self._go_to_project = folder
+        self._go_to_warm.call_off()
+        self._go_to_cache.clear()
+        self._pin_views = ViewCache()
+        self._pin_cache = ProjectPinsCache()
 
     def _watch_editor(self) -> None:
         editor = self.system.editor

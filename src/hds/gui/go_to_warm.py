@@ -8,11 +8,15 @@ of every device, the signals and the parts in the window thread: the window did 
 4-8 s. When the System tab has read the harnesses of a folder of many (`harness_reading`, also
 after a save), a worker now makes what Go to… needs (the pins of the project, the harnesses and
 the rows of `GoToCache`) with the same caches that the window thread uses; Go to… then takes
-them from there. The worker starts only when the person has not worked in the window for a
-moment and lets the window go first between two harnesses (`fill_count`). Go to… does not wait
+them from there. The worker has the lowest priority (`fill_count.low_priority`): it starts only
+when the person has not worked in the window for a moment and no other worker (the count of the
+head, the drawing of the block diagram, a reader) wants to work, and it gives way to them at each
+harness, device or row (`hds.give_way`, V645-S-01/02: it held the one worker lock for 1.3-4 s
+after each save, and the lines after a drop and the count waited for it). Go to… does not wait
 for a worker that has not started: it calls it off and makes the rows itself, as before; it
-waits for one that works (the caches are held by one thread at a time). The rows are those that
-Go to… makes without the worker; the worker writes nothing."""
+waits for one that works (the caches are held by one thread at a time), which then gives way no
+more. A newer start, another project or the end of the window calls the work off at its next
+point. The rows are those that Go to… makes without the worker; the worker writes nothing."""
 
 from __future__ import annotations
 
@@ -21,24 +25,25 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool
 
-from hds.gui.fill_count import _window_first, window_waits
+from hds.give_way import giving_way
+from hds.gui.fill_count import CalledOff, low_priority, window_needs_low
 
 
 class _Job(QRunnable):
     def __init__(self, work: Callable[[], None]) -> None:
         super().__init__()
         self.work = work
-        self.off = False  # called off: it does nothing when it starts
+        self.off = False  # called off: it stops at its next point (it does nothing not started)
         self.working = threading.Event()
         self.done = threading.Event()
 
     def run(self) -> None:
         try:
-            if not self.off:
-                with _window_first():  # after the window showed the status
-                    if not self.off:
-                        self.working.set()
-                        self.work()
+            with low_priority(lambda: self.off) as give, giving_way(give):
+                self.working.set()  # no other worker wants to work, and the window is quiet
+                self.work()
+        except CalledOff:
+            pass
         except Exception:  # noqa: BLE001 (Go to… makes its rows itself and says why there)
             pass
         finally:
@@ -55,28 +60,38 @@ class GoToWarm(QObject):
         self._job: _Job | None = None
 
     def start(self, work: Callable[[], None]) -> None:
-        """Run `work` in the worker (a job that did not start yet is called off)."""
-        self.call_off()
+        """Run `work` in the worker; the job of before is called off (it stops at its next
+        point; the window does not wait for it)."""
+        if self._job is not None:
+            self._job.off = True
         self._job = _Job(work)
         self._job.setAutoDelete(False)
         self._pool.start(self._job)
 
     def call_off(self) -> None:
-        """A job that did not start does nothing; wait for one that works."""
+        """The job stops at its next point (one that did not start does nothing); the window
+        waits until it stopped, so that it writes nothing after this."""
         job, self._job = self._job, None
         if job is None:
             return
         job.off = True
         if job.working.is_set() and not job.done.is_set():
-            window_waits()  # it lets the window go first no more
-            job.done.wait()
+            with window_needs_low():  # it gives way no more: it stops at once
+                job.done.wait()
 
     def wait(self) -> None:
-        """Before Go to… reads: as `call_off` (what the job made is in the caches)."""
-        self.call_off()
+        """Before Go to… reads: a job that works is waited for (what it made is in the caches),
+        one that did not start is called off."""
+        job, self._job = self._job, None
+        if job is None:
+            return
+        if not job.working.is_set():
+            job.off = True
+        if job.working.is_set() and not job.done.is_set():
+            with window_needs_low():  # it gives way to no other worker meanwhile
+                job.done.wait()
 
     def shut(self) -> None:
-        """The window closes: call off what did not start and wait for the rest."""
+        """The window closes: call the job off and wait for the pool."""
         self.call_off()
-        window_waits()
         self._pool.waitForDone()
