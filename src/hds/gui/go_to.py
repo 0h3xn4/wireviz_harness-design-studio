@@ -4,8 +4,9 @@
 connector of a harness or a requirement ID of the project and opens it (roadmap R76).
 
 The project is the folder of the open harness, else the folder that the System tab shows. The
-list is made each time the window opens, from the files of that folder only (nothing is stored,
-nothing outside the folder is read):
+list is made each time the window opens, from the files of that folder only (nothing outside the
+folder is read; a harness whose file and sidecar did not change since the last time is not read
+again, `GoToCache`, SPD-01):
 
 - the harnesses: the `.yml` files of the folder (not its subfolders, as a rename reads them), by
   file name, the title of the drawing (`metadata.title`), the kind and the links that the
@@ -50,6 +51,8 @@ traced opens Design > Requirements…. The window only reads files."""
 
 from __future__ import annotations
 
+import hashlib
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -186,6 +189,67 @@ def read_harness(path: Path) -> HarnessFile:
         connectors,
         error,
     )
+
+
+def _digest(path: Path) -> bytes | None:
+    """A digest of the bytes of the file `path` (None: it cannot be read)."""
+    try:
+        return hashlib.blake2b(path.read_bytes(), digest_size=16).digest()
+    except OSError:
+        return None
+
+
+class GoToCache:
+    """What Go to… worked out for one project folder, made again only when it changed (SPD-01:
+    Go to… read every harness and made every row of the pins, signals and parts each time it
+    opened, 1-4 s at 400 harnesses): `read_harness` of each harness, read again when the bytes
+    of the harness or of its sidecar changed (reading the bytes is cheap, the YAML is not), and
+    the rows of the pins, signals and parts of one `ProjectPins` (the same object while its
+    harnesses did not change, `ProjectPinsCache`). Only the folder of the last call is kept.
+    A worker may fill it before the window opens (`hds.gui.go_to_warm`): one thread at a time."""
+
+    def __init__(self) -> None:
+        self._folder: Path | None = None
+        self._known: dict[Path, tuple[tuple[bytes | None, bytes | None], HarnessFile]] = {}
+        self._pins: tuple[ProjectPins, Path, list[Target]] | None = None
+        self._lock = threading.Lock()
+
+    def _for(self, folder: Path) -> None:
+        if folder != self._folder:
+            self._folder, self._known, self._pins = folder, {}, None
+
+    def harnesses(
+        self, folder: Path, paths: Sequence[Path], between: Callable[[], None] | None = None
+    ) -> list[HarnessFile]:
+        """`read_harness` of each of `paths` (the harnesses of `folder`), in their order;
+        `between`: called after each harness read again (a worker lets the window go first)."""
+        with self._lock:
+            self._for(folder)
+            kept: dict[Path, tuple[tuple[bytes | None, bytes | None], HarnessFile]] = {}
+            out: list[HarnessFile] = []
+            for path in paths:
+                key = (_digest(path), _digest(meta_path_for(path)))
+                hit = self._known.get(path)
+                if hit is None or hit[0] != key:
+                    hit = (key, read_harness(path))
+                    if between is not None:
+                        between()
+                kept[path] = hit
+                out.append(hit[1])
+            self._known = kept
+            return out
+
+    def pin_rows(self, folder: Path, pins: ProjectPins) -> list[Target]:
+        """The rows of the pins, the signals and the parts of `pins` (of `folder`)."""
+        with self._lock:
+            self._for(folder)
+            last = self._pins
+            if last is None or last[0] is not pins or last[1] != folder:
+                rows = pin_targets(pins)
+                rows += signal_targets(pins.signals, folder)
+                rows += part_targets(pins.parts, folder)
+                last = self._pins = (pins, folder, rows)
+            return list(last[2])
 
 
 def _words(*values: object) -> str:
@@ -420,6 +484,7 @@ def project_targets(
     built: Mapping[str, Sequence[str]] | None = None,
     open_path: Path | None = None,
     pins: ProjectPins | None = None,
+    cache: GoToCache | None = None,
 ) -> list[Target]:
     """Every row of Go to… for the project folder `folder`: the harnesses, then the links,
     blocks and subsystems of `diagram` (its block diagram; None: none), the connectors, the
@@ -427,8 +492,13 @@ def project_targets(
     None, none) and the
     requirement IDs (`known`: the list of `config/requirements.csv`, None: none). `built` adds
     the harnesses that build a link (interface id -> file names) to those whose sidecar ties
-    them to it; `open_path` is the open harness (its row says so)."""
-    harnesses = [read_harness(p) for p in harness_files(folder)]
+    them to it; `open_path` is the open harness (its row says so). `cache`: what Go to… read
+    and made the last time (None: all of it is read and made again)."""
+    paths = harness_files(folder)
+    if cache is not None:
+        harnesses = cache.harnesses(folder, paths)
+    else:
+        harnesses = [read_harness(p) for p in paths]
     links: dict[str, list[str]] = {}
     for h in harnesses:
         for iid in h.implements:
@@ -441,7 +511,9 @@ def project_targets(
         out += _diagram_targets(diagram, links)
     for h in harnesses:
         out += _connector_targets(h)
-    if pins is not None:
+    if pins is not None and cache is not None:
+        out += cache.pin_rows(folder, pins)
+    elif pins is not None:
         out += pin_targets(pins)
         out += signal_targets(pins.signals, folder)
         out += part_targets(pins.parts, folder)

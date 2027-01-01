@@ -34,7 +34,8 @@ from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_text, docume
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
 from hds.gui.export_dialog import ExportDialog
-from hds.gui.go_to import GoToDialog, Target, project_targets
+from hds.gui.fill_count import window_goes_first
+from hds.gui.go_to import GoToDialog, Target, harness_files, project_targets
 from hds.gui.icd_dialog import IcdDialog, ask_icd_file
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import Found
@@ -208,6 +209,7 @@ class DialogCommands(EditCommands):
 
     def go_to_index(self) -> tuple[Path | None, list[Target]]:
         """The project folder of Go to… and its rows (`hds.gui.go_to.project_targets`)."""
+        self._go_to_warm.wait()  # what a worker made is taken, one that did not start is off
         folder = self.go_to_folder()
         if folder is None:
             return None, []
@@ -231,7 +233,24 @@ class DialogCommands(EditCommands):
         except RequirementsError:
             known = None  # Design > Requirements… says why
         pins = self.project_pins(folder)
-        return folder, project_targets(folder, diagram, known, built, self.store.path, pins)
+        cache = self._go_to_cache
+        return folder, project_targets(folder, diagram, known, built, self.store.path, pins, cache)
+
+    def warm_go_to(self) -> None:
+        """The System tab read the harnesses of a big folder: a worker makes the pins of the
+        project, reads the harnesses and makes the rows that Go to… asks next (SPD-01)."""
+        editor = self.system.editor
+        pins = editor.pins_work() if editor is not None else None
+        if editor is None or pins is None:
+            return
+        folder, cache = Path(editor.folder), self._go_to_cache
+
+        def work() -> None:
+            made = pins()
+            cache.harnesses(folder, harness_files(folder), between=window_goes_first)
+            cache.pin_rows(folder, made)
+
+        self._go_to_warm.start(work)
 
     def project_pins(self, folder: Path) -> ProjectPins | None:
         """The pins of every device of the project `folder` for Go to… (R155): those of the

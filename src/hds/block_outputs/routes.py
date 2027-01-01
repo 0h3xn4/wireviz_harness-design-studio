@@ -632,10 +632,33 @@ def _length(pts: Sequence[tuple[float, float]]) -> float:
     return sum(abs(q[0] - p[0]) + abs(q[1] - p[1]) for p, q in zip(pts, pts[1:], strict=False))
 
 
+# the last lines made (`_lines`): the Check of the System tab looks for lines that share a track
+# in the lines of the diagram that the canvas drew a moment ago (SPD-02: with right-angle lines it
+# routed 400 links again, 2.5 s in a Linux container)
+_LAST_LINES: list[tuple[Diagram, dict[str, Box], list[tuple[Interface, Points, float]]]] = []
+_LAST_LINES_MAX = 2
+
+
 def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Points, float]]:
     """The points of the line of each interface whose two blocks are placed, and where along it
     its label goes (0 to 1). The lines of one pair of blocks are spread apart, and their labels
-    staggered; a route of the file is used as it is; right-angle lines as the module says."""
+    staggered; a route of the file is used as it is; right-angle lines as the module says. The
+    same diagram (the same data and types) with the same boxes as one of the last two gives
+    its lines again (a copy), not routed again."""
+    with _MEMO_LOCK:
+        for d, b, made in _LAST_LINES:
+            if d.types is diagram.types and b == boxes and d == diagram:
+                return [(i, list(pts), where) for i, pts, where in made]
+    made = _route_lines(diagram, boxes)
+    kept = [(i, list(pts), where) for i, pts, where in made]
+    with _MEMO_LOCK:
+        _LAST_LINES.insert(0, (diagram, dict(boxes), kept))
+        del _LAST_LINES[_LAST_LINES_MAX:]
+    return made
+
+
+def _route_lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Points, float]]:
+    """`_lines`, made."""
     margin = _CORRIDOR
     out: list[tuple[Interface, Points, float]] = []
     pairs: dict[frozenset[str], list[Interface]] = {}

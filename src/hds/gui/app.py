@@ -173,8 +173,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     # project of the file is read (it stayed white for 3 to 10 s, LAG2-01).
     window.show()
     if args:
-        QTimer.singleShot(0, lambda: window.open_file(args[0]))
+        QTimer.singleShot(0, lambda: open_first(window, args[0]))
     return int(app.exec())
+
+
+def open_first(window: MainWindow, path: str | Path) -> None:
+    """Open the file the Workbench starts with: the harnesses of its project are read beside
+    the window, also a few (SPD-08: the window that had just shown did not answer for 0.6-1 s
+    while the 14 harnesses of the example were read); the status follows when they are."""
+    window.system.beside_once = True
+    try:
+        window.open_file(path)
+    finally:
+        window.system.beside_once = False
 
 
 if __name__ == "__main__":

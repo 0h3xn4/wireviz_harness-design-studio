@@ -64,6 +64,8 @@ class PortCommands(HarnessCommands):
     #: a harness of the folder (its path) to open with the items selected (`hds.gui.commands`
     #: ids): a row of Pins of OBC… (R155)
     show_in_harness_requested = Signal(object, list)
+    #: the worker read the harnesses of a folder of many: Go to… gets ready (SPD-01)
+    harnesses_ready = Signal()
     _free: FreePinsCache  # the free pins of the box connectors (R154), read when shown
     _pins: ProjectPinsCache  # the pins of every device of the folder (R155), read when shown
     pins_window: DevicePinsWindow | None  # Pins of OBC… (R155): made the first time
@@ -167,6 +169,24 @@ class PortCommands(HarnessCommands):
         self.link_window.show_link(iid)
         self.link_window.present()
         return self.link_window
+
+    def _harnesses_read(self) -> None:
+        super()._harnesses_read()
+        self.harnesses_ready.emit()
+
+    def pins_work(self) -> Callable[[], ProjectPins] | None:
+        """`project_pins` as a call that a worker can make (with `_pins`, as the window thread
+        makes it, `hds.gui.go_to_warm`); None while the harnesses are not read, or a harness
+        cannot be read."""
+        if self.views is None or self.views_error is not None or self.reading_harnesses():
+            return None
+        pins, folder, views = self._pins, self.folder, list(self.views)
+        names, key, devices = (
+            [b.name for b in self.diagram.blocks],
+            self._views_key,
+            self._devices(),
+        )
+        return lambda: pins.of(folder, views, names, key, devices)
 
     def project_pins(self) -> ProjectPins | None:
         """The pins of every device over all harnesses of the folder (`hds.device_pins`); None

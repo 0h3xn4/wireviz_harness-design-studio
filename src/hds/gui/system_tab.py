@@ -57,6 +57,7 @@ class SystemTab(QWidget):
 
     open_harness_requested = Signal(object)  # the path of a harness of the folder
     show_in_harness_requested = Signal(object, list)  # a harness and the items to select (R155)
+    harnesses_ready = Signal()  # the editor read the harnesses of a big folder (SPD-01)
     new_harness_requested = Signal(object, object)  # HarnessDoc, project folder
     implement_requested = Signal(list)  # interface ids for harness.implements
     types_written = Signal()  # config/types.json (and maybe files of the project) changed
@@ -84,6 +85,9 @@ class SystemTab(QWidget):
         self.editor: BlockEditor | None = None
         self.problem: str | None = None  # why the diagram cannot be shown
         self.cuts = CutStore()  # the last Cut, for the editors of all projects (HF5-03)
+        # the next editor reads the harnesses beside the window (the file the Workbench
+        # starts with, `hds.gui.app.open_first`, SPD-08)
+        self.beside_once = False
 
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
@@ -205,6 +209,7 @@ class SystemTab(QWidget):
             return False
         editor = BlockEditor(folder, self.config_folder, self.lock_files, self)
         editor.cuts = self.cuts
+        editor.beside_once = self.beside_once  # the Workbench starts with a file (SPD-08)
         try:
             editor.load()
         except (OSError, BlocksError) as exc:
@@ -223,6 +228,7 @@ class SystemTab(QWidget):
         editor.set_open_harness(self.open_harness)
         editor.open_harness_requested.connect(self.open_harness_requested.emit)
         editor.show_in_harness_requested.connect(self.show_in_harness_requested.emit)
+        editor.harnesses_ready.connect(self.harnesses_ready.emit)
         editor.new_harness_requested.connect(self.new_harness_requested.emit)
         editor.implement_requested.connect(self.implement_requested.emit)
         editor.types_written.connect(self.types_written.emit)
