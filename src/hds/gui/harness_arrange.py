@@ -21,6 +21,11 @@ columns, as the connection overview places its boxes.
 middle, far, each top to bottom as the blocks stand on the canvas now (left to right on one
 height), so that the walk follows Arrange and a block moved by hand where it is drawn.
 
+`room_below` makes room for a block that grows (V645-B-02): "+ pin" or the Pins field of the
+Inspector adds rows to a block, and the blocks under it move down as far as the new rows need,
+so that the block never grows over the block below it (where the next click on "+ pin" would
+select the other connector).
+
 It imports no Qt: the canvas gives the size of each block. It reads the document in the editor
 (the unsaved edits too) through a light view with what `harness_sides` reads, so that a harness
 of 20,000 wires is arranged without a WireViz parse (REQ-PERF-01). It writes nothing; the canvas
@@ -159,6 +164,36 @@ def arrange(doc: HarnessDoc, sizes: Mapping[str, Size]) -> dict[str, tuple[float
     return out
 
 
+Rect = tuple[float, float, float, float]  # x, y of the top left corner, width, height
+
+
+def room_below(rects: Mapping[str, Rect], grow: Mapping[str, float]) -> dict[str, float]:
+    """The new top of each block that must move down when the blocks of `grow` grow that much
+    higher (V645-B-02). A block under a grown or moved block (side by side with it, below its
+    bottom edge) keeps its distance to it up to `ROW_GAP`: one nearer than the growth moves
+    down, and so do the blocks under that one, in turn. A block far enough below, one beside
+    the column and one that overlapped the block already does not move. `rects`: the place and
+    size of each block."""
+    grow = {c: g for c, g in grow.items() if g > 0 and c in rects}
+    if not grow:
+        return {}
+    first = min(rects[c][1] for c in grow)
+    moved: list[tuple[Rect, Rect]] = []  # (where the block was, where it is now)
+    out: dict[str, float] = {}
+    for cid in sorted((c for c in rects if rects[c][1] >= first), key=lambda c: rects[c][1]):
+        x, y, w, h = rects[cid]
+        top = y
+        for (_, wy, _, wh), (nx, ny, nw, nh) in moved:
+            beside = x < nx + nw and nx < x + w
+            if beside and y >= wy + wh:  # under it, not over it already
+                top = max(top, ny + nh + min(ROW_GAP, y - (wy + wh)))
+        if top > y:
+            out[cid] = top
+        if top > y or cid in grow:
+            moved.append(((x, y, w, h), (x, top, w, h + grow.get(cid, 0.0))))
+    return out
+
+
 SIDES = ("near", "middle", "far")  # the columns of Arrange, left to right
 
 
@@ -184,4 +219,14 @@ def walk_order(
     return out + [(c, None) for c in rest]
 
 
-__all__ = ["CHANNEL", "ROW_GAP", "SIDES", "DocumentSides", "arrange", "columns", "walk_order"]
+__all__ = [
+    "CHANNEL",
+    "ROW_GAP",
+    "SIDES",
+    "DocumentSides",
+    "Rect",
+    "arrange",
+    "columns",
+    "room_below",
+    "walk_order",
+]

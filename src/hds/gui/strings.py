@@ -1025,6 +1025,15 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "pigtail_length": "Pigtail lead length",
     "plan_side": "Plan side",
 }
+# the Pins field of a connector in the Inspector (V645-B-01)
+PIN_COUNT_TIP: Final = (
+    "The count of pins. Type a larger number to add pins at the end, with the next numbers, "
+    "as + pin on the block does. To remove a pin, click its dot and press Delete."
+)
+PIN_COUNT_EMPTY: Final = "Type the count of pins, for example 4."
+PIN_COUNT_FEWER: Final = (
+    "{cid} has {n} pins. To remove a pin, click its dot on the canvas and press Delete."
+)
 # the end of the harness of a connector in the plan and the connection overview (TPL-01)
 PLAN_SIDE_TIP: Final = (
     "The end of the harness that this connector is on in the harness sheet of the plan and in "
@@ -4128,8 +4137,11 @@ BLK_NEW_KIND: Final = "Harness kind (model)"
 BLK_NEW_END: Final = "End at {block}"
 BLK_NEW_DEVICE: Final = "Connectors of the library device {device}:"
 BLK_NEW_NO_DEVICE: Final = (
-    "{block} has no library device: the harness gets one connector {block} to fill in (one pin)."
+    "{block} has no library device: the harness gets one connector {block} to fill in, with "
+    "the pins below (one for each line of the link type). Type other pins if you need them."
 )
+#: the pins of a connector to fill in of New harness… (V645-B-01)
+BLK_NEW_PINS: Final = "Pins of {block}"
 BLK_NEW_CHOOSE_ONE: Final = (
     "{n} connectors of {device} have this interface, so none is ticked: tick the one this "
     "harness plugs into."

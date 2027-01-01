@@ -433,6 +433,7 @@ class InspectorBase(QWidget):
                             "id": t[1],
                             "type": c.get("type"),
                             "subtype": c.get("subtype"),
+                            "pins": len(doc.pins(t[1])),
                             "connector_notes": c.get("notes"),
                         }
                         | {k: c.get(w) for k, w in BODY_KEYS.items()}
@@ -747,11 +748,17 @@ class InspectorBase(QWidget):
                 new = text.strip() or None
                 return [wire_id(*doc.move_wire(t[1], int(t[2]), new)) for t in targets]
             value = spec.value(text)
+            grown: dict[str, int] = {}  # connector -> the pins added (V645-B-02)
             for t in targets:
+                before = len(doc.pins(t[1])) if kind == "conn" and key == "pins" else 0
                 try:
                     _EDITS[kind](doc, t, key, value)
                 except MetaError as exc:  # the status line names the field already (HF7-18)
                     raise MetaError(without_path(str(exc))) from None
+                if kind == "conn" and key == "pins":
+                    grown[t[1]] = len(doc.pins(t[1])) - before
+            if grown:  # the blocks below make room for the new pin rows
+                self.store.room_for_pins(doc, grown)
             return True
 
         cables = sorted({t[1] for t in targets}) if kind == "wire" else []
