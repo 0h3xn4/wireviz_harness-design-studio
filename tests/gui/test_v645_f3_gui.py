@@ -26,6 +26,7 @@ from __future__ import annotations
 import gc
 import shutil
 import threading
+import time
 import weakref
 from pathlib import Path
 from typing import Any
@@ -172,8 +173,10 @@ def test_a_newer_start_calls_the_warm_up_off_at_its_next_point(
     first = _LongWarmUp()
     job = _working(window, first, qtbot)
     second = threading.Event()
+    asked = time.monotonic()
     window._go_to_warm.start(second.set)  # the next save: the window does not wait
     try:
+        assert time.monotonic() - asked < 5, "the window waited for the warm-up of before"
         assert job.done.wait(10), "the first warm-up went on"
         assert not first.ended
         fill_count.window_waits()
