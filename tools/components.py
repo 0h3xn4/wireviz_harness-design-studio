@@ -300,6 +300,10 @@ IO: dict[str, tuple[str, str]] = {
         "The points of the lines",
         "The jumps of crossing lines; shared tracks",
     ),
+    "hds.block_outputs.label_cells": (
+        "The boxes taken and the runs of the lines",
+        "What a place of a line label covers or crosses; the trace of the last drawing",
+    ),
     "hds.block_outputs.labels": (
         "The lines, the blocks, the link states",
         "The shapes of the line labels and of the box connector names at the line ends",
