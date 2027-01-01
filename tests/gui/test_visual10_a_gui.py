@@ -181,7 +181,8 @@ def test_changes_since_has_no_empty_room_before_its_buttons(qtbot: object) -> No
     assert fields is not None
     buttons = box.itemAt(box.count() - 1).geometry()
     gap = buttons.top() - fields.geometry().bottom()
-    assert gap <= 3 * current_theme().space(12), gap  # 80 px before (VIS10-17)
+    # 80 px before (VIS10-17); the spacing of the box alone is 36 to 41 px (Linux, Windows)
+    assert gap <= 4 * current_theme().space(12), gap
 
 
 def test_the_parts_window_says_what_comes_in_the_details(window: MainWindow, flatsat: Path) -> None:
