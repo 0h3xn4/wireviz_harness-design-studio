@@ -1225,6 +1225,8 @@ harness-design-studio diff --project harnesses --rev v2 --export changes-since-v
 
 See [What changed in the project since a revision](CLI.md#what-changed-in-the-project-since-a-revision).
 
+To compare the open harness with another file of it, such as a copy that came back from the cable maker or a colleague, choose **File > Compare with file…** and choose the file. The window lists each connector, pin, cable, wire and sidecar record that was added (only in the other file), removed (only in the open harness) or changed, field by field. It compares what you see, with the unsaved changes, and lists again after an edit. **Show** selects the row on the canvas, **Copy** gives the report of `harness-design-studio diff W204.yml returned/W204.yml`. The window only reads.
+
 ### Propose harnesses for the links not built yet
 
 When several links are not built yet, let HDS propose which of them go together into one harness (see [Propose harnesses](BLOCKS_FORMAT.md#propose-harnesses)). The proposal opens beside the diagram, in the place of the Properties, so that you see the links it groups. It writes nothing until you create the harnesses.

@@ -756,6 +756,14 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M6 16h4",
         "M17.5 11l4 8h-8z",
     ),
+    # two sheets side by side with an equals sign between them that is not quite one: compare
+    # the open harness with another file (REC-19)
+    "compare-file": (
+        "M2 4h7v16H2z",
+        "M15 4h7v16h-7z",
+        "M10.5 10h3",
+        "M10.5 14h3",
+    ),
     # arrow-up, arrow-down: move the goal up or down in Propose harnesses (VIS10-24)
     "arrow-up": (
         "m5 12 7-7 7 7",

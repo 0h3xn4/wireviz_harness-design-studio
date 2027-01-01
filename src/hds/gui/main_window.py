@@ -482,6 +482,7 @@ class MainWindow(WindowActions):
             "wire",
             "check",
             "check_icd",
+            "compare_file",
             "export",
             "find",
             "connect_signals",

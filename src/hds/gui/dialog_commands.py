@@ -100,6 +100,28 @@ class DialogCommands(EditCommands):
         dialog.run(Path(path))
         return dialog
 
+    def compare_file(self, path: str | Path | None = None) -> Dialog | None:
+        """File > Compare with file… (REC-19): ask for the other harness file (`path` skips the
+        question) and compare the open harness with it, as `diff` does. None on Cancel."""
+        from hds.gui.compare_dialog import CompareDialog, ask_compare_file
+
+        self.commit_edits()  # compare what the person sees
+        if path is None:
+            start = self.store.path.parent if self.store.path is not None else None
+            path = ask_compare_file(self, start)
+            if path is None:
+                return None
+
+        def make() -> CompareDialog:
+            d = CompareDialog(self.store, lambda: self.config_dir, self)
+            d.show_items.connect(self.show_items)
+            return d
+
+        dialog = self._dialog("compare_file", make)
+        assert isinstance(dialog, CompareDialog)
+        dialog.run(Path(path))
+        return dialog
+
     def show_find(self) -> FindDialog:
         """Edit > Find (Ctrl+F): one window that follows the shown tab. It finds in the harness,
         or in the block diagram while the System tab shows (roadmap R44)."""

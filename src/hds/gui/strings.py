@@ -259,6 +259,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "What changed in the project since a Git tag: harnesses, sidecars, the block diagram "
         "and the change register rows added",
     ),
+    "compare_file": (
+        "Compare with file…",
+        "Compare the open harness with another file of it, such as a copy that came back from "
+        "the cable maker: what was added, removed or changed; changes nothing",
+    ),
     "project_report": (
         "Project report…",
         "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
@@ -1563,6 +1568,32 @@ SELECT_A_FINDING: Final = (
 TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
 
 # Check against ICD (Design menu, `hds.verify_icd`: the logic of `verify --against`)
+# File > Compare with file… (REC-19, `hds.diff`: the logic of `diff OLD NEW`)
+COMPARE_TITLE: Final = "Compare with file"
+COMPARE_CHOOSE: Final = "Choose the harness file to compare with"
+COMPARE_FILTER: Final = "WireViz harness (*.yml *.yaml)"
+COMPARE_COLUMNS: Final = ("Kind", "Name", "Change", "Fields")
+COMPARE_DIFFERENCES: Final = "Differences"
+COMPARE_FILE: Final = "Compared with: {path}"
+COMPARE_NO_FILE: Final = 'Compared with: nothing yet. Click "Choose file…".'
+COMPARE_CHOOSE_BUTTON: Final = "Choose file…"
+COMPARE_AGAIN: Final = "Compare again"
+COMPARE_COPY_TIP: Final = "Copy the report as text, as the command diff prints it"
+COMPARE_SHOW_TIP: Final = "Select the connector, pin, cable or wire of the row on the canvas"
+COMPARE_STORES_NOTHING: Final = (
+    "The open harness, with its unsaved changes, against the other file and its sidecar. "
+    "Added: only in the other file; removed: only in the open harness. Nothing is written."
+)
+COMPARE_EQUAL: Final = "{name} and the other file are the same: no difference."
+COMPARE_DIFFERENT: Final = (
+    "{name} against the other file: {added} added, {removed} removed, {changed} changed."
+)
+COMPARE_CHANGE: Final = {"added": "added", "removed": "removed", "changed": "changed"}
+COMPARE_CANNOT_RUN: Final = "The comparison cannot run: {error}"
+COMPARE_SELECT: Final = 'Select a row and click "Show" to see it on the canvas.'
+COMPARE_NOTHING_TO_SHOW: Final = (
+    "It is not in the open harness or not on the canvas, so there is nothing to show."
+)
 ICD_TITLE: Final = "Check against ICD"
 ICD_CHOOSE: Final = "Choose the ICD wire list or KiCad netlist"
 ICD_FILTER: Final = (

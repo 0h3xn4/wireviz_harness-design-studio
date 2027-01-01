@@ -217,7 +217,7 @@ cli:parts replace,flatsat/W104.yml,"Design > Parts of the project…: the row of
 cli:parts used,flatsat/W101.yml,"Edit > Go to… (Ctrl+P): type a part number or part ID such as EX-DS09S-BS or FS-DS09-F (or EX-DS09*): one row per harness and item that holds it, Enter opens the harness with the item selected",parts used EX-DS09S-BS --project flatsat
 cli:wires,flatsat/inputs/W104-icd.csv,"the Wires tab (paste a list; copy it out); File > Project report… (connection list, trace, the safe-to-mate sheet Mate, the Chain test through the W204/W205 umbilical pair and the sheet Free pins: OBC J4 0 of 9 pins free; the side panel of a block on the System tab shows the same per connector, OBC J1 · 7 of 9 pins free: 2, 4 to 9; Pins of OBC… in the menu of the block lists every pin of the device and where it goes, SCOE J1 1 via W205.yml, and Edit > Go to… finds OBC J4 3)",wires --project flatsat --trace trace.csv
 cli:schema,flatsat/W101.meta.yaml,- (for editors and scripts: the JSON Schemas of the sidecar and the config files),schema --out schemas
-cli:diff,flatsat/W204.yml,"- (compare two files of a harness, for a review)",diff flatsat/W204.yml other/W204.yml
+cli:diff,flatsat/W204.yml,"File > Compare with file… (open W204, choose the copy that came back from the cable maker: what was added, removed or changed, Copy gives the report of the command); against a Git revision: File > Changes in the project since…",diff flatsat/W204.yml other/W204.yml
 cli:verify,flatsat/inputs/W104-icd.csv,Design > Check against ICD…,verify flatsat/W104.yml --against flatsat/inputs/W104-icd.csv --config flatsat/config
 cli:changes,flatsat/W201.meta.yaml,"Design > Change register…: the table lists the rows; Add change; Suggest from Git…","changes flatsat/W201.yml; changes flatsat/W201.yml --add --text 'J2 pin 3 moved' --by EXAMPLE; changes flatsat/W201.yml --suggest v6.35.0"
 cli:library list,flatsat/library/,Insert > Connector library…,library list --config flatsat/config
@@ -236,7 +236,7 @@ cli:blocks list,flatsat/system.blocks.yaml,"System tab: Export list… (the .ods
 option:blocks list --boundary,flatsat/system.blocks.yaml,"System tab: Highlight > Across the boundary of… > Payload, or right-click the Payload frame (IF-5 power from PCDU and IF-10 SpaceWire from OBC to CAMERA, with their lines, requirements and the harnesses W103 and W107 that build them); Export list… writes them on the sheet Boundary Payload; File > Project report… too",blocks list flatsat --boundary Payload; blocks list flatsat --boundary Payload --export payload-icd.ods
 cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…, Export picture with changes marked… (SVG, PNG, or PDF for a review, A3 or A4 landscape)",blocks export flatsat -o out --pdf --paper A3; blocks export flatsat -o out --pdf --mark-changes v6.26.0; blocks export flatsat -o out --pdf --highlight power; blocks export flatsat -o out --pdf --highlight kind:Bench
 cli:blocks verify,flatsat/system.blocks.yaml,"System tab: the lines show done or open (Read harnesses again); Check > Tie by id… for harnesses tied by name only",blocks verify flatsat; blocks verify flatsat --tie --dry-run
-cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
+cli:blocks diff,flatsat/system.blocks.yaml,"System tab: Highlight > Changed since… > v6.26.0 (what was added or changed stays, the head names what was removed); File > Changes in the project since… lists the block diagram changes with the harnesses",blocks diff flatsat --since v6.26.0
 cli:blocks import-list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (a list of Export list changed in a spreadsheet)",blocks import-list flatsat/inputs/blocks-list.csv flatsat --dry-run
 cli:blocks new-harness,flatsat/W101.yml,"System tab: Diagram > New harnesses… (W101 to W107 for the Flatsat links)",blocks new-harness --not-built --model Flatsat flatsat
 cli:blocks propose,flatsat/W101.yml,"System tab: Diagram > Propose harnesses… (the goals Power and signals apart, One link type per harness, At most 4 plugs per harness and Fewest harnesses, in that order, group the Flatsat links as W101 to W107)","blocks propose --goals apart,one-type,plugs,fewest --max-plugs 4 --model Flatsat flatsat"
@@ -278,6 +278,7 @@ menu:export_project,flatsat/,"File > Export project… (the stale harnesses tick
 menu:project_report,flatsat/,File > Project report…,drc --project; wires --project --trace
 menu:retest,flatsat/W204.yml,"File > Retest list… (export W204 with File > Export…, write results into its plan, then move a wire: the window lists the new, changed, gone and unchanged tests and writes W204.retest-<date>.ods; nothing is carried over)",plan flatsat/W204.yml --config flatsat/config --retest
 menu:project_diff,flatsat/,"File > Changes in the project since… (type or choose the tag v6.26.0 and List changes: one list of the harnesses, the block diagram and the change register rows since then; Export… for the review board; it writes nothing else)",diff --project flatsat --rev v6.26.0
+menu:compare_file,flatsat/W204.yml,"File > Compare with file… (open W204 and choose a copy of it: the connectors, pins, cables, wires and sidecar records added, removed or changed, Show selects one on the canvas; it writes nothing)",diff flatsat/W204.yml other/W204.yml
 menu:quit,-,File > Quit,
 menu:undo,-,"Edit > Undo (editing, no element of its own)",
 menu:redo,-,"Edit > Redo (editing, no element of its own)",
@@ -351,7 +352,7 @@ system:next_block,-,"System tab: Next block, Tab (selecting, no element of its o
 system:previous_block,-,"System tab: Previous block, Shift+Tab (selecting, no element of its own)",
 system:keep_selected,-,"System tab: Keep in selection, Ctrl+Space after Tab (selecting two blocks or two links by keyboard, no element of its own)",
 system:link_selected,flatsat/system.blocks.yaml,"System tab: select two blocks, then Diagram > Add > Link selected blocks, Ctrl+Shift+L (any link of IF-1 to IF-16, as Link makes it)",
-system:align_left,flatsat/system.blocks.yaml,System tab: Align left (the EGSE blocks in a column),
+system:align_left,flatsat/system.blocks.yaml,"System tab: Align left (RW1, OBC and SCOE, one above the other: their left edges in one line at x 680)",
 system:align_top,flatsat/system.blocks.yaml,System tab: Align top (the units of a subsystem in a row),
 system:align_right,-,"System tab: Align right (editing, no element of its own)",
 system:align_bottom,-,"System tab: Align bottom (editing, no element of its own)",

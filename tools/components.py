@@ -739,6 +739,10 @@ IO: dict[str, tuple[str, str]] = {
         "The document, an ICD wire list or a KiCad netlist",
         "The differences in the window",
     ),
+    "hds.gui.compare_dialog": (
+        "The document, another file of the harness and its sidecar",
+        "The differences in the window (File > Compare with file…)",
+    ),
     "hds.gui.export_dialog": ("The document, the output folder", "Exported files"),
     "hds.gui.pdf_option": (
         "The remembered choice (QSettings)",

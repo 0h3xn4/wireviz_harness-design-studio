@@ -268,9 +268,9 @@ def test_the_entry_window_sets_every_key_of_types_json(qtbot: object, tmp_path: 
     again.dashes_field.setText("")
     auto = again.entry(t)
     assert isinstance(auto, InterfaceType) and auto.dashes == automatic_dashes("umbilical")
-    assert auto.dashes and "dashes" not in (own_entries(put(Types(), "interface_types", auto)) or {}).get(
-        "interface_types", {}
-    ).get("umbilical", {})
+    assert auto.dashes and "dashes" not in (
+        own_entries(put(Types(), "interface_types", auto)) or {}
+    ).get("interface_types", {}).get("umbilical", {})
     assert EntryDialog("interface_types", auto).dashes_field.text() == ""
     for width, dashes in (("0", ""), ("13", ""), ("x", ""), ("2", "6 -1"), ("2", "a")):
         again.width_field.setText(width)
