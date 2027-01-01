@@ -22,6 +22,8 @@ from hds import dot_limit
 
 ROOT = Path(__file__).resolve().parents[1]
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]
+# the same, once it runs: it says `ready` after Python started
+READY_SLEEPER = [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(60)"]
 
 
 def _no_tools(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,7 +138,11 @@ def test_the_windows_report_runs_its_tools(tmp_path: Path, monkeypatch: pytest.M
     windows jobs). Under the full parallel suite PowerShell can take more than the 40 s of a
     real report to start, so the test gives the tools 90 s: it checks what they say."""
     monkeypatch.setattr(dot_diag, "TOOL_S", 90.0)
-    proc = subprocess.Popen(SLEEPER)
+    # the report comes once the process runs, as a real one after the time limit: cdb attached
+    # to a process that had not finished starting ("Unable to examine process id ...,
+    # HRESULT 0x80004002", windows-2025, PR 960)
+    proc = subprocess.Popen(READY_SLEEPER, stdout=subprocess.PIPE, text=True)
+    assert proc.stdout is not None and proc.stdout.readline().strip() == "ready"
     try:
         path = dot_diag.report(proc, 60.0, {}, folder=tmp_path, force=True)
     finally:
