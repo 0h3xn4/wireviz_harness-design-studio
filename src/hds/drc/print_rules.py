@@ -1,6 +1,12 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The rule on the printed drawing of a harness (R104 TPL-17):
+"""The rules on the drawing of a harness: its texts (E2E-H-04) and its print (R104 TPL-17):
+
+  text-not-drawable  a text of a connector or cable of the .yml (its name, type, manufacturer,
+                  part numbers, notes, pins, pin labels, wire labels, accessories) with an `&`,
+                  `<` or `>` that Graphviz reads as markup (`Smith & Sons`, `D-sub <9>`): neither
+                  upstream WireViz nor HDS can draw the harness (`hds.drawn_texts`). One finding
+                  for each text, naming the field; read from the .yml as written, no drawing
 
   pdf-text-size   the smallest text of the WireViz drawing on the PDF for print (`export --pdf`,
                   `hds.harness_pdf`) is below the team limit `config/plan.json`
@@ -20,12 +26,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from hds.drawn_texts import text_problems
+
 from .context import Ctx, Out, Rule
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
 
 KEY = "pdf_min_text_mm"
+DRAWN_BASIS = (
+    "Rule 3 of the project: every .yml renders with upstream WireViz. The design assessment has "
+    "no requirement for it."
+)
 # the drawing was not made: Graphviz `dot` was stopped at its time limit (R200, CHKH-02)
 STOPPED = "the drawing was stopped (Graphviz dot did not finish in {seconds} s)"
 # `run_drc(drawing=False)`: the count of the open errors does not draw (CHKH-03)
@@ -77,7 +89,22 @@ def _pdf_text_size(ctx: Ctx, out: Out) -> None:
         out.hit(ctx.view.name, text)
 
 
+def _text_not_drawable(ctx: Ctx, out: Out) -> None:
+    """One finding for each text of a connector or cable of the .yml as written that Graphviz
+    cannot draw (`hds.drawn_texts`); the target is the connector or cable."""
+    for problem in text_problems(ctx.view.yaml_data):
+        out.hit(problem.item, problem.message())
+
+
 PRINT_RULES: tuple[Rule, ...] = (
+    Rule("text-not-drawable", "error", "Texts that WireViz cannot draw", (),
+         "WireViz puts the texts of connectors and cables into the drawing as Graphviz markup: "
+         "an &, < or > there (Smith & Sons, D-sub <9>) stops the drawing, so neither upstream "
+         "WireViz nor the Preview and Export can make the SVG, PNG or HTML of the harness.",
+         "Change the text that the finding names: write and for &, and words or brackets for < "
+         "and > (Smith and Sons, D-sub (9)). A link <a href=...>text</a>, the Graphviz text "
+         "tags <b>, <i>, <br/> and a character reference such as &amp; still draw.",
+         _text_not_drawable, basis=DRAWN_BASIS),
     Rule("pdf-text-size", "warning", "Text of the printed drawing below the team limit", (),
          "Text smaller than the team reads on the bench is misread or not read at all: a wrong "
          "pin or colour is wired.",

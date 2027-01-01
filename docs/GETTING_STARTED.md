@@ -225,6 +225,12 @@ A read-only file gets the note with **OK** only. When such a word makes WireViz 
 
 ![The note that the Workbench shows when it opens W301.yml, a relay lead whose pin labels NO and ON are written without quotes: a table of each word with its line and column and what YAML reads it as and what Quote them writes for it (K1 pinlabels: NO is read as false; Quote them writes 'NO', S1 pinlabels: ON is read as true; Quote them writes 'ON'), what Quote them does (each word written as its line says, in quotes or a number without its leading zeros) and what Not now does, and the buttons Quote them and Not now](images/yaml-words.png)
 
+### Texts with &, < or >
+
+WireViz puts the texts of a connector or cable (its name, type, manufacturer, part numbers, notes, pins, pin labels, wire labels and accessories) into the drawing as Graphviz markup. An `&`, `<` or `>` there (`Smith & Sons`, `D-sub <9>`, `keep > 5 mm`) stops the drawing, in upstream WireViz as in HDS. The Workbench therefore refuses such a text when you type it, and says what to type instead: *and* for `&`, words or brackets for `<` and `>` (`Smith and Sons`, `D-sub (9)`). A file written by hand that holds such a text still opens and can be edited; **Check** lists each such text as a `text-not-drawable` error with its connector or cable and field, and the Preview and the export name the text instead of the Graphviz error. A link `<a href=...>Molex</a>`, the Graphviz text tags (`<b>`, `<i>`, `<br/>`) and a character reference such as `&amp;` still draw.
+
+A hand-written file that WireViz cannot read at all gets a message with the connector or cable and the line: a connector with nothing under its name, a key that WireViz does not know (*did you mean pincolors?*), `pins: 3` where a list is meant (write `pincount: 3`), or a connection set that uses a wire number that the cable does not have. A sidecar key that YAML reads as something else (`NO:` is false) is named with its line and how to write it in quotes: keep the key, it holds the pin data.
+
 ### If the Workbench stopped
 
 The Workbench always starts with an empty harness. It does not restore anything at the start. To get your work back:
@@ -282,7 +288,7 @@ When the bench reports a change of a delivered harness (another colour, a new le
 
 1. Select the wire: click it on the canvas, or its row on the **Wires** tab. **Edit > Find…** finds it by its name, for example `W1:3`, by its colour (`BK`), or by the signal that the bench names, for example `RTN_SA`: the name of the pins at its ends. Find then lists those pins first (`Pin SAS_OUT:4  RTN_SA`) and the wire below them, with the signal and its two ends (`Wire W1:3  RTN_SA  SAS_OUT:4 - PCDU_J7:3`). Select the row of the wire, not a pin: a pin has no **Colour**.
 2. In the Inspector, type the new value: **Colour** (for example `BU`), or **Gauge (cable W1)** and **Length (cable W2)** with the unit (`150 mm`, `0.75 mm2`). The gauge and the length belong to the whole cable.
-3. Push Enter or click the canvas. Each change is one step of **Undo**.
+3. Push Enter or click the canvas. Each change is one step of **Undo**. To move an end to another connector on the **Wires** tab, type `connector:pin` in **From** or **To** (`J2:3`); a connector alone (`J2`) keeps the pin number of the old end, and the status line names the pin.
 4. Save the harness (`Ctrl+S`), then **Check** it (see [Check the rules](#check-the-rules)) and record the change for the cable maker (see [Record what changed](#record-what-changed)).
 
 ### Edit pins, cables and shields

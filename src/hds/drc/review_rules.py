@@ -47,16 +47,10 @@ the harness does not give, and the colour code of the project.
   wireviz-warning      a warning of WireViz on the harness, in its own words: a `gauge_unit` or
                        `length_unit` that it ignores, a colour code that it does not know and
                        draws in its default colour
-  text-not-drawable    a text of a connector or cable of the .yml (its name, type, manufacturer,
-                       part numbers, notes, pins, pin labels, wire labels, accessories) with an
-                       `&`, `<` or `>` that Graphviz reads as markup (`Smith & Sons`, `D-sub <9>`):
-                       neither upstream WireViz nor HDS can draw the harness (E2E-H-04,
-                       `hds.drawn_texts`). One finding for each text, naming the field
 
-`part-unused`, `gauge-unit-missing`, `yaml-reads-as` and `text-not-drawable` read the YAML of the
-harness only for what WireViz drops (a declared part that no connection uses, the gauge as written,
-a word written without quotes) or draws as it is (a text with `&`); every other value is
-WireViz's.
+`part-unused`, `gauge-unit-missing` and `yaml-reads-as` read the YAML of the harness only for what
+WireViz drops (a declared part that no connection uses, the gauge as written, a word written
+without quotes); every other value is WireViz's.
 
 Why `part-number-missing` is a rule of its own: `part-unapproved` checks the parts that the
 harness names against `parts.json` and says nothing about an item that names no part;
@@ -81,7 +75,6 @@ from fnmatch import fnmatchcase
 from typing import Any
 
 from hds.config import reviewed_parts
-from hds.drawn_texts import text_problems
 from hds.drc.parts import generic_numbers
 from hds.harness_sides import harness_sides
 from hds.pigtail import colour_words, pin_number
@@ -539,14 +532,6 @@ def _wireviz_warning(ctx: Ctx, out: Out) -> None:
         out.hit(target, f"WireViz: {text}")
 
 
-# ---- text-not-drawable ---------------------------------------------------------------------------
-def _text_not_drawable(ctx: Ctx, out: Out) -> None:
-    """One finding for each text of a connector or cable of the .yml as written that Graphviz
-    cannot draw (`hds.drawn_texts`); the target is the connector or cable."""
-    for problem in text_problems(ctx.view.yaml_data):
-        out.hit(problem.item, problem.message())
-
-
 REVIEW_RULES: tuple[Rule, ...] = (
     Rule("part-number-missing", "warning", "Part numbers", (),
          "A connector or cable without a part number cannot be bought or checked against the "
@@ -619,12 +604,4 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "and cable of the .yml (or remove the one that no connection set uses).",
          _wireviz_warning,
          basis=REVIEW_PRACTICE),
-    Rule("text-not-drawable", "error", "Texts that WireViz cannot draw", (),
-         "WireViz puts the texts of connectors and cables into the drawing as Graphviz markup: "
-         "an &, < or > there (Smith & Sons, D-sub <9>) stops the drawing, so neither upstream "
-         "WireViz nor the Preview and Export can make the SVG, PNG or HTML of the harness.",
-         "Change the text that the finding names: write and for &, and words or brackets for < "
-         "and > (Smith and Sons, D-sub (9)). A link <a href=...>text</a>, the Graphviz text "
-         "tags <b>, <i>, <br/> and a character reference such as &amp; still draw.",
-         _text_not_drawable, basis=REVIEW_PRACTICE),
 )  # fmt: skip
