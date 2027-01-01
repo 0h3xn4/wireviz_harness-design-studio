@@ -3611,6 +3611,11 @@ BLK_LINK_HINT: Final = (
 )
 BLK_LINKED: Final = "Added {id} between {a} and {b}: give it a name and a type."
 BLK_UNDO_ADD: Final = "Add {name}"
+# a new empty frame landed inside the frame under the middle of the view (REC-13)
+BLK_FRAME_INSIDE: Final = (
+    "Added {name} inside {parent} (the frame in the middle of the view). For a frame at the top"
+    " of the diagram, choose " + BLK_TOP + " under " + BLK_PARENT + " in the Properties."
+)
 BLK_UNDO_ADD_LINKED: Final = "Add {name} linked to {block}"
 BLK_ADDED_LINKED: Final = "Added {name} and its link {id} to {block} (Ctrl+Z to undo): name it."
 BLK_UNDO_LINK: Final = "Add interface {id}"

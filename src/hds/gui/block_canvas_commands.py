@@ -170,6 +170,11 @@ class CanvasCommands(EditorBase):
         return None
 
     def add_subsystem(self) -> str | None:
+        """Diagram > Add > Subsystem: a frame round the selected blocks and frames, else an
+        empty frame at the middle of the view, in the frame under that point. An empty frame
+        that lands inside another one says so in the status bar, with the way to the top of
+        the diagram (REC-13: a new top-level frame added while another frame filled the view
+        became its child without a word)."""
         around = [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
         name = self.diagram.free_name(block_edit.NEW_SUBSYSTEM)
         at = self.view_centre()
@@ -178,6 +183,9 @@ class CanvasCommands(EditorBase):
             S.BLK_UNDO_ADD.format(name=name),
             [item_key("subsystem", name)],
         ):
+            made = self.diagram.subsystem(name)
+            if not around and made is not None and made.parent is not None:
+                self.show_message(S.BLK_FRAME_INSIDE.format(name=name, parent=made.parent))
             self.name_focus()
             return name
         return None
