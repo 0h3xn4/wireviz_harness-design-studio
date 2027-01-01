@@ -503,6 +503,7 @@ WireLook = tuple[End | None, End | None, Any, Any]  # ends, colour code, signal
 
 
 SELECTED_HALO_ALPHA = 70  # of 255: the band under a selected wire
+SELECTED_HALO_WIDTH = 18  # px: the band 9 px on each side, wider than the dashed outline (10)
 
 
 class WireItem(QGraphicsPathItem):
@@ -515,8 +516,9 @@ class WireItem(QGraphicsPathItem):
         self.colours = colours
         self.look: WireLook | None = None  # what the canvas drew it from (see `sync`)
         # `paint` draws with its own pens. This pen only sets the bounding box: the path and
-        # 6 px around it (Qt keeps the box; no call into Python for it at each paint).
-        self.setPen(QPen(Qt.GlobalColor.transparent, 12))
+        # the band of a selected wire around it, plus 1 px (Qt keeps the box; no call into
+        # Python for it at each paint).
+        self.setPen(QPen(Qt.GlobalColor.transparent, SELECTED_HALO_WIDTH + 2))
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setZValue(0)
         self.setToolTip(tip)
@@ -566,14 +568,18 @@ class WireItem(QGraphicsPathItem):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         if self.isSelected():  # an outline 5 px on each side of the wire
             stroker = QPainterPathStroker()
-            stroker.setWidth(10)
             stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
-            outline = stroker.createStroke(path).simplified()
-            # a pale accent band under the dashes: the dashes alone were hard to see on a white
-            # (WH) wire (VIS-23); a pale wide band does not look like a blue wire (AUD-63)
+            # a pale accent band under the dashes, wider than them: the dashes alone were hard
+            # to see on a white (WH) wire (VIS-23), and a band only as wide as the dashes still
+            # was beside wires that run side by side (VIS10-11); a pale wide band does not look
+            # like a blue wire (AUD-63)
+            stroker.setWidth(SELECTED_HALO_WIDTH)
+            band = stroker.createStroke(path).simplified()
             halo = QColor(_c("accent"))  # a copy: the colour of `_c` is shared
             halo.setAlpha(SELECTED_HALO_ALPHA)
-            painter.fillPath(outline, halo)
+            painter.fillPath(band, halo)
+            stroker.setWidth(10)
+            outline = stroker.createStroke(path).simplified()
             painter.setPen(pens[0])
             painter.drawPath(outline)
         for pen in pens[1:]:

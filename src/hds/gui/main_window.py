@@ -287,7 +287,9 @@ class MainWindow(WindowActions):
         self.splitter.addWidget(self.inspector)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
-        self.splitter.setSizes([960, 340])  # room for the values of the Inspector (VIS-11)
+        # room for the values of the Inspector (VIS-11): about 400 px at 1280, where 340 cut
+        # the title, the serial number and the kind of a harness (VIS10-08)
+        self.splitter.setSizes([880, 400])
         self.setCentralWidget(self.splitter)
 
         self._make_actions()
@@ -534,10 +536,10 @@ class MainWindow(WindowActions):
         self._fit_tools_to_tab()
         self._update_status_fields()
         # the Diagram menu only with a project on the System tab (an empty window stays small:
-        # rule 7); before its diagram it holds Create diagram (HF4-21)
-        self.diagram_menu.menuAction().setVisible(
-            self.system.editor is not None or self.system.folder is not None
-        )
+        # rule 7); before its diagram it holds Create diagram (HF4-21). On the other tabs its
+        # entries would change the hidden diagram unseen (VIS10-01)
+        has_project = self.system.editor is not None or self.system.folder is not None
+        self.diagram_menu.menuAction().setVisible(has_project and current is self.system)
         self._update_undo()
         self.tabs.fit_corner()
         self._focus_canvas(keep_tab_bar)

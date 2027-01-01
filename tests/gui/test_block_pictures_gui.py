@@ -114,7 +114,7 @@ def test_the_type_box_and_the_add_menu_show_the_pictures(folder: Path, qtbot: ob
     n = combo.findData("wheel")
     assert n >= 0 and not combo.itemIcon(n).isNull()
     add = {a.text(): a for a in w.add_menu.actions()}
-    assert not add[S.BLK_ADD_TYPE.format(type="reaction wheel")].icon().isNull()
+    assert not add["Reaction wheel"].icon().isNull()  # the name without "Add" (VIS10-15)
 
 
 def test_the_types_window_offers_every_picture_and_shows_them(folder: Path, qtbot: object) -> None:

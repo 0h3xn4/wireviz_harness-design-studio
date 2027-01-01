@@ -60,9 +60,11 @@ from hds.gui.a11y import TypedCount, announce, field_help, status_hushed
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import (
     Dialog,
+    EmptyNote,
     NoteLabel,
     _button_row,
     _FolderRow,
+    fit_placeholders,
     note_label,
     part_details,
     part_item,
@@ -195,6 +197,7 @@ class FindDialog(Dialog):
         self.count_said = TypedCount(self.text)  # once typing pauses (R-A11Y-96)
         self.results = QListWidget()
         self.results.setAccessibleName(S.FOUND_ITEMS)
+        self.empty_note = EmptyNote(self.results, S.LIST_EMPTY)  # not a blank box (VIS10-07)
         self.box.addWidget(self.results, 1)
         self.note = NoteLabel()
         # the count is said by `typed` once typing pauses, the keys once in the window's
@@ -239,6 +242,7 @@ class FindDialog(Dialog):
         harness = mode == FIND_HARNESS
         self.setWindowTitle(S.FIND_TITLE if harness else S.FIND_DIAGRAM_TITLE)
         self.text.setPlaceholderText(S.FIND_PLACEHOLDER if harness else S.FIND_DIAGRAM_PLACEHOLDER)
+        fit_placeholders(self)  # the example is not cut ("… for example J1, CAN_H or …", VIS10-17)
 
     def found(self) -> list[Found]:
         """The matches of the text where the window searches now."""

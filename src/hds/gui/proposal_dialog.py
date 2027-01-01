@@ -58,7 +58,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -66,6 +65,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -87,7 +87,8 @@ from hds.gui.a11y import (
     refill_rows,
     set_text,
 )
-from hds.gui.dialogs import note_label
+from hds.gui.dialogs import ask_yes_no, note_label
+from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
 from hds.proposal import (
     FILL_IN,
@@ -548,30 +549,46 @@ class ProposePanel(QWidget):
         self.goals.itemChanged.connect(self._ticked)
         self.goals.installEventFilter(self)
         side = QVBoxLayout()
-        side.addWidget(QLabel(S.PROP_GOALS))
-        self.up = QPushButton(S.PROP_UP)
+        head = QHBoxLayout()
+        head.addWidget(QLabel(S.PROP_GOALS))
+        head.addStretch(1)
+        side.addLayout(head)
+        # Up and Down as two icon buttons beside the list and Save for team as a flat button
+        # on the line of the label above it: three full-width buttons beside the list took its
+        # width, so a goal was cut and a sideways bar hid the fifth goal on a laptop (VIS10-24)
+        self.up = QToolButton()
+        self.up.setText(S.PROP_UP)
+        self.up.setIcon(icon("arrow-up"))
+        self.up.setToolTip(S.PROP_UP_NAME)
         self.up.setObjectName("propose_up")
         self.up.setAccessibleName(S.PROP_UP_NAME)
         self.up.clicked.connect(lambda: self.move_goal(-1))
-        self.down = QPushButton(S.PROP_DOWN)
+        self.down = QToolButton()
+        self.down.setText(S.PROP_DOWN)
+        self.down.setIcon(icon("arrow-down"))
+        self.down.setToolTip(S.PROP_DOWN_NAME)
         self.down.setObjectName("propose_down")
         self.down.setAccessibleName(S.PROP_DOWN_NAME)
         self.down.clicked.connect(lambda: self.move_goal(1))
-        side.addWidget(self.up)
-        side.addWidget(self.down)
+        arrows = QVBoxLayout()
+        arrows.addWidget(self.up)
+        arrows.addWidget(self.down)
+        arrows.addStretch(1)
+        goals_row = QHBoxLayout()
+        goals_row.addWidget(self.goals, 1)
+        goals_row.addLayout(arrows)
+        side.addLayout(goals_row)
         # the goals of the team (D7): config/proposal.json, where this window starts from
-        self.save_team = QPushButton(S.PROP_SAVE_TEAM)
+        self.save_team = QPushButton(icon("save"), S.PROP_SAVE_TEAM)
         self.save_team.setObjectName("propose_save_team")
         self.save_team.setAccessibleName(S.PROP_SAVE_TEAM_NAME)
         self.save_team.setToolTip(S.PROP_SAVE_TEAM_TIP)
         self.save_team.clicked.connect(self.save_for_team)
         self.save_team.setAutoDefault(False)
-        side.addWidget(self.save_team)
+        mark(self.save_team, "ghost")
+        head.addWidget(self.save_team)
         side.addStretch(1)
-        row.addLayout(side)
-        row.addWidget(self.goals, 1)
-        self.up.setAutoDefault(False)
-        self.down.setAutoDefault(False)
+        row.addLayout(side, 1)
         self.max_plugs = QSpinBox()
         self.max_plugs.setObjectName("propose_max_plugs")
         self.max_plugs.setRange(0, MAX_PLUGS_TOP)
@@ -954,14 +971,7 @@ class ProposePanel(QWidget):
 
     def confirm_team(self, text: str) -> bool:
         """Ask before other goals replace those of the team; No is the default (a test seam)."""
-        answer = QMessageBox.question(
-            self,
-            S.PROP_SAVE_TEAM_NAME,
-            text,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        return answer == QMessageBox.StandardButton.Yes
+        return ask_yes_no(self, S.PROP_SAVE_TEAM_NAME, text, default_yes=False)
 
     def set_goals(self, goals: Sequence[str]) -> None:
         """Tick `goals` in this order, first; the others follow unticked."""
@@ -1685,5 +1695,4 @@ class ProposePanel(QWidget):
 
     def confirm(self, text: str) -> bool:
         """Ask before Create while box connectors are still to choose (a test seam)."""
-        answer = QMessageBox.question(self, S.PROP_CONFIRM_TITLE, text)
-        return answer == QMessageBox.StandardButton.Yes
+        return ask_yes_no(self, S.PROP_CONFIRM_TITLE, text)

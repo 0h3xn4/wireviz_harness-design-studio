@@ -72,6 +72,7 @@ from hds.gui.block_highlight import (
 from hds.gui.dialogs import note_label
 from hds.gui.harness_reading import many_harnesses
 from hds.gui.proposal_dialog import ProposePanel
+from hds.gui.theme import mark
 from hds.proposal import ProjectFacts, Row, read_facts
 from hds.proposal import batch_rows as proposal_rows
 from hds.vocabulary import Types
@@ -196,6 +197,7 @@ class LinkHarnessDialog(_Ask):
         ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok is not None:
             ok.setText(S.BLK_NEW_CREATE)
+            mark(ok, "primary")  # the one main action of the window (VIS10-05)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         box.addWidget(buttons)
@@ -283,6 +285,8 @@ class ManyHarnessDialog(QDialog):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if self.ok is not None:
+            mark(self.ok, "primary")  # Create N: the one main action of the window (VIS10-05)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         box.addWidget(buttons)
@@ -328,6 +332,12 @@ class ManyHarnessDialog(QDialog):
             rows.setMinimumSectionSize(height)
             rows.setDefaultSectionSize(max(rows.defaultSectionSize(), height))
             self.table.resizeRowsToContents()
+            # the Kind column as wide as its widest box: sized to its (empty) cells, it cut the
+            # boxes ("Flatsat" in a box of 77 px that needs 81: VIS10-18)
+            header = self.table.horizontalHeader()
+            wide = max(self._kind_box(n).sizeHint().width() for n in range(len(self._rows)))
+            header.setSectionResizeMode(self.COL_KIND, QHeaderView.ResizeMode.Interactive)
+            header.resizeSection(self.COL_KIND, max(wide, header.sectionSizeHint(self.COL_KIND)))
         self.empty.setVisible(not self._rows)
         self.error.setVisible(False)
         if self.new_series and self.first.text().strip():
