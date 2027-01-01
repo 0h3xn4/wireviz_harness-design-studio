@@ -10,7 +10,6 @@ from __future__ import annotations
 import contextlib
 import sys
 from collections.abc import Sequence
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -39,9 +38,17 @@ from hds.config import (
     reviewed_parts,
     role_map,
 )
-from hds.files import DeviceNameError, FileLock, LockInfo, check_new_file, disk_message
+from hds.file_names import windows_unfit_message
+from hds.files import (
+    DeviceNameError,
+    FileLock,
+    LockInfo,
+    check_new_file,
+    disk_message,
+    same_file,
+)
+from hds.gui import crash_copies, tool_import_gui, untitled, window_base
 from hds.gui import strings as S
-from hds.gui import tool_import_gui, untitled, window_base
 from hds.gui.a11y import name_controls, plural, status_hushed
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
@@ -69,7 +76,7 @@ OPEN_FILTER = S.OPEN_FILTER  # File > Open: a harness or the block diagram of a 
 
 Answer = Literal["save", "discard", "cancel"]
 
-RestoreAnswer = Literal["restore", "delete", "keep"]
+RestoreAnswer = crash_copies.RestoreAnswer
 
 
 class FileCommands(WindowBase):
@@ -162,20 +169,9 @@ class FileCommands(WindowBase):
 
     def autosave_now(self) -> bool:
         """Write the autosave copy of work that is not saved: next to the file, or, for a
-        harness without a file name, in the settings folder (`hds.gui.untitled`, D16). Returns
-        True when a copy was written."""
-        if self.store.path is not None:
-            self.untitled.drop()
-            return self.store.write_autosave()
-        if self.store.is_saved or not self.store.has_work:
-            self.untitled.drop()
-            return False
-        try:
-            self.untitled.write(self.store.doc)
-        except OSError as exc:
-            self.show_message(S.NO_AUTOSAVE.format(error=disk_message(exc, self.untitled.yml)))
-            return False
-        return True
+        harness without a file name, a read-only file or a file whose kept copy waits, in the
+        settings folder (`hds.gui.untitled`, D16, E2E-H-07). True when a copy was written."""
+        return crash_copies.autosave_now(self)
 
     def _update_kept(self) -> list[untitled.Kept]:
         copies = untitled.kept_copies()
@@ -497,8 +493,8 @@ class FileCommands(WindowBase):
         anyway; False when the person cancels; None without lock files."""
         if not window_base.LOCK_FILES:
             return None
-        if self.lock is not None and self.lock.path == path:
-            return self.lock
+        if self.lock is not None and same_file(self.lock.path, path):
+            return self.lock  # also by another spelling of the path (E2E-H-13)
         lock = FileLock(path)
         holder = lock.holder()
         if holder is not None and not self.ask_locked(path, holder):
@@ -553,6 +549,8 @@ class FileCommands(WindowBase):
         lose = S.RELOAD_LOSES if not self.store.is_saved else ""
         yml, meta = self._changed_files(path)
         text = S.RELOAD_BOTH_TEXT if yml and meta else S.RELOAD_SIDECAR_TEXT if meta else ""
+        if meta and not yml and not meta_path_for(path).exists():  # removed, not changed (H-11)
+            text = S.RELOAD_SIDECAR_GONE_TEXT
         mp = meta_path_for(path).name
         box.setText(
             text.format(name=path.name, meta=mp, lose=lose)
@@ -614,44 +612,14 @@ class FileCommands(WindowBase):
         versions = ", ".join(c.version for c in rows)
         return S.TOOK_NEW_CHANGES.format(meta=meta_path_for(path).name, rows=versions)
 
-    def ask_restore(self, path: Path, when: str) -> RestoreAnswer:
-        """What to do with the autosave copy of `path`."""
-        box = MessageBox(self)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(S.AUTOSAVE_TITLE)
-        box.setText(S.AUTOSAVE_TEXT.format(name=path.name, when=when))
-        restore = box.addButton(S.RESTORE, QMessageBox.ButtonRole.AcceptRole)
-        delete = box.addButton(S.DELETE_COPY, QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton(S.NOT_NOW, QMessageBox.ButtonRole.RejectRole)
-        name_controls(box)
-        box.exec()
-        if box.clickedButton() is restore:
-            return "restore"
-        return "delete" if box.clickedButton() is delete else "keep"
+    def ask_restore(self, path: Path, when: str, newer: str = "") -> RestoreAnswer:
+        """What to do with the autosave copy of `path`; `newer`: when the file on disk changed
+        after the copy was made (E2E-H-02)."""
+        return crash_copies.ask_restore(self, path, when, newer)
 
     def offer_autosave(self) -> bool:
         """Offer the autosave copy of the open file. True when it was restored."""
-        path = self.store.path
-        files = self.store.autosave_files()
-        if path is None or files is None:
-            return False
-        try:
-            doc = self.store.read_autosave()
-        except OPEN_ERRORS as exc:
-            self.show_message(S.AUTOSAVE_UNREADABLE.format(name=files[0].name, error=exc))
-            return False
-        if doc is None:
-            return False
-        when = datetime.fromtimestamp(files[0].stat().st_mtime).strftime("%Y-%m-%d %H:%M")
-        answer = self.ask_restore(path, when)
-        if answer == "restore":
-            self.store.restore(doc)
-            self.show_message(S.RESTORED.format(name=path.name))
-            return True
-        if answer == "delete":
-            self.store.drop_autosave()
-            self.show_message(S.DELETED_AUTOSAVE.format(name=path.name))
-        return False
+        return crash_copies.offer_autosave(self)
 
     def check_disk(self) -> bool:
         """Ask to reload when the open file changed on disk. True when it was reloaded."""
@@ -676,8 +644,8 @@ class FileCommands(WindowBase):
             try:
                 self.store.reload()
             except OPEN_ERRORS as exc:
-                self.store.accept_disk()
-                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+                self.store.accept_disk(unread=True)  # Save still asks (E2E-H-11)
+                self.show_error(S.CANNOT_RELOAD_KEPT.format(name=path.name, error=exc))
                 return False
             self.show_message(S.RELOADED.format(name=path.name))
             return True
@@ -698,6 +666,7 @@ class FileCommands(WindowBase):
             return self.save_as()
         path, store = self.store.path, self.store
         if store.is_saved and store.as_read and not store.carry and not store.disk_changed():
+            # (a failed reload or an older restored copy clears `as_read`: those save, and ask)
             held = self.inspector.held_refusals()
             self.show_message(nothing_to_save(path, store, self.wires.waiting_rows(), held))
             return True
@@ -730,6 +699,10 @@ class FileCommands(WindowBase):
                 return False
             path = chosen
         p = Path(path)
+        unfit = windows_unfit_message(p.name)  # a:b.yml, trailing.yml. (E2E-H-18)
+        if unfit is not None:
+            self.show_error(S.CANNOT_SAVE.format(name=p.name, error=unfit))
+            return False
         added = p.suffix.lower() not in (".yml", ".yaml")
         if added:
             p = p.with_name(p.name + ".yml")
@@ -752,7 +725,7 @@ class FileCommands(WindowBase):
         if path == self.store.path:
             if self.store.disk_changed():
                 took = self.take_new_changes()  # rows added by `changes --add` stay (HF8-07)
-            if self.store.disk_changed():
+            if self.store.disk_changed() or self.store.disk_unasked():
                 words = self._changed_words(path)
                 if not self.ask_overwrite(path):
                     self.show_message(S.NOT_SAVED_CHANGED.format(name=words))
@@ -776,10 +749,13 @@ class FileCommands(WindowBase):
         self.untitled.drop()  # the work has a file name now
         self.recent.add(path)
         switched = ""
-        if moved and (self.config_dir is None or before is None):
-            # the config folder of the new place (D7); a harness that had no file yet (an
-            # import, a new harness) takes the one next to its first file (HF2-07)
-            folder = self.config_next_to(path)
+        if moved and before is None and self.config_next_to(path) != self.config_dir:
+            # a harness that had no file yet (an import, a new harness) takes the config of its
+            # first file, or none, as a reopen gives it (HF2-07, E2E-H-06)
+            self.set_config_dir(self.config_next_to(path))
+            switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
+        elif moved and self.config_dir is None:
+            folder = self.config_next_to(path)  # the config folder of the new place (D7)
             if folder is not None:
                 self.set_config_dir(folder)
         elif moved and self.config_next_to(path) != self.config_next_to(before or path):
@@ -820,6 +796,7 @@ class FileCommands(WindowBase):
             return  # a harness without a file name: no other sidecar can name it
         if any(v == old for v in carry.values()):  # the person said yes before: it follows
             self.store.carry = project_rename.follow(carry, old, new)
+            self.store.mark_carried(old, new)  # Undo carries it back too (E2E-H-05)
             return
         try:
             plan = project_rename.plan_connector(path.parent, path.stem, old, new)
@@ -834,6 +811,7 @@ class FileCommands(WindowBase):
             self.show_message(S.CARRY_CANCELLED.format(old=old))
         elif answer:
             self.store.carry = project_rename.follow(carry, old, new)
+            self.store.mark_carried(old, new)
             self.show_message(S.CARRY_ON_SAVE.format(files=files_text(plan.files), name=path.name))
         else:
             self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
@@ -895,7 +873,7 @@ class FileCommands(WindowBase):
             try:
                 self.store.reload()
             except OPEN_ERRORS as exc:
-                self.store.accept_disk()
+                self.store.accept_disk(unread=True)  # Save still asks (E2E-H-11)
                 self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
                 return
             self.show_message(S.CARRY_FOLLOWED.format(name=path.name))

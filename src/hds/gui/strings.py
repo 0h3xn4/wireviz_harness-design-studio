@@ -625,6 +625,28 @@ AUTOSAVE_TEXT: Final = (
 RESTORE: Final = "Restore"
 DELETE_COPY: Final = "Delete the copy"
 NOT_NOW: Final = "Not now"
+# E2E-H-01, -02, -03, -11 (the safety of unsaved harness work)
+AUTOSAVE_OLDER_TEXT: Final = (
+    "An autosave copy of {name} from {when} holds changes that were not saved. {name} changed "
+    "on disk after this copy was made (last written {newer}). Restore puts the copy in place of "
+    "those later changes; Save then asks before it writes over them. Restore it?"
+)
+RESTORED_OLDER: Final = (
+    "Restored the autosave copy of {name}. It is older than the file on disk: Save asks before "
+    "it writes over the later changes."
+)
+KEPT_AUTOSAVE: Final = "Kept the autosave copy of {name}. Opening {name} again offers it."
+CANNOT_RELOAD_KEPT: Final = (
+    "Cannot reload {name}. Your version stays open; Save asks before it writes over the file "
+    "on disk. The error: {error}"
+)
+RELOAD_SIDECAR_GONE_TEXT: Final = (
+    "{meta} was removed from the disk: the change register and other details of {name} are no "
+    "longer there. The wiring in {name} did not change. Reload {name} without them?{lose}"
+)
+TYPES_FOLLOWED_OPEN: Final = (
+    "{name}: the rename is in your unsaved work too; your edits and Undo stay. Save to keep it."
+)
 DELETE_PINS_TITLE: Final = "Delete pins"
 DELETE_PINS_TEXT: Final = "Pins {names} have {wires}. Delete the pins and their wires?"
 DELETE_PINS_AND_WIRES: Final = "Delete pins and wires"

@@ -975,6 +975,11 @@ IO: dict[str, tuple[str, str]] = {
         "the config folder, library and block diagram of the folder of the selected file",
         "The home screen on the empty Harness tab: the rows that open the last work",
     ),
+    "hds.gui.crash_copies": (
+        "The open harness, its autosave copy and the record of the file state it was made from",
+        "The copy of unsaved work (next to the file or in the settings folder); the offer of a "
+        "copy at open, which says when the file is newer",
+    ),
     "hds.gui.untitled": (
         "The document of a harness without a file name",
         "Its autosave copy in the settings folder; the kept copies the start card offers",

@@ -472,15 +472,24 @@ class DialogCommands(EditCommands):
     def types_written(self) -> None:
         """The types of the project changed (`config/types.json`, maybe sidecars, the diagram):
         read the types, the open harness and the block diagram of the System tab again."""
-        self.load_parts()
-        self.inspector.rebuild()
         path = self.store.path
         if path is not None and self.store.disk_changed():
-            try:
-                self.store.reload()
-            except OPEN_ERRORS as exc:
-                self.store.accept_disk()
-                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+            # the rename wrote the sidecar: its values go into the open work, under the unsaved
+            # edits, which stay (E2E-H-03: a reload dropped them and Undo, without a word)
+            saved = self.store.is_saved
+            if self.store.follow_sidecar():
+                if not saved:
+                    self.show_message(S.TYPES_FOLLOWED_OPEN.format(name=path.name))
+            elif not saved:
+                self.check_disk()  # the .yml changed too: the person chooses
+            else:
+                try:
+                    self.store.reload()
+                except OPEN_ERRORS as exc:
+                    self.store.accept_disk(unread=True)  # Save still asks (E2E-H-11)
+                    self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+        self.load_parts()  # after the sidecar: a renamed harness kind picks its files
+        self.inspector.rebuild()
         if self.system.editor is not None:
             self.system.editor.types_changed()
         self._check_again()
