@@ -90,6 +90,7 @@ class GoToWarm(QObject):
         if job.working.is_set() and not job.done.is_set():
             with window_needs_low():  # it gives way to no other worker meanwhile
                 job.done.wait()
+        job.off = True  # taken by Go to… (one that worked is done now)
 
     def shut(self) -> None:
         """The window closes: call the job off and wait for the pool."""
