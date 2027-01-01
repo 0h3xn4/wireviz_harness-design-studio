@@ -233,19 +233,46 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
 
 
 def status_text(e: EditorBase) -> str | None:
-    """The status counts of the links of the head ("380 done, 20 open, 0 with a problem"), None
-    while there is no status or it is worked out again (after a save, PR919-02)."""
+    """The status counts of the links for the head, as short pairs with the number last (VIS10-19):
+    "links built 380 of 400", with the links started and those with a problem when there are
+    some ("links built 14 of 16 · 1 with a problem"); None while there is no status or it is
+    worked out again (after a save, PR919-02). The open count is in the tooltip
+    (`status_whole`)."""
+    counts = _status_counts(e)
+    if counts is None:
+        return None
+    done, opened, started, bad = counts
+    parts = [S.BLK_HEAD_BUILT.format(done=done, total=done + opened + started)]
+    if started:  # harnesses with no wire yet are not done (HF5-02)
+        parts.append(S.BLK_HEAD_STARTED.format(n=started))
+    if bad:
+        parts.append(S.BLK_HEAD_PROBLEMS.format(n=bad))
+    return " · ".join(parts)
+
+
+def status_whole(e: EditorBase) -> str | None:
+    """The status counts of the links in one sentence, for the tooltip of the head: "380 done,
+    20 open, 0 with a problem"; None as `status_text`."""
+    counts = _status_counts(e)
+    if counts is None:
+        return None
+    done, opened, started, bad = counts
+    if started:
+        return S.BLK_STATUS_COUNTS_STARTED.format(
+            done=done, started=started, open=opened, problems=bad
+        )
+    return S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
+
+
+def _status_counts(e: EditorBase) -> tuple[int, int, int, int] | None:
+    """(done, open, started, with a problem) of the links that Show shows; None as
+    `status_text`."""
     if e.verification is None or e.reading_harnesses():
         return None
     model = e.model()
     done, opened = e.verification.counts(model or None)
     started = e.verification.started(model or None)
-    bad = e.verification.problems(model or None)
-    if started:  # harnesses with no wire yet are not done (HF5-02)
-        return S.BLK_STATUS_COUNTS_STARTED.format(
-            done=done, started=started, open=opened, problems=bad
-        )
-    return S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
+    return done, opened, started, e.verification.problems(model or None)
 
 
 def head_text(e: EditorBase) -> str:
@@ -301,7 +328,7 @@ def say_status_in(e: EditorBase, since: float | None) -> None:
     `since` (`time.monotonic`, the start of the reading after an opening): a screen reader user
     with the focus on the drawing heard nothing of it and read a link's status before it was in
     (LAG3-08). A quick reading says nothing: the status is there before anyone reads it."""
-    status = status_text(e)
+    status = status_whole(e)
     if since is None or status is None or time.monotonic() - since < STATUS_SAID_AFTER_S:
         return
     announce(e.window(), S.SYS_STATUS_IN.format(status=status))
