@@ -41,15 +41,17 @@ def test_two_d_type_rows_are_staggered_by_half_a_pitch_and_centred() -> None:
 
 
 def test_rows_of_the_same_length_are_offset_by_half_a_pitch_each() -> None:
-    face = face_places(parse_rows("1:5 / 6:10 / 11:15"))  # a high-density D-type
-    assert [xy(face, p)[0] for p in ("1", "6", "11")] == [0.0, 0.5, 0.0]
+    # a high-density D-sub (MIL-DTL-24308 arrangement 2): row 2 half a pitch LEFT of row 1
+    face = face_places(parse_rows("1:5 / 6:10 / 11:15"))
+    assert [xy(face, p)[0] for p in ("1", "6", "11")] == [0.5, 0.0, 0.5]
     assert face.width == 4.5
 
 
 def test_a_shorter_row_three_rows_down_keeps_the_stagger() -> None:
+    # DB-44 HD: row 3 starts under pin 1, not under pin 2 (VAL3-04)
     face = face_places(parse_rows("1:15 / 16:30 / 31:44"))
     firsts = [xy(face, p)[0] for p in ("1", "16", "31")]
-    assert [b - a for a, b in zip(firsts, firsts[1:], strict=False)] == [0.5, 0.5]
+    assert [b - a for a, b in zip(firsts, firsts[1:], strict=False)] == [-0.5, 0.5]
 
 
 def test_a_single_row_is_a_line() -> None:

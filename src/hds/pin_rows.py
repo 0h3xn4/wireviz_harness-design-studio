@@ -235,7 +235,11 @@ def face_gap(
     the pin list). Rows are taken as centred on each other: in a row of n places, with L the
     places of the longest row, place i sits at x = i + (L - n) / 2. Two pins of rows next to each
     other are neighbours when their x differ by 1 or less (the pin straight across and the
-    diagonal pins)."""
+    diagonal pins). For two rows of the same length (or two pins apart) this is wider than the
+    face that `hds.pin_face` draws, where the lower row sits half a pitch to the left (the
+    high-density D-sub of MIL-DTL-24308, VAL3-04): it also takes the pin half a pitch beyond the
+    real neighbour on the right, so a pair of real neighbours is never missed
+    (`tests/test_pin_face_mil24308.py`)."""
     ra, rb = layout.row_of(a), layout.row_of(b)
     if ra is None or rb is None:
         return None
