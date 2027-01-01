@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import field_help, name_controls, status_hushed
+from hds.gui.a11y import field_help, name_controls, set_text, status_hushed
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, NoteLabel, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
@@ -242,7 +242,7 @@ class ProjectReportDialog(Dialog):
 
     def _busy(self, on: bool, folder: Path | None = None) -> None:
         self.write_button.setEnabled(not on)
-        self.write_button.setText(S.REPORT_BUSY if on else S.REPORT_WRITE)
+        set_text(self.write_button, S.REPORT_BUSY if on else S.REPORT_WRITE)  # VAL3-11
         self.folder.setEnabled(not on)
         if on:
             self.setCursor(Qt.CursorShape.BusyCursor)
