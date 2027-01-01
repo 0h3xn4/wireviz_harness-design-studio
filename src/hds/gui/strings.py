@@ -3540,6 +3540,21 @@ BLK_EXPORT_ICON_TEXT: Final = "Export"
 BLK_LINK_TYPE: Final = "Type of a new link"
 BLK_PANEL: Final = "Properties"
 BLK_NAME: Final = "Name"
+# the id of a link in its Properties (REC-09)
+BLK_LINK_ID: Final = "ID"
+BLK_LINK_ID_TIP: Final = (
+    "The id of the link, as the lists, the ICD and the harness sidecars (harness.implements)"
+    " name it. A new link gets the next free IF-n; type another id to keep the ids of an ICD"
+    " after a redraw or to correct one. The harnesses that name the old id change with it when"
+    " you say so."
+)
+BLK_LINK_ID_DONE: Final = "{old} is now {new}."
+# the new id is one that harnesses name although the diagram had no such link (HF5-11)
+BLK_LINK_ID_TIED: Final = (
+    "{harnesses} name {new} in harness.implements: they build this link now (Check shows"
+    " whether they join its blocks)."
+)
+BLK_LINK_ID_CANCELLED: Final = "Cancelled: the link keeps the id {old}; nothing was written."
 BLK_TYPE: Final = "Type"
 BLK_TYPE_TIP: Final = (
     "The shipped types and those of the project (config/types.json). Add, rename or remove a "
@@ -3759,6 +3774,11 @@ BLK_LINK_HINT: Final = (
 )
 BLK_LINKED: Final = "Added {id} between {a} and {b}: give it a name and a type."
 BLK_UNDO_ADD: Final = "Add {name}"
+# a new empty frame landed inside the frame under the middle of the view (REC-13)
+BLK_FRAME_INSIDE: Final = (
+    "Added {name} inside {parent} (the frame in the middle of the view). For a frame at the top"
+    " of the diagram, choose " + BLK_TOP + " under " + BLK_PARENT + " in the Properties."
+)
 BLK_UNDO_ADD_LINKED: Final = "Add {name} linked to {block}"
 BLK_ADDED_LINKED: Final = "Added {name} and its link {id} to {block} (Ctrl+Z to undo): name it."
 BLK_UNDO_LINK: Final = "Add interface {id}"
@@ -5159,6 +5179,10 @@ CARRY_WHY_PORT: Final = (
 CARRY_WHY_INTERFACE: Final = (
     "If they keep the old name, the System tab shows the link as not built (its harnesses give "
     "another interface name). The connector library is not changed."
+)
+CARRY_WHY_LINK_ID: Final = (
+    "If they keep the old id, they name a link that the diagram no longer has: the System tab"
+    " shows the link as not built and Check reports those harnesses (interface-tie)."
 )
 CARRY_IF_SHARED: Final = (
     "{files} still give {old}: each is tied to another link of that name too. Change its "
