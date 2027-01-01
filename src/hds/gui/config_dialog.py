@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.drc.parts import ImportResult, import_parts
+from hds.gui import config_parts_view as views
 from hds.gui import strings as S
 from hds.gui.a11y import field_help, name_controls, tab_readable
 from hds.gui.config_parts_view import FamilyPickDialog, import_summary, library_text
@@ -267,15 +268,23 @@ class ConfigDialog(Dialog):
         self.show_value()
 
     def present(self) -> None:
-        if self.current is not None:  # the folder in use now, not the one of the last time
-            folder = self.current()
-            proposed = folder is None and self.proposal() is not None
-            if proposed:  # REC-03: config next to the harnesses, not an empty field
-                folder = self.proposal()
-            self.folder.edit.setText(str(folder) if folder is not None else "")
-            self.outcome.setText(S.CONFIG_PROPOSED.format(folder=folder) if proposed else "")
-            self.show_value()
+        self.retarget()
         super().present()
+
+    def retarget(self, note: str = "") -> None:
+        """Show the config folder in use now, else the proposed one, with `note` first; also
+        when the project changes while the window is open (V645-R-02)."""
+        if self.current is None:
+            return
+        folder = self.current()
+        proposed = folder is None and self.proposal() is not None
+        if proposed:  # REC-03: config next to the harnesses, not an empty field
+            folder = self.proposal()
+        self.folder.edit.setText(str(folder) if folder is not None else "")
+        outcome = S.CONFIG_PROPOSED.format(folder=folder) if proposed else ""
+        # a config that cannot be read shows at once, not after a value (V645-R-06)
+        self.outcome.setText(" ".join(t for t in (note, outcome, views.unread_config(folder)) if t))
+        self.show_value()
 
     def proposal(self) -> Path | None:
         """The config folder of the project: `config` in the project folder (None: no project
@@ -391,16 +400,21 @@ class ConfigDialog(Dialog):
         the person says so (a typing mistake must not make a folder), and a folder that the
         Workbench would not find again is written only when the person says so (REC-03).
 
-        A kind folder typed or chosen in the field (`config/kinds/Bench`) becomes its config
-        folder with the kind chosen in the kind list, when it is a kind of the project (also
-        in another case: `kinds/bench` for Bench); any other folder in `kinds` is refused, as
-        it stops the config of every harness from loading (REC-01, REC-02)."""
+        A kind folder (`config/kinds/Bench`) becomes its config folder with the kind chosen,
+        when it is a kind of the project (`kinds/bench` for Bench too); any other folder in
+        `kinds`, or in a kind folder, is refused: it stops the config of every harness from
+        loading (REC-01, REC-02, V645-R-01). `kinds` itself becomes its config folder."""
         from hds.config import kind_folder_problem, kind_of_folder, matching_kind
 
         folder = self.folder.folder()
         if folder is None:
             self.outcome.setText(S.CHOOSE_A_FOLDER)
             return None
+        if (inside := views.kinds_case(folder, self.chosen_kind())) is not None:
+            self.outcome.setText(inside[1])
+            if inside[0] is None:
+                return None
+            self.folder.edit.setText(str(folder := inside[0]))
         found = kind_of_folder(folder)
         if found is not None:
             config_dir, name = found

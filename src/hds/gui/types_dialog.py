@@ -72,7 +72,7 @@ from hds.block_icons import (
     team_pictures,
 )
 from hds.gui import strings as S
-from hds.gui.a11y import TypedCount, name_controls, refill_rows
+from hds.gui.a11y import TypedCount, name_controls, refill_rows, wrapped_tip
 from hds.gui.block_fields import FieldsDialog
 from hds.gui.dialogs import (
     Dialog,
@@ -775,6 +775,23 @@ class TypesDialog(Dialog):
     # ---- showing -----------------------------------------------------------------------------
     def current_section(self) -> str:
         return str(self.section.currentData())
+
+    def follow_project(self, folder: Path, config_dir: Path) -> bool:
+        """Show the types of the project folder `folder` (config folder `config_dir`): the
+        open harness was saved into it, or opened from it, while the window was open, and a
+        change wrote into the old project (V645-R-02). A prefix typed and not set yet keeps the
+        window on its project (HF7-07), and the window says so. True when it follows."""
+        if Path(folder) == self.folder and Path(config_dir) == self.config_dir:
+            return True
+        if self.typed_prefixes():
+            self.outcome.setText(S.TYPES_OTHER_PROJECT.format(project=folder, folder=self.folder))
+            return False
+        self.folder, self.config_dir = Path(folder), Path(config_dir)
+        if self.header is not None and self.header.help is not None:
+            wrapped_tip(self.header.help, S.TYPES_MORE.format(config=self.config_dir))
+        self.outcome.setText(S.TYPES_PROJECT_CHANGED.format(project=folder))
+        self.reload()  # a types.json that cannot be read says so instead
+        return True
 
     def reload(self) -> None:
         """Read the types again. A prefix typed and not set yet stays in its field: another
