@@ -126,7 +126,7 @@ class Inspector(InspectorSections):
         # a label in the middle of its field, on the line of its text (it sat 2 to 3 px above
         # it: VIS10-08)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.part_note = None
+        self.part_notes = {}
         self.implements_note = None
         self.diagram_button = None
         self.logo_button = None
@@ -141,14 +141,17 @@ class Inspector(InspectorSections):
         self.pin_panel = None
         self.face_panel = None
         self.accessories = None
+        self.bom_items = None
         self.harness_rows = None
         specs = self._title_and_fields()
         # the area is a Tab stop of its own: it says what the fields below are for (A11Y2-12)
         self.scroll_area.setAccessibleDescription(self.title.text())
         self.title.setText(breakable(self.title.text()))  # a long name wraps in the panel
         heading = bool(specs) and self._kind != "harness"  # the harness: the hint stays
-        kind = {"conn": "connector", "wire": "wire"}.get(self._kind, "")
-        self._part_list = parts_for(self.parts(), kind) if kind else {}
+        kind = {"conn": "connector", "wire": "wire", "cable": "shield"}.get(self._kind, "")
+        parts = self.parts() if kind else {}
+        key = "shield_part_id" if self._kind == "cable" else "part_id"
+        self._part_lists = {key: parts_for(parts, kind)} if kind else {}
         mark(self.title, "muted", not heading)
         self.title.setFont(
             current_theme().font("section" if heading else "base", weight=600 if heading else 400)

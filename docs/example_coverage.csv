@@ -18,9 +18,9 @@ wireviz:connectors.*.notes,flatsat/W204.yml,"Inspector, select a connector: Note
 wireviz:connectors.*.pins,flatsat/W101.yml,the pin table of a connector (Inspector: Pins…): add or delete rows,
 wireviz:connectors.*.pinlabels,flatsat/W101.yml,the pin table of a connector: the column Signal,
 wireviz:connectors.*.style,flatsat/W206.yml,Insert > Add splice (SP1),
-wireviz:cables,flatsat/W101.yml,Insert > Wire; Insert > Group into one cable / Group into a bundle,
+wireviz:cables,flatsat/W101.yml,"Insert > Wire; Insert > Group into one cable / Group into a bundle; Inspector, select a cable: Name (names or renames it: W1, C1)",
 wireviz:cables.*.type,flatsat/W101.yml,"Inspector, select a cable: Type",
-wireviz:cables.*.category,flatsat/W101.yml,Insert > Group into a bundle,
+wireviz:cables.*.category,flatsat/W101.yml,"Insert > Group into a bundle (also of one wire: W206 W2, a one-wire bundle under its own name)",
 wireviz:cables.*.pn,flatsat/W101.yml,"Inspector, select a cable: BOM part number (a bundle: one per wire, A, B)",
 wireviz:cables.*.manufacturer,flatsat/W101.yml,"Inspector, select a cable: BOM manufacturer",
 wireviz:cables.*.mpn,flatsat/W101.yml,"Inspector, select a cable: BOM manufacturer part number",
@@ -34,7 +34,7 @@ wireviz:cables.*.additional_components,flatsat/W207.yml,"Inspector, select a cab
 wireviz:connections,flatsat/W101.yml,"Insert > Wire, Connect pins…, Connect by signal names…, or drag from pin to pin on the Harness tab; the Wires tab",wires --import
 meta:harness,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness),
 meta:harness.label,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Label,
-meta:harness.kind,flatsat/W201.meta.yaml,"Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json); System tab: Highlight > Harness kind > Bench lights the bench set-up (the 6 links that W201 to W207 build and their blocks, the rest faint)",blocks export flatsat -o out --pdf --highlight kind:Bench
+meta:harness.kind,flatsat/W201.meta.yaml,"Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json; Add… at the end of the list opens Design > Types of the project… at Harness kinds); System tab: Highlight > Harness kind > Bench lights the bench set-up (the 6 links that W201 to W207 build and their blocks, the rest faint)",blocks export flatsat -o out --pdf --highlight kind:Bench
 meta:harness.implements,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): Implements; or System tab: select a link, New harness… / Implement in open harness",
 meta:harness.reqs,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Requirements,
 meta:harness.fields,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): one row per own field of its kind (Serial number, Cable maker; W201: Mass measured [g])",
@@ -68,7 +68,7 @@ meta:connectors.*.checked_sha256,flatsat/W101.meta.yaml,"Inspector, select a con
 meta:connectors.*.label,flatsat/W201.meta.yaml,"Inspector, select a connector: Label (the bench connectors: EGSE ...)",
 meta:connectors.*.reqs,flatsat/W204.meta.yaml,"Inspector, select a connector: Requirements (P2)",
 meta:connectors.*.joint,flatsat/W201.meta.yaml,"Insert > Add solder joint… (S1), or Treat as solder joint in the menu of a connector",
-meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector: Pigtail code (OBC J2: MIL-STD-681), or from the device in the library (Insert > Devices…); Apply pigtail colours in the Inspector or the menu of the connector; a new wire on a pin takes the colour of the pin",wires --import
+meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector: Pigtail code (OBC J2: MIL-STD-681), or from the device in the library (Insert > Devices…, New device… or Edit device…: the column Pigtail code); Apply pigtail colours in the Inspector or the menu of the connector; a new wire on a pin takes the colour of the pin",wires --import
 meta:connectors.*.pigtail_length,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail lead length (ADCS J2: 150 mm); the Pigtail lead columns of the plan print it after each lead colour and the pigtail table of the sheet Notes after the connector",
 meta:connectors.*.pigtail_splice,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail leads spliced (ADCS J2); the harness sheet of the plan then has the columns Pigtail lead next to each Color, and Apply pigtail colours keeps the wire colours",
 meta:connectors.*.plan_side,flatsat/W201.meta.yaml,"Inspector, select a connector: Plan side (SAS_OUT: near); the near end is the left of View > Connection overview and the near blocks of the harness sheet of the plan",
@@ -77,8 +77,8 @@ meta:pins.*.*.direction,flatsat/W107.meta.yaml,"Inspector, select a pin (or the 
 meta:pins.*.*.description,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Description (SAS_OUT 2)",
 meta:pins.*.*.notes,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Notes (SAS_OUT 2)",
 meta:pins.*.*.shared,flatsat/W204.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Shared (SCOE_J1 7 feeds two pins)",
-meta:pins.*.*.termination,flatsat/W206.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Termination (a project's own one: IDC, ferrule); a splice: its Termination",
-meta:wires,flatsat/W101.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Part, Label, EMC class, Strip A, Strip B, Twisted group, Requirements, Note",
+meta:pins.*.*.termination,flatsat/W206.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Termination (a project's own one: IDC, ferrule; Add… at the end of the list opens Design > Types of the project… at Pin terminations); a splice: its Termination",
+meta:wires,flatsat/W101.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Part, Label, EMC class, Strip A, Strip B, Twisted group, Requirements, Note; the shield (row s): select the cable, Shield part",
 meta:wires.*.*.note,flatsat/W201.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Note (W1 2, the sense wire)",
 meta:wires.*.*.reqs,flatsat/W104.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Requirements",
 meta:wires.*.*.shield_end_a,flatsat/W104.meta.yaml,"Inspector, select a cable: Shield end A",

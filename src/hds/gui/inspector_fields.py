@@ -29,7 +29,7 @@ from hds.meta import (
     WireMeta,
     interface_names,
 )
-from hds.yaml_writer import SHIELD_FIELDS, DocError, HarnessDoc
+from hds.yaml_writer import SHIELD_FIELDS, SHIELD_PART, DocError, HarnessDoc, check_colour
 
 CHOICES: dict[str, tuple[str, ...]] = {
     "direction": DIRECTIONS,
@@ -43,6 +43,15 @@ AUTO = S.AUTO
 YES_NO = (S.YES, S.NO)
 TRUE_WORDS = ("true", "yes")
 FALSE_WORDS = ("false", "no")
+#: The item data of the last entry of the Termination and Harness kind lists: "Add… (Types of
+#: the project)" opens the Types window at that list (REC-17); it is no value.
+ADD_TYPE = "\x00add-type"
+#: The section of the Types window that each such list comes from.
+TYPE_SECTIONS = {
+    "termination": "terminations",
+    "splice_termination": "terminations",
+    "harness_kind": "harness_kinds",
+}
 #: The text of each harness kind in its choice box.
 KIND_TEXTS = {k: S.KIND_ITEM.format(kind=k, name=KIND_NAMES[k]) for k in KINDS}
 
@@ -134,12 +143,26 @@ def _meta_fields(cls: type) -> list[Field]:
 # The WireViz part fields of a connector and of a cable (the drawing and the BOM): field key ->
 # WireViz key. The sidecar has its own `manufacturer` and `part_id` (G1: an example is made in
 # the Workbench, every field of it).
-PART_KEYS = {"bom_pn": "pn", "bom_manufacturer": "manufacturer", "bom_mpn": "mpn"}
+# `supplier` and `spn` are the supplier and its part number (REC-12, the fields the cable maker
+# reads).
+PART_KEYS = {
+    "bom_pn": "pn",
+    "bom_manufacturer": "manufacturer",
+    "bom_mpn": "mpn",
+    "bom_supplier": "supplier",
+    "bom_spn": "spn",
+}
+# The other WireViz fields of a connector or a cable that the Inspector edits (REC-12): field key
+# -> WireViz key. `color` is the colour of the connector body or the cable jacket that WireViz
+# draws beside the name; `notes` of a cable are drawn below it.
+BODY_KEYS = {"body_colour": "color"}
+CABLE_TEXT_KEYS = {"cable_notes": "notes"}
 CONNECTOR_FIELDS = [
     Field("id"),
     Field("type"),
     Field("subtype"),
     *(Field(k) for k in PART_KEYS),
+    *(Field(k) for k in BODY_KEYS),
     Field("connector_notes"),  # the WireViz `notes` of the connector
     *(f for f in _meta_fields(ConnectorMeta) if f.key not in ("joint", "library_sections")),
 ]
@@ -156,9 +179,13 @@ WIRE_FIELDS = [
     *_meta_fields(WireMeta),
 ]
 CABLE_FIELDS = [
+    Field("cable_id"),  # its name (REC-11)
     Field("cable_type"),
     *(Field(k, listed=True) for k in PART_KEYS),  # a bundle: one value for each wire, "A, B"
+    *(Field(k) for k in BODY_KEYS),
+    *(Field(k) for k in CABLE_TEXT_KEYS),
     Field("shield", YES_NO),
+    Field("shield_part_id"),  # the sidecar part of the shield itself (REC-10)
     *(Field(k) for k in SHIELD_FIELDS),
 ]
 # The fields of a wire that belong to its whole cable (WireViz `gauge` and `length`).
@@ -208,7 +235,11 @@ FIELD_TIPS = {
     "shared": S.SHARED_TIP,
     "connector_notes": S.CONNECTOR_NOTES_TIP,
     **{k: S.BOM_PART_TIP for k in PART_KEYS},
+    "body_colour": S.BODY_COLOUR_TIP,
+    "cable_id": S.CABLE_ID_TIP,
     "cable_type": S.CABLE_TYPE_TIP,
+    "cable_notes": S.CABLE_NOTES_TIP,
+    "shield_part_id": S.SHIELD_PART_TIP,
     "reqs": S.REQS_TIP,
     "harness_reqs": S.REQS_TIP,
     "pigtail": S.PIGTAIL_TIP,
@@ -304,6 +335,8 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
         doc.set_connector(cid, **{key: value})
     elif key in PART_KEYS:
         doc.set_connector(cid, **{PART_KEYS[key]: value})
+    elif key in BODY_KEYS:
+        doc.set_connector(cid, **{BODY_KEYS[key]: _colour(value)})
     elif key == "connector_notes":
         doc.set_connector_notes(cid, value)
     elif key == "splice_termination":
@@ -326,8 +359,24 @@ def _edit_wire(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
     doc.set_wire(t[1], int(t[2]), **{key: value})
 
 
+def _colour(value: Any) -> str | None:
+    """A typed colour of a connector body or a cable jacket as WireViz reads it (`bk` -> `BK`);
+    `DocError` for a text that is no colour code."""
+    return None if value is None else check_colour(str(value))
+
+
 def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
-    if key == "shield":
+    if key == "cable_id":
+        if value is None:
+            raise DocError(S.NAME_THE_CABLE)
+        doc.rename_cable(t[1], value)
+    elif key in BODY_KEYS:
+        doc.set_cable(t[1], **{BODY_KEYS[key]: _colour(value)})
+    elif key in CABLE_TEXT_KEYS:
+        doc.set_cable(t[1], **{CABLE_TEXT_KEYS[key]: value})
+    elif key == "shield_part_id":
+        doc.set_shield_meta(t[1], SHIELD_PART, value)
+    elif key == "shield":
         doc.set_shield(t[1], value == S.YES)
     elif key == "cable_type":
         doc.set_cable(t[1], type=value)

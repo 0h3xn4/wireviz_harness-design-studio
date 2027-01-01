@@ -74,12 +74,15 @@ def place_new(doc: HarnessDoc, cid: str) -> None:
 
 
 # ---- parts of a reviewed parts.json ------------------------------------------------------------
-PART_KINDS = {"connector": ("connector",), "wire": ("wire", "cable")}
+# the words of a part category that fit each kind of part (a shield: the braid or foil of a
+# cable, REC-10)
+PART_KINDS = {"connector": ("connector",), "wire": ("wire", "cable"), "shield": ("shield",)}
 
 
 def parts_for(parts: dict[str, dict[str, Any]], kind: str) -> dict[str, dict[str, Any]]:
-    """The parts that can be a `kind` ("connector" or "wire"): those whose category says so, and
-    those with no category. The generic parts come first (R98), then the others, each by ID."""
+    """The parts that can be a `kind` ("connector", "wire" or "shield"): those whose category
+    says so, and those with no category. The generic parts come first (R98), then the others,
+    each by ID."""
     words = PART_KINDS.get(kind, ())
     out = {}
     for pid, rec in sorted(parts.items()):

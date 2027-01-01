@@ -945,6 +945,10 @@ IO: dict[str, tuple[str, str]] = {
         "The document in the editor, the size of each block",
         "The place of each block of the Harness tab: near end left, joints middle, far end right",
     ),
+    "hds.gui.empty_cables": (
+        "The cables that moved wires left, the document",
+        "The question whether to remove a cable left without wires; its removal in one undo step",
+    ),
     "hds.gui.icons": ("The theme", "Icons"),
     "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),
     "hds.gui.inspector_fields": (
