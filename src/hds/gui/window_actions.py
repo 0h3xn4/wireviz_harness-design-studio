@@ -136,6 +136,10 @@ HARNESS_TOOLS = (
     "block_diagram",
 )
 
+#: The tools of the toolbar that act on the diagram on the System tab: there they are at the
+#: right of the tab bar, and the toolbar steps aside (VIS10-02).
+SYSTEM_TOOLS = ("undo", "redo", "check")
+
 #: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts, in
 #: the order they lose their text: the least needed first.
 COMPACT_TOOLS = ("add_splice", "add_solder_joint", "connect_pins", "block_diagram")
@@ -484,15 +488,24 @@ class WindowActions(DialogCommands):
         self.addToolBar(bar)
         self.toolbar = bar
         bar.installEventFilter(self)
+        # Undo, Redo and Check of the System tab at the right of the tab bar (VIS10-02)
+        for key in SYSTEM_TOOLS:
+            self.tab_corner.add_tool(self.actions_[key], key not in ICON_ONLY_TOOLS, bar.iconSize())
+        name_controls(self.tab_corner.tools)
 
     def _fit_tools_to_tab(self) -> None:
-        """The harness tools on the harness tabs only (POL-01): on the System tab the toolbar
-        keeps Undo, Redo and Check, which act on the diagram there. The actions stay in the
-        menus and keep their keys; only their toolbar buttons step aside."""
+        """The harness tools on the harness tabs only (POL-01). On the System tab the toolbar
+        steps aside and Undo, Redo and Check, which act on the diagram there, are at the right
+        of the tab bar (VIS10-02): the diagram gets the height of one bar. The actions stay in
+        the menus and keep their keys; only their toolbar buttons step aside."""
         bar = getattr(self, "toolbar", None)
         if bar is None:
             return
         system = self.tabs.currentWidget() is self.system
+        if bar.isVisibleTo(self) == system:
+            bar.setVisible(not system)
+        if self.tab_corner.tools.isVisibleTo(self.tab_corner) != system:
+            self.tab_corner.tools.setVisible(system)
         hidden = {self.actions_[k] for k in HARNESS_TOOLS} if system else set()
         shown = set(bar.actions())
         changed = False

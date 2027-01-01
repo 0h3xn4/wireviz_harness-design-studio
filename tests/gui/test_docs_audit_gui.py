@@ -71,7 +71,7 @@ def test_the_head_says_1_warning(qtbot: Any, tmp_path: Path) -> None:
     qtbot.addWidget(editor)
     editor.load()
     head = editor.head_text()
-    assert "0 errors, 1 warning" in head and "1 warnings" not in head
+    assert "0 errors · 1 warning" in head and "1 warnings" not in head
 
 
 # ---- DOCS-66: Save offers the next name of the series of the kind ------------------------------

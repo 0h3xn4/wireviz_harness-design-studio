@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QStyleOption,
     QTabWidget,
     QToolBar,
+    QToolButton,
     QWidget,
 )
 
@@ -224,17 +225,71 @@ class FilterBox(QWidget):
         return width
 
 
+class TabCorner(QWidget):
+    """The right end of the tab bar: the Show box on the Harness tab; Undo, Redo and Check on
+    the System tab, where the toolbar of the Workbench steps aside (VIS10-02: the System tab
+    stacked five bars above the diagram, and the toolbar held only the name of the harness,
+    "Untitled" while none was open, beside Undo, Redo and Check). The actions are those of the
+    toolbar and the menus, with their keys; nothing else moves and there is no new mode."""
+
+    def __init__(self, filter_box: FilterBox, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.filter_box = filter_box
+        self.tools = QWidget()
+        self.tools.setObjectName("system_tools")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addWidget(filter_box)
+        row.addWidget(self.tools)
+        theme = current_theme()
+        tools = QHBoxLayout(self.tools)
+        tools.setContentsMargins(0, 0, theme.space(4), 0)
+        tools.setSpacing(theme.space(4))
+        self.tools.hide()
+
+    def add_tool(self, action: QAction, with_text: bool, icon_size: QSize) -> QToolButton:
+        """A flat button of `action` among the tools of the System tab: its icon, and its text
+        too when `with_text` (Check), as on the toolbar. No focus stop of its own, as on the
+        toolbar: the keys and the menus reach the actions."""
+        button = QToolButton()
+        button.setDefaultAction(action)
+        button.setProperty("ghost", True)
+        button.setAutoRaise(True)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setIconSize(icon_size)
+        style = Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        button.setToolButtonStyle(style if with_text else Qt.ToolButtonStyle.ToolButtonIconOnly)
+        layout = self.tools.layout()
+        assert layout is not None
+        layout.addWidget(button)
+        return button
+
+    def buttons(self) -> list[QToolButton]:
+        """The buttons of the tools of the System tab, left to right."""
+        return self.tools.findChildren(QToolButton)
+
+    def width_for(self, with_label: bool) -> int:
+        """The width the corner needs: the tools of the System tab while they show, else the
+        Show box (with its label or without)."""
+        if self.tools.isVisibleTo(self):
+            return self.tools.sizeHint().width()
+        if self.filter_box.isVisibleTo(self):
+            return self.filter_box.width_for(with_label)
+        return 0
+
+
 class Tabs(QTabWidget):
-    """The tabs. They are at least as wide as the tab bar and the Show box at its right (its
-    choice at least), so the box never covers a tab (a large text size gives the Inspector more
-    room)."""
+    """The tabs. They are at least as wide as the tab bar and the Show box (its choice at
+    least) or the tools of the System tab at its right, so the corner never covers a tab (a
+    large text size gives the Inspector more room)."""
 
     def minimumSizeHint(self) -> QSize:
         hint = super().minimumSizeHint()
         corner = self.cornerWidget(Qt.Corner.TopRightCorner)
         if corner is None or corner.isHidden():
             return hint
-        width = corner.width_for(False) if isinstance(corner, FilterBox) else 0
+        width = corner.width_for(False) if isinstance(corner, (FilterBox, TabCorner)) else 0
         need = self.tabBar().sizeHint().width() + (width or corner.sizeHint().width())
         return QSize(max(hint.width(), need), hint.height())
 
@@ -245,14 +300,21 @@ class Tabs(QTabWidget):
     def fit_corner(self) -> None:
         """Show the label of the Show box when the tabs have room for it."""
         corner = self.cornerWidget(Qt.Corner.TopRightCorner)
-        if isinstance(corner, FilterBox):
+        box = corner.filter_box if isinstance(corner, TabCorner) else corner
+        if corner is not None and isinstance(box, FilterBox):
             room = self.width() - self.tabBar().sizeHint().width()
-            fits = room >= corner.width_for(True)
-            if corner.label.isVisibleTo(corner) != fits:
-                corner.label.setVisible(fits)
+            fits = room >= box.width_for(True)
+            if box.label.isVisibleTo(box) != fits:
+                box.label.setVisible(fits)
+                for w in (box, corner):  # the corner takes the new width of the box at once
+                    layout = w.layout()
+                    if layout is not None:
+                        layout.invalidate()
+                        layout.activate()
             if corner.isVisible() and corner.width() != corner.sizeHint().width():
                 # the tabs place the box again at its new width (the Inspector came back
-                # beside the start card and made the tabs narrower)
+                # beside the start card and made the tabs narrower; the tools of the System
+                # tab took the place of the Show box)
                 QApplication.sendEvent(self, QEvent(QEvent.Type.LayoutRequest))
 
 
@@ -318,6 +380,7 @@ class WindowBase(QMainWindow):
     toolbar: QToolBar
     show_filter: QComboBox
     filter_box: FilterBox
+    tab_corner: TabCorner
     _options: list[FilterOption]
 
     def _make_filter(self) -> None:
@@ -333,7 +396,8 @@ class WindowBase(QMainWindow):
         self.show_filter.setMinimumContentsLength(10)
         label.setBuddy(self.show_filter)
         self.filter_box = FilterBox(label, self.show_filter)
-        self.tabs.setCornerWidget(self.filter_box, Qt.Corner.TopRightCorner)
+        self.tab_corner = TabCorner(self.filter_box)
+        self.tabs.setCornerWidget(self.tab_corner, Qt.Corner.TopRightCorner)
         # Tab reaches the Show box above the canvas before the canvas, as it shows (A11Y-12)
         QWidget.setTabOrder(self.tabs.tabBar(), self.show_filter)
         self._options = []

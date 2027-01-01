@@ -459,7 +459,7 @@ class EditCommands(ProjectCommands):
         """Zoom in, out or fit: the diagram on the Preview tab, else the canvas."""
         if (editor := self.diagram_editor()) is not None:
             blocks = editor.canvas
-            {"in": blocks.zoom_in, "out": blocks.zoom_out, "fit": blocks.fit}[how]()
+            {"in": blocks.zoom_in, "out": blocks.zoom_out, "fit": blocks.fit_all}[how]()
             return
         if self.tabs.currentWidget() is self.preview:
             view = self.preview.svg_widget

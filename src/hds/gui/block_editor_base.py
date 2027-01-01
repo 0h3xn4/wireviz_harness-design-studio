@@ -101,7 +101,7 @@ from hds.gui.harness_reading import HarnessReading, many_harnesses
 from hds.gui.plan_reading import PlanReading
 from hds.library import Library, restore_checked
 from hds.ods import (
-    results_head,
+    results_short,
     results_summary,
 )
 from hds.project_status import CONFIG_FOLDER
@@ -663,7 +663,7 @@ class EditorBase(QWidget):
             self.title.setToolTip(str(self.folder))
             head.set_head_line(self, head.head_parts(self))
             self._mark_highlight()
-            more = head.state_tip(self)
+            more = head.state_tip(self) + head.status_tip(self)
             if self.tests_line:  # whole, with the plans that are not counted (VIS8-01)
                 more += "\n" + self.tests_line + "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():
@@ -892,7 +892,7 @@ class EditorBase(QWidget):
             return
         results, places = got
         self.tests_line = results_summary(results, places)
-        self.tests_head = results_head(results)
+        self.tests_head = results_short(results)  # the plans counted are in the tooltip
 
     def _plans_read(self) -> None:
         """The worker read the last plan: the head shows the test results (when the harnesses

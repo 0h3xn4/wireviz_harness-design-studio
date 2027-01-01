@@ -68,32 +68,88 @@ def _dark() -> bool:
     return current_theme().name == "dark"
 
 
-def screen(colour: str, key: str | None = None) -> QColor:
+#: a block in the dark theme (VIS10-09): the hue of its type colour, dark, with its outline,
+#: picture and texts light. The lightness of a fill is turned round about `DARK_FILL_TURN`
+#: (the light fills of the types, about 0.9, come out at about 0.2; a pale partner block, nearer
+#: white, comes out darker, nearer the paper, as it is nearer the paper in the light theme),
+#: that of an outline about `DARK_INK_TURN` (a type outline, about 0.45, comes out at about
+#: 0.78), each within its bounds; the saturation at most `DARK_FILL_SAT` and `DARK_INK_SAT`.
+DARK_FILL_TURN, DARK_FILL_BOUNDS, DARK_FILL_SAT = 1.08, (0.10, 0.26), 0.45
+DARK_INK_TURN, DARK_INK_BOUNDS, DARK_INK_SAT = 1.23, (0.45, 0.80), 0.8
+#: below this saturation an outline is a grey: it takes the text colour of the theme
+GREY_SAT = 0.15
+
+
+def _turned(colour: QColor, turn: float, bounds: tuple[float, float], sat: float) -> QColor:
+    hue, s, lightness = colour.hslHueF(), colour.hslSaturationF(), colour.lightnessF()
+    low, high = bounds
+    return QColor.fromHslF(max(hue, 0.0), min(s, sat), min(high, max(low, turn - lightness)))
+
+
+def dark_block(colour: str, fill: bool) -> QColor:
+    """`colour` of a block (its `fill`, else its outline, picture or text) as the dark canvas
+    draws it (VIS10-09): the light pastel fills were the brightest patches on the screen and
+    drew the eye from the links. The hue stays, so a type keeps its colour; a grey outline or
+    text takes the text colour of the theme."""
+    c = QColor(colour)
+    if not c.isValid():
+        return c
+    if fill:
+        return _turned(c, DARK_FILL_TURN, DARK_FILL_BOUNDS, DARK_FILL_SAT)
+    if c.hslSaturationF() < GREY_SAT:
+        return QColor(current_theme().tokens["text.primary"])
+    return _turned(c, DARK_INK_TURN, DARK_INK_BOUNDS, DARK_INK_SAT)
+
+
+def screen(colour: str, key: str | None = None, fill: bool = False) -> QColor:
     """`colour` of the drawing as the canvas shows it. In the dark theme the paper, the frames,
     the texts on the paper and the lines take the colours of the theme (the canvas was a white
-    pane in a dark window: VIS-01); a block keeps its fill and the dark ink of its texts. The
-    marks (the boundary frame and its name, the outlines of Changed since…) take the accent of
-    the theme: the accent of the light paper was 2.9:1 on a dark frame (VIS8-02). The exported
-    SVG and PNG stay as they are."""
+    pane in a dark window: VIS-01); a block (`key` of a block, or a swatch of the legend: no
+    key) takes the hue of its type colour, dark when it is a `fill`, light when it is an
+    outline, a picture or a text (`dark_block`, VIS10-09). The marks (the boundary frame and
+    its name, the outlines of Changed since…) take the accent of the theme: the accent of the
+    light paper was 2.9:1 on a dark frame (VIS8-02). The exported SVG and PNG and the saved
+    colours stay as they are."""
     if not _dark():
         return QColor(colour)
     tokens = current_theme().tokens
-    on_paper = key is None or kind_of(key) != "block"
-    paper = {
-        PAPER: "bg.surface",
-        FRAME_FILLS[0]: "bg.raised",
-        FRAME_FILLS[1]: "bg.hover",
-        FRAME_STROKE: "border.strong",
-    }
-    ink = {INK: "text.primary", MUTED: "text.muted", PARTNER_INK: "text.muted"}
     low = colour.lower()
-    if low == MARK.lower():
-        return QColor(tokens["accent"])
-    if low in paper:
-        return QColor(tokens[paper[low]])
-    if on_paper and low in ink:
-        return QColor(tokens[ink[low]])
+    if low in _PAPER:
+        return QColor(tokens[_PAPER[low]])
+    block = key is not None and kind_of(key) == "block"
+    if low in _INK and not fill:
+        # the second line of a block: 4.6:1 or more on the dark fills, where the muted text of
+        # the paper had 3.4:1 (VIS10-09)
+        token = "text.secondary" if block and low == MUTED.lower() else _INK[low]
+        return QColor(tokens[token])
+    if block or (key is None and fill):
+        return dark_block(colour, fill)
     return QColor(colour)
+
+
+#: the colours of the drawing that take a colour of the dark theme: the paper, the frames and
+#: the marks (VIS8-02), and the texts
+_PAPER = {
+    PAPER.lower(): "bg.surface",
+    FRAME_FILLS[0].lower(): "bg.raised",
+    FRAME_FILLS[1].lower(): "bg.hover",
+    FRAME_STROKE.lower(): "border.strong",
+    MARK.lower(): "accent",
+}
+_INK = {INK.lower(): "text.primary", MUTED.lower(): "text.muted", PARTNER_INK.lower(): "text.muted"}
+
+
+def dark_legend_ink(colour: str) -> QColor:
+    """The picture of a block type in the legend: as on the blocks (VIS10-09)."""
+    return dark_block(colour, fill=False) if _dark() else QColor(colour)
+
+
+def _legend_edge(s: Rect) -> QColor:
+    """The outline of a shape with no key (a swatch of the legend): as on the blocks when the
+    swatch shows a block fill, else as `screen` (the frames, the marks)."""
+    if _dark() and s.fill.lower() not in _PAPER and s.stroke.lower() not in _PAPER:
+        return dark_block(s.stroke, fill=False)
+    return screen(s.stroke)
 
 
 def line_colour(colour: str) -> QColor:
@@ -136,7 +192,7 @@ class TextItem(QGraphicsItem):
         self.setPos(left, shape.y - dy - self.height / 2)
         on_line = shape.key is not None and kind_of(shape.key) == "interface"
         self.colour = line_colour(shape.colour) if on_line else screen(shape.colour, shape.key)
-        self.back = None if shape.back is None else screen(shape.back, shape.key)
+        self.back = None if shape.back is None else screen(shape.back, shape.key, fill=True)
 
     def boundingRect(self) -> QRectF:
         return QRectF(-3.0, 0.0, self.width + 6.0, self.height)
@@ -164,16 +220,15 @@ def _pen(colour: str | QColor, width: float, dashes: tuple[float, ...] = ()) -> 
 
 
 def _icon_item(s: Icon, dx: float, dy: float) -> QGraphicsPathItem:
-    """The picture of a block type (R36): in the colour of the block outline, which keeps its
-    colour in the dark theme as the block does (`screen`)."""
+    """The picture of a block type (R36): in the colour of the block outline, light in the dark
+    theme as the outline of the block is (`screen`), in the legend too (VIS10-09)."""
     path = QPainterPath()
     for st in s.strokes:
         path.moveTo(st[0][0] - dx, st[0][1] - dy)
         for x, y in st[1:]:
             path.lineTo(x - dx, y - dy)
     item = QGraphicsPathItem(path)
-    # the legend (no key) is on the paper: lighter in the dark theme, as a line
-    colour = screen(s.colour, s.key) if s.key is not None else line_colour(s.colour)
+    colour = screen(s.colour, s.key) if s.key is not None else dark_legend_ink(s.colour)
     pen = QPen(colour, s.width)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -192,8 +247,8 @@ def shape_item(s: Shape, dx: float, dy: float) -> QGraphicsItem:
         path = QPainterPath()
         path.addRoundedRect(QRectF(s.x - dx, s.y - dy, s.width, s.height), s.radius, s.radius)
         shape = QGraphicsPathItem(path)
-        shape.setBrush(QBrush(screen(s.fill, s.key)))
-        shape.setPen(_pen(screen(s.stroke, s.key), s.stroke_width))
+        shape.setBrush(QBrush(screen(s.fill, s.key, fill=True)))
+        shape.setPen(_pen(screen(s.stroke, s.key) if s.key else _legend_edge(s), s.stroke_width))
         return shape
     if isinstance(s, Line):
         path = QPainterPath(QPointF(s.points[0][0] - dx, s.points[0][1] - dy))

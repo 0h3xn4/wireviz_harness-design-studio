@@ -900,17 +900,23 @@ class SnapshotView(HarnessView):
 
     @cached_property
     def _signals(self) -> dict[tuple[str, str], str]:
-        out: dict[tuple[str, str], str] = {}
-        for cid, c in self.harness.connectors.items():
-            for p, lab in zip(c.pins, c.pinlabels, strict=False):
-                if lab:
-                    out.setdefault((cid, pin_key(p)), str(lab))  # the first, as signal_of
-        return out
+        return signal_index(self)
 
     def signal_of(self, connector: str | None, pin: str | None) -> str | None:
         if connector is None or pin is None:
             return None
         return self._signals.get((connector, pin))
+
+
+def signal_index(view: HarnessView) -> dict[tuple[str, str], str]:
+    """The signal of each pin that has one, by (connector, pin): what `view.signal_of` gives
+    (the label of the first pin of that key that has one), in one dict for many lookups."""
+    out: dict[tuple[str, str], str] = {}
+    for cid, c in view.harness.connectors.items():
+        for p, lab in zip(c.pins, c.pinlabels, strict=False):
+            if lab:
+                out.setdefault((cid, pin_key(p)), str(lab))  # the first, as signal_of
+    return out
 
 
 def snapshot(view: HarnessView) -> HarnessView:

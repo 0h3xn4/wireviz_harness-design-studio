@@ -88,6 +88,22 @@ def name_pair(a: str, b: str) -> str | None:
     return None
 
 
+# each ending of `PAIR_SUFFIXES` and the other ending of its row
+_OTHER_END: dict[str, str] = {p: q for x, y in PAIR_SUFFIXES for p, q in ((x, y), (y, x))}
+assert all(len(e) == 1 for e in _OTHER_END) and len(_OTHER_END) == 2 * len(PAIR_SUFFIXES), (
+    "the endings of a pair are single, distinct characters (partner_name relies on it)"
+)
+
+
+def partner_name(signal: str) -> str | None:
+    """The one signal name that `name_pair` pairs with `signal` (`TX+` -> `TX-`, `CANH` ->
+    `CANL`); None when it pairs with none (no ending of a row, or nothing in front of it)."""
+    other = _OTHER_END.get(signal[-1:])
+    if other is None or len(signal) < 2:
+        return None
+    return signal[:-1] + other
+
+
 def _pair_names(
     ctx: Ctx, ends: frozenset[str], group: Sequence[WireView]
 ) -> tuple[dict[str, dict[str, str]], dict[str, set[tuple[str, str]]], dict[str, dict[str, int]]]:
@@ -97,16 +113,25 @@ def _pair_names(
     at: dict[str, dict[str, str]] = {c: {} for c in ends}
     for w in group:
         for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
-            sig = ctx.view.signal_of(cid, pid)
+            sig = ctx.signal_of(cid, pid)
             if cid is not None and sig:
                 at[cid][w.id] = sig
     found: dict[str, set[tuple[str, str]]] = {c: set() for c in ends}
     partners: dict[str, dict[str, int]] = {c: defaultdict(int) for c in ends}
     for c in ends:
         here = [w.id for w in group if w.id in at[c]]
+        # SPD-03: by an index of the signals, not every two wires (`name_pair`): each ending is
+        # one character of one row, so a signal has at most one partner name (`partner_name`)
+        where: dict[str, list[int]] = defaultdict(list)
         for i, a in enumerate(here):
-            for b in here[i + 1 :]:
-                if name_pair(at[c][a], at[c][b]) is not None:
+            where[at[c][a]].append(i)
+        for i, a in enumerate(here):
+            want = partner_name(at[c][a])
+            if want is None:
+                continue
+            for j in where.get(want, ()):
+                if j > i:  # each two wires once, in the order of `group`, as `name_pair` did
+                    b = here[j]
                     found[c].add((a, b))
                     partners[c][a] += 1
                     partners[c][b] += 1
@@ -171,7 +196,7 @@ def _signal_unshielded(ctx: Ctx, out: Out) -> None:
         signals = [
             s
             for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
-            if (s := ctx.view.signal_of(cid, pid))
+            if (s := ctx.signal_of(cid, pid))
         ]
         hit = next((s for s in signals if s.strip().casefold() in wanted), None)
         if hit is not None:

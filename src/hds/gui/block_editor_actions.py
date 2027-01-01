@@ -261,7 +261,7 @@ class EditorActions(DiagramFileCommands):
         self.addAction(pair)
         a("zoom_in", self.canvas.zoom_in)
         a("zoom_out", self.canvas.zoom_out)
-        a("fit", self.canvas.fit)
+        a("fit", self.canvas.fit_all)
         a("check", self.show_check)
         a("open_harness", lambda: self.open_selected())
         new = a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")

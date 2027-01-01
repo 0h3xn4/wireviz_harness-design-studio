@@ -74,8 +74,10 @@ needs. The rule never changes the harness."""
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Generic, TypeVar
 
@@ -274,15 +276,90 @@ T = TypeVar("T")
 Tie = tuple[str | None, tuple[str, ...]]  # the kind and the implemented interfaces of a harness
 
 
+@dataclass(frozen=True)
+class _Listed:
+    """A `*.yml` file of a folder as the sibling rules see it: its path as listed, its resolved
+    path (to leave out the harness itself) and its sidecar (None: there is none)."""
+
+    path: Path
+    resolved: Path
+    side: Path | None
+
+
+@dataclass
+class _FolderRun:
+    """What one run over the harnesses of a folder (`folder_run`) read of the folder: each
+    listing, and what each file gave (by the reader and the path). Lives as long as the run."""
+
+    listings: dict[Path, tuple[_Listed, ...]] = field(default_factory=dict)
+    parsed: dict[tuple[int, Path], object] = field(default_factory=dict)
+    devices: dict[Path, frozenset[str]] = field(default_factory=dict)
+
+
+_RUN: ContextVar[_FolderRun | None] = ContextVar("hds_drc_folder_run", default=None)
+
+
+@contextmanager
+def folder_run() -> Iterator[None]:
+    """Within it, the rules read each other harness of a folder once, not once for each harness
+    whose rules run (SPD-04: a run over a folder read every sidecar again for each harness, which
+    grows with the square of the harnesses): the listing of the folder and the text of each
+    sidecar, `.yml` and block diagram that `interface-tie`, `box-connector-shared`,
+    `box-connector-unknown` and the naming rule read are kept until it ends. For a run that
+    reads the files of a folder and writes none of them (`drc --project`, the values to fill in,
+    the project report, Export project); the files read are those of its start, so the rules of
+    every harness judge the same folder. Outside it, each file is read again at each call (the
+    text decides, so an edit is never missed). Nested: the outer run counts. Per thread (a
+    `ContextVar`): the Workbench's own rules are not in a worker's run."""
+    if _RUN.get() is not None:
+        yield
+        return
+    token = _RUN.set(_FolderRun())
+    try:
+        yield
+    finally:
+        _RUN.reset(token)
+
+
+def _listing(folder: Path) -> tuple[_Listed, ...]:
+    """The `*.yml` files of `folder` in name order (`sorted(folder.glob("*.yml"))`), once per
+    `folder_run`."""
+    run = _RUN.get()
+    if run is not None:
+        hit = run.listings.get(folder)
+        if hit is not None:
+            return hit
+    out = []
+    for path in sorted(folder.glob("*.yml")):
+        side = meta_path_for(path)
+        out.append(_Listed(path, path.resolve(), side if side.is_file() else None))
+    listed = tuple(out)
+    if run is not None:
+        run.listings[folder] = listed
+    return listed
+
+
 class _Parsed(Generic[T]):
     """The last reading of each file, by its path: the text and what the text gave. The text
-    decides, not the time of the file, so an edit is never missed. One entry per file."""
+    decides, not the time of the file, so an edit is never missed. One entry per file. Within a
+    `folder_run`, a file is read once for the whole run."""
 
     def __init__(self, parse: Callable[[Path, str], T]) -> None:
         self._parse = parse
         self._last: dict[Path, tuple[str, T]] = {}
 
     def __call__(self, path: Path, error: type[ValueError]) -> T:
+        run = _RUN.get()
+        if run is None:
+            return self._read(path, error)
+        key = (id(self), path)
+        if key in run.parsed:
+            return run.parsed[key]  # type: ignore[return-value]  # what this reader gave
+        value = self._read(path, error)  # a file that cannot be read is tried again
+        run.parsed[key] = value
+        return value
+
+    def _read(self, path: Path, error: type[ValueError]) -> T:
         text = read_utf8(path, error)
         key = path.resolve()
         hit = self._last.get(key)
@@ -321,7 +398,17 @@ _sidecar_mates = _Parsed(_mates_of)
 def project_devices(folder: Path) -> set[str]:
     """The device names of the project in `folder`: each block and subsystem of its block
     diagram and each `mates_device` of the sidecars of the folder (HF3-21). A file that cannot
-    be read is left out: its own check reports it."""
+    be read is left out: its own check reports it. Once per `folder_run`."""
+    run = _RUN.get()
+    if run is not None:
+        hit = run.devices.get(folder)
+        if hit is None:
+            hit = run.devices[folder] = frozenset(_project_devices(folder))
+        return set(hit)
+    return _project_devices(folder)
+
+
+def _project_devices(folder: Path) -> set[str]:
     out: set[str] = set()
     path = blocks_path(folder)
     if path.is_file():
@@ -330,11 +417,10 @@ def project_devices(folder: Path) -> set[str]:
             out |= {b.name for b in diagram.blocks} | {s.name for s in diagram.subsystems}
         except (OSError, BlocksError):
             pass
-    for yml in sorted(folder.glob("*.yml")):
-        side = meta_path_for(yml)
-        if side.is_file():
+    for listed in _listing(folder):
+        if listed.side is not None:
             try:
-                out |= _sidecar_mates(side, MetaError)
+                out |= _sidecar_mates(listed.side, MetaError)
             except (OSError, MetaError):
                 continue
     return out
@@ -345,18 +431,16 @@ def sibling_ties(folder: Path, own: Path | None) -> dict[str, Tie]:
     a sidecar), by file name. A sidecar that cannot be read is left out: the rules of that
     harness report it."""
     out: dict[str, Tie] = {}
-    for path in sorted(folder.glob("*.yml")):
-        if own is not None and path.resolve() == own.resolve():
-            continue
-        side = meta_path_for(path)
-        if not side.is_file():
+    mine = own.resolve() if own is not None else None
+    for listed in _listing(folder):
+        if listed.resolved == mine or listed.side is None:
             continue
         try:
-            kind, implements = _sidecar_ties(side, MetaError)
+            kind, implements = _sidecar_ties(listed.side, MetaError)
         except (OSError, MetaError):
             continue
         if implements:
-            out[path.name] = (kind, implements)
+            out[listed.path.name] = (kind, implements)
     return out
 
 
@@ -510,14 +594,13 @@ def sibling_boxes(
     sidecar entry of a connector that is gone does not count). A file that cannot be read is
     left out: the rules of that harness report it."""
     out: list[tuple[str, str | None, tuple[BoxUse, ...]]] = []
-    for path in sorted(folder.glob("*.yml")):
-        if path.resolve() == own.resolve():
-            continue
-        side = meta_path_for(path)
-        if not side.is_file():
+    mine = own.resolve()
+    for listed in _listing(folder):
+        path = listed.path
+        if listed.resolved == mine or listed.side is None:
             continue
         try:
-            meta = _sidecar_meta(side, MetaError)
+            meta = _sidecar_meta(listed.side, MetaError)
             if meta.harness.kind != kind:
                 continue
             named = _uses(meta.connectors, meta.connectors)

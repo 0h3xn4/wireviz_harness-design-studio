@@ -3363,7 +3363,7 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     ),
     "zoom_in": ("Zoom in", ""),
     "zoom_out": ("Zoom out", ""),
-    "fit": ("Fit to window", ""),
+    "fit": ("Fit to window", "Show the whole diagram with its legend"),
     "check": ("Check", "Check the diagram and compare the harnesses of the folder with it"),
     "new_harness": (
         "New harness…",
@@ -3530,7 +3530,7 @@ BLK_EMPTY_HINT: Final = (
 BLK_COUNTS: Final = "{blocks} blocks, {subsystems} subsystems, {interfaces} interfaces"
 # the problems of the diagram in the head: "{errors}" and "{warnings}" are BLK_ERRORS_COUNT and
 # BLK_WARNINGS_COUNT, one or more (DOCS-65: "1 warnings")
-BLK_PROBLEMS: Final = "{errors}, {warnings}"
+BLK_PROBLEMS: Final = "{errors} · {warnings}"  # short pairs, the number first (VIS10-19)
 BLK_PROBLEMS_DIAGRAM: Final = "{errors}, {warnings} in the diagram"
 BLK_ERRORS_COUNT: Final = ("{n} error", "{n} errors")
 BLK_WARNINGS_COUNT: Final = ("{n} warning", "{n} warnings")
@@ -3865,6 +3865,12 @@ BLK_STATUS_COUNTS_STARTED: Final = (
 )
 BLK_LINK_STATE: Final = "{id} {other}: {name} ({type}) · {state}"
 BLK_OPEN_HARNESS: Final = "Open harness: {name}"
+# the status of the links in the head of the System tab: short pairs with the number last
+# (VIS10-19); the whole sentence (BLK_STATUS_COUNTS) is in the tooltip (SYS_STATUS_TIP)
+BLK_HEAD_BUILT: Final = "links built {done} of {total}"
+BLK_HEAD_STARTED: Final = "{n} started (no wire yet)"
+BLK_HEAD_PROBLEMS: Final = "{n} with a problem"
+SYS_STATUS_TIP: Final = "Links: {status}"
 BLK_SELECT_LINKS: Final = "Select one or more interfaces first."
 BLK_NEW_TITLE: Final = "New harness from the block diagram"
 # the header line (VIS10-04); the rest is on How this works (F1)

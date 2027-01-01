@@ -57,7 +57,7 @@ from typing import Any, Literal
 
 from hds.adapter import HarnessView, config_for, load_harness
 from hds.connection_list import ProjectNets, connection_list
-from hds.drc import ANALYSES, DrcReport, run_drc
+from hds.drc import ANALYSES, DrcReport, folder_run, run_drc
 from hds.files import atomic_write, atomic_write_bytes
 from hds.mate_sheet import PINS_NOT_KNOWN, MateRow, box_pin_lists, mate_rows
 from hds.ods import (
@@ -598,7 +598,21 @@ def read_open_values(
     sheet *Mate* when the caller has them (the report); `reports` the rule reports of the
     harnesses with this config, by file name, when the caller has them (the report, from its
     status table: PERF-01); `step(k, n)` is called before harness k of n is counted (the progress
-    of the project report). Reads only."""
+    of the project report). Reads only. The rules of all harnesses read the folder once
+    (`folder_run`, SPD-04)."""
+    with folder_run():
+        return _read_open_values(folder, config, views, mate, reports, step)
+
+
+def _read_open_values(
+    folder: str | Path,
+    config: str | Path | None,
+    views: Sequence[tuple[str, HarnessView]] | None,
+    mate: Sequence[MateRow] | None,
+    reports: Mapping[str, DrcReport] | None,
+    step: Callable[[int, int], None] | None,
+) -> OpenValues:
+    """`read_open_values` (within `folder_run`)."""
     root = Path(folder)
     if not root.is_dir():
         raise OpenValuesError(f"There is no folder {root}.")
