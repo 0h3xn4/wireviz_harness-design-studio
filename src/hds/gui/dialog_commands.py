@@ -42,6 +42,7 @@ from hds.gui.manual_window import TAB_TOPICS, ManualWindow, Topic
 from hds.gui.project_export_dialog import ProjectExportDialog
 from hds.gui.report_dialog import ProjectReportDialog
 from hds.gui.start_card import OPEN_ERRORS
+from hds.gui.window_header import AboutHeader
 from hds.library import Library, load_library
 from hds.meta import meta_path_for
 from hds.reqs import KnownRequirements, RequirementsError, load_requirements
@@ -883,6 +884,13 @@ class DialogCommands(EditCommands):
         return dialog
 
     def show_about(self) -> TextDialog:
-        dialog = self._dialog("about", lambda: TextDialog(S.ABOUT_TITLE, about_text(), self))
+        def make() -> TextDialog:
+            about = TextDialog(S.ABOUT_TITLE, about_text(), self)
+            about.box.insertWidget(
+                0, AboutHeader(about_text(S.ABOUT_HEAD))
+            )  # VIS10-14: logo, name, version line
+            return about
+
+        dialog = self._dialog("about", make)
         assert isinstance(dialog, TextDialog)
         return dialog

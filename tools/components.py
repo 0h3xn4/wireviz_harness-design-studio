@@ -1082,6 +1082,10 @@ IO: dict[str, tuple[str, str]] = {
         "A mouse wheel event over a drop-down, number field or slider",
         "The event handed to the panel under it (it scrolls); the value unchanged",
     ),
+    "hds.gui.window_header": (
+        "The title, one sentence and the rest of the notes of a window; the version",
+        "The header of a window with How this works (F1); the head of About",
+    ),
     "hds.library": (
         "A library folder of WireViz `.yml` entries and their sidecars; a document; a device "
         "table (CSV, `.ods`); a KiCad netlist",

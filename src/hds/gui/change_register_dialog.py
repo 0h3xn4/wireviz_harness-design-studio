@@ -181,11 +181,12 @@ class ChangeRegisterDialog(Dialog):
         self.pattern = pattern or (lambda: CHANGE_VERSION_DEFAULT)
         self.view = view
         self.today = today
-        text = note_label(S.CHG_TEXT)
+        # the one header (VIS10-04): the title with the harness, one sentence, the rest behind
+        # How this works (F1)
+        head = self.add_header(S.CHG_TEXT, S.CHG_MORE)
         # 8 characters wider than before VIS6-12: *By* takes up to 22 characters instead of 14,
         # and *What changed* keeps its room
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 88)
-        self.box.addWidget(text)
+        head.setMinimumWidth(head.line.fontMetrics().averageCharWidth() * 88)
         self.harness_label = note_label()
         self.box.addWidget(self.harness_label)
         # the pattern of a new version and where it comes from (HF7-06)
@@ -293,6 +294,8 @@ class ChangeRegisterDialog(Dialog):
         self.table.cells.set_rows([*rows, []], hints)
         path = self.store.path
         name = path.stem if path is not None else S.UNTITLED
+        if self.header is not None:
+            self.header.set_title(S.CHG_HEAD.format(name=name), follow=False)
         changes = self.changes
         if not changes:
             line = S.CHG_HARNESS_NONE.format(name=name)

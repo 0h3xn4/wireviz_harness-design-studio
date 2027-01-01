@@ -81,7 +81,6 @@ from hds.gui.dialogs import (
     _button_row,
     ask_typed,
     fit_placeholders,
-    note_label,
 )
 from hds.gui.harness_fields import HarnessFieldsDialog
 from hds.gui.icons import swatch_icon
@@ -622,7 +621,8 @@ class TypesDialog(Dialog):
         self.folder = Path(folder)
         self.config_dir = Path(config_dir)
         self.safe_plan = False  # the change asked now only adds or changes values (HF10-12)
-        self.box.addWidget(note_label(S.TYPES_NOTE.format(config=self.config_dir)))
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        self.add_header(S.TYPES_NOTE, S.TYPES_MORE.format(config=self.config_dir))
         # the joint and the splice name prefixes (R104 TPL-21, R111): fields of the file, not
         # sections; in a box of their own above the sections, so that they do not read as rows
         # of the table of the chosen section (the joint prefix showed under Block types: VIS4-19)
