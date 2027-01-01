@@ -9,8 +9,10 @@ on:
     paths: [".github/verify645-speed/**", ".github/workflows/verify645-speed.yml"]
 permissions:
   contents: read
+  actions: read
 jobs:
   speed:
+    if: ${{ false }}  # measured in run 53189062555; the job below prints its artifacts
     strategy:
       fail-fast: false
       matrix:
@@ -95,3 +97,19 @@ jobs:
         with:
           name: verify645-${{ matrix.os }}
           path: C:\out
+  show:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 53189062555
+          github-token: ${{ github.token }}
+          path: art
+      - name: Print the results of run 53189062555
+        run: |
+          for d in art/*; do
+            echo "######## $d"
+            python3 .github/verify645-speed/summarize_gui.py "$d/gui-times.json" || true
+            python3 -c "import json,statistics,sys; d=json.load(open(sys.argv[1])); [print(k, statistics.median(v['6.43.1']), '->', statistics.median(v['6.45.0']), v['6.43.1'], v['6.45.0']) for k,v in d.items()]" "$d/cli-times.json" || true
+          done
