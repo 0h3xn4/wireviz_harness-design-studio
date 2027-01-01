@@ -750,6 +750,30 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M6 16h4",
         "M17.5 11l4 8h-8z",
     ),
+    # the ports of a block (VIS10-15): the edge of a block with a port on it, and a plus, a pen
+    # or a minus beside it (Add port…, Edit port…, Remove port)
+    "port-add": (
+        "M3 4h8v16H3z",
+        "M11 10h4v4h-4z",
+        "M20 9v6",
+        "M17 12h6",
+    ),
+    "port-edit": (
+        "M3 4h8v16H3z",
+        "M11 10h4v4h-4z",
+        "M22 15l-5 5h-2v-2l5-5z",
+    ),
+    "port-remove": (
+        "M3 4h8v16H3z",
+        "M11 10h4v4h-4z",
+        "M17 12h6",
+    ),
+    # a link between two ends on one straight line (Straighten link, VIS10-15)
+    "straighten": (
+        "M2 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+        "M18 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+        "M6 12h12",
+    ),
 }
 
 

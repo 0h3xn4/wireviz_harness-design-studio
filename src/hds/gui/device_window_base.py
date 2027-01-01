@@ -122,6 +122,12 @@ def _tree(headers: Sequence[str], name: str) -> QTreeWidget:
     tree.setRootIsDecorated(False)
     tree.setAccessibleName(name)
     tree.setItemDelegate(_TableRows(tree))
+    # each column at least as wide as its header, also before a row fills it: "Box connector"
+    # was cut in the 100 px of a default column while no device was chosen (VIS10-18)
+    header = tree.header()
+    header.ensurePolished()
+    for i in range(len(headers) - 1):  # the last column stretches
+        header.resizeSection(i, max(header.sectionSize(i), header.sectionSizeHint(i)))
     return tree
 
 

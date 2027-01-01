@@ -1962,7 +1962,8 @@ N_IMPORTS: Final = " ({n} imports)"
 
 # Find
 FIND_TITLE: Final = "Find"
-FIND_PLACEHOLDER: Final = "A name, signal or part number, for example J1, CAN_H or W2"
+# short enough for the field of the window: the hint below it lists the rest (VIS10-17)
+FIND_PLACEHOLDER: Final = "A name, signal or part number, such as J1 or CAN_H"
 FIND: Final = "Find"
 FOUND_ITEMS: Final = "Found items"
 FIND_HINT: Final = (
@@ -1981,9 +1982,7 @@ FOUND_WIRE: Final = "Wire {cable}:{wire}{signal}  {ends}"
 OPEN_END: Final = "(open)"
 # Find on the System tab (roadmap R44): the same window searches the block diagram
 FIND_DIAGRAM_TITLE: Final = "Find in the block diagram"
-FIND_DIAGRAM_PLACEHOLDER: Final = (
-    "A block, subsystem, link, type, requirement or harness, for example OBC, IF-3 or power"
-)
+FIND_DIAGRAM_PLACEHOLDER: Final = "A block, link, type, requirement or harness, such as OBC"
 FIND_DIAGRAM_HINT: Final = (
     "Type a part of a block or subsystem name, a port, a link ID or name, a type, a "
     "requirement ID, a field value, notes or a harness file name."
@@ -2699,6 +2698,7 @@ PPARTS_OPEN_UNSAVED: Final = (
 )
 PPARTS_LEFT: Final = "Left as they are: {items}."
 PPARTS_NOT_USED: Final = "{summary}: nothing to replace."
+PPARTS_DETAILS_NONE: Final = "Choose a row or type a part: its details show here."
 PPARTS_NOT_A_PART: Final = (
     "{new} is not a part of the parts list of the project: it is written as the manufacturer "
     "part number, and an own part number or part ID that named the old part is taken away (the "
@@ -3352,7 +3352,7 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "remove_bend": ("Remove bend point", "Take this bend point away"),
     "straighten": ("Straighten link", "Take all bend points of the selected link away"),
 }
-BLK_ADD_TYPE: Final = "Add {type}"
+BLK_ADD_TYPE: Final = "{type}"  # in Diagram > Add, beside Unit and EGSE (VIS10-15)
 BLK_FIT_ICON_TEXT: Final = "Fit"
 BLK_EXPORT_ICON_TEXT: Final = "Export"
 BLK_LINK_TYPE: Final = "Type of a new link"

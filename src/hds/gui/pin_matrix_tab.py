@@ -46,7 +46,7 @@ from hds.gui.dialogs import note_label
 from hds.gui.fill_count import _window_first
 from hds.gui.theme import current_theme
 from hds.meta import MetaError
-from hds.pin_matrix import PinMatrix, pin_matrix
+from hds.pin_matrix import NOT_CONNECTED, PinMatrix, pin_matrix
 from hds.yaml_writer import HarnessDoc
 
 _Index = QModelIndex | QPersistentModelIndex
@@ -191,6 +191,12 @@ class PinMatrixModel(QAbstractTableModel):
             return self.bold
         if role == Qt.ItemDataRole.BackgroundRole and row.kind != "pin":
             return current_theme().color("bg.hover")
+        if role == Qt.ItemDataRole.ForegroundRole and row.kind == "pin":
+            # a pin without a wire in muted ink, so that the wired pins stand out (VIS10-23)
+            cells = row.cells
+            text = cells[index.column()] if index.column() < len(cells) else ""
+            if text == NOT_CONNECTED:
+                return current_theme().color("text.muted")
         return None
 
 

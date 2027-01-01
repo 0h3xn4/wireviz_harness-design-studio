@@ -58,7 +58,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -87,7 +86,7 @@ from hds.gui.a11y import (
     refill_rows,
     set_text,
 )
-from hds.gui.dialogs import note_label
+from hds.gui.dialogs import ask_yes_no, note_label
 from hds.gui.theme import current_theme, mark
 from hds.proposal import (
     FILL_IN,
@@ -954,14 +953,7 @@ class ProposePanel(QWidget):
 
     def confirm_team(self, text: str) -> bool:
         """Ask before other goals replace those of the team; No is the default (a test seam)."""
-        answer = QMessageBox.question(
-            self,
-            S.PROP_SAVE_TEAM_NAME,
-            text,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        return answer == QMessageBox.StandardButton.Yes
+        return ask_yes_no(self, S.PROP_SAVE_TEAM_NAME, text, default_yes=False)
 
     def set_goals(self, goals: Sequence[str]) -> None:
         """Tick `goals` in this order, first; the others follow unticked."""
@@ -1685,5 +1677,4 @@ class ProposePanel(QWidget):
 
     def confirm(self, text: str) -> bool:
         """Ask before Create while box connectors are still to choose (a test seam)."""
-        answer = QMessageBox.question(self, S.PROP_CONFIRM_TITLE, text)
-        return answer == QMessageBox.StandardButton.Yes
+        return ask_yes_no(self, S.PROP_CONFIRM_TITLE, text)

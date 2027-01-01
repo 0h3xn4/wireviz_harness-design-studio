@@ -328,6 +328,12 @@ class ManyHarnessDialog(QDialog):
             rows.setMinimumSectionSize(height)
             rows.setDefaultSectionSize(max(rows.defaultSectionSize(), height))
             self.table.resizeRowsToContents()
+            # the Kind column as wide as its widest box: sized to its (empty) cells, it cut the
+            # boxes ("Flatsat" in a box of 77 px that needs 81: VIS10-18)
+            header = self.table.horizontalHeader()
+            wide = max(self._kind_box(n).sizeHint().width() for n in range(len(self._rows)))
+            header.setSectionResizeMode(self.COL_KIND, QHeaderView.ResizeMode.Interactive)
+            header.resizeSection(self.COL_KIND, max(wide, header.sectionSizeHint(self.COL_KIND)))
         self.empty.setVisible(not self._rows)
         self.error.setVisible(False)
         if self.new_series and self.first.text().strip():

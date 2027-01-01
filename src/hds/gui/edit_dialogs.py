@@ -63,6 +63,7 @@ from hds.gui.dialogs import (
     NoteLabel,
     _button_row,
     _FolderRow,
+    fit_placeholders,
     note_label,
     part_details,
     part_item,
@@ -239,6 +240,7 @@ class FindDialog(Dialog):
         harness = mode == FIND_HARNESS
         self.setWindowTitle(S.FIND_TITLE if harness else S.FIND_DIAGRAM_TITLE)
         self.text.setPlaceholderText(S.FIND_PLACEHOLDER if harness else S.FIND_DIAGRAM_PLACEHOLDER)
+        fit_placeholders(self)  # the example is not cut ("… for example J1, CAN_H or …", VIS10-17)
 
     def found(self) -> list[Found]:
         """The matches of the text where the window searches now."""

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from hds.gui import strings as S
 from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, NoteLabel, _button_row, _FolderRow, note_label
+from hds.gui.dialogs import Dialog, OutcomeLabel, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
 
 LIST_LINES = 18  # the height of the list, in lines; it scrolls past them
@@ -106,10 +106,12 @@ class ProjectDiffDialog(Dialog):
         self.rev.editTextChanged.connect(lambda _text: self._target_changed())
         form.addRow(S.PDIFF_REV, self.rev)
         self.box.addWidget(fields)
-        self.outcome = tab_readable(note_label())
+        # the outcome and the progress keep no room while empty: the window held 80 px of empty
+        # space between Since and the buttons (VIS10-17); the list comes below them anyway
+        self.outcome = tab_readable(OutcomeLabel())
         self.box.addWidget(self.outcome)
         # what the running list reads now (PERF-02): not said aloud, as in the project report
-        self.progress = NoteLabel()
+        self.progress = OutcomeLabel()
         self.progress.say = False
         self.box.addWidget(self.progress)
         self.unsaved = note_label()

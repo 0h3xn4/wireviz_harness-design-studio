@@ -317,17 +317,52 @@ def _button_row(*buttons: QPushButton) -> QHBoxLayout:
     return row
 
 
+# the line icon and its colour token for each kind of message box (VIS10-16)
+MESSAGE_ICONS: dict[QMessageBox.Icon, tuple[str, str]] = {
+    QMessageBox.Icon.Question: ("help", "accent"),
+    QMessageBox.Icon.Information: ("info", "accent"),
+    QMessageBox.Icon.Warning: ("warning", "status.caution"),
+    QMessageBox.Icon.Critical: ("error", "status.critical"),
+}
+
+
 class MessageBox(QMessageBox):
     """A message or question box of the Workbench (HF6-14): modal to its own window only, so
     the manual (F1, a window of its own) can still be scrolled, searched and followed while the
     box waits. A QMessageBox is modal to the whole program by default; a box without a parent
     stays so."""
 
+    def setIcon(self, kind: QMessageBox.Icon) -> None:  # noqa: N802 (Qt name)
+        """The kind of the box as Qt keeps it (its sound, `icon()`, what a screen reader
+        says), drawn with the line icons of the Workbench in the theme colours, not Qt's stock
+        bitmap (VIS10-16)."""
+        super().setIcon(kind)
+        name = MESSAGE_ICONS.get(kind)
+        label = self.findChild(QLabel, "qt_msgboxex_icon_label")
+        if name is None or label is None:
+            return
+        side = self.style().pixelMetric(QStyle.PixelMetric.PM_MessageBoxIconSize, None, self)
+        label.setPixmap(icon(*name).pixmap(side, side))
+
     def exec(self) -> int:
         app_modal = self.windowModality() == Qt.WindowModality.ApplicationModal
         if self.parentWidget() is not None and app_modal:
             self.setWindowModality(Qt.WindowModality.WindowModal)
         return super().exec()
+
+
+def ask_yes_no(parent: QWidget, title: str, text: str, default_yes: bool = True) -> bool:
+    """A Yes/No question in a `MessageBox` (the line icon of a question, modal to its own window
+    only): True for Yes. In place of `QMessageBox.question` (VIS10-16)."""
+    box = MessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(title)
+    box.setText(text)
+    yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+    box.setStandardButtons(yes | no)
+    box.setDefaultButton(yes if default_yes else no)
+    name_controls(box)
+    return box.exec() == yes
 
 
 def ask_typed(parent: QWidget, title: str, text: str, go: str = S.SET) -> str:
@@ -523,6 +558,14 @@ class ReportView(QPlainTextEdit):
         self.setPlainText(text)
 
 
+# the icon and colour of the status of a report (the same as the Check window of a harness)
+REPORT_STATUS_ICONS: dict[str, tuple[str, str]] = {
+    "pass": ("pass", "status.normal"),
+    "warning": ("warning", "status.caution"),
+    "error": ("error", "status.critical"),
+}
+
+
 class ReportDialog(Dialog):
     """A report that grows with the project (the Check of the System tab): its first line, the
     summary, as the one line of the window that a screen reader says when the window opens; the
@@ -539,7 +582,16 @@ class ReportDialog(Dialog):
     ) -> None:
         super().__init__(title, parent)
         self.summary = note_label()
-        self.box.addWidget(self.summary)
+        # the status of the report as an icon before the summary (VIS10-13): a mark of success
+        # or the severity of the worst finding, as the Check window of a harness shows
+        self.status_icon = QLabel()
+        self.status_icon.setObjectName("report_status")
+        self.status_icon.hide()
+        head = QHBoxLayout()
+        head.setSpacing(current_theme().space(8))
+        head.addWidget(self.status_icon, 0, Qt.AlignmentFlag.AlignTop)
+        head.addWidget(self.summary, 1)
+        self.box.addLayout(head)
         gap = QWidget()  # empty and frameless: what follows is not window text (A11Y-93)
         gap.setObjectName("report_gap")
         self.box.addWidget(gap)
@@ -552,10 +604,17 @@ class ReportDialog(Dialog):
         self.close_button = close
         self.set_report(text)
 
-    def set_report(self, text: str) -> None:
-        """Show the report `text`: its first line as the summary, all of it in the field."""
-        self.summary.setText(text.split("\n", 1)[0])
-        self.text.setText(text)
+    def set_report(self, text: str, status: str | None = None) -> None:
+        """Show the report `text`: its first line as the summary, the rest in the field, so
+        that the first line is not shown twice (VIS10-13; all of it when there is no rest).
+        `status` ("pass", "warning" or "error") puts its icon before the summary."""
+        first, _sep, rest = text.partition("\n")
+        self.summary.setText(first)
+        self.text.setText(rest.lstrip("\n") or text)
+        self.status_icon.setVisible(status in REPORT_STATUS_ICONS)
+        if status in REPORT_STATUS_ICONS:
+            side = self.summary.fontMetrics().height()
+            self.status_icon.setPixmap(icon(*REPORT_STATUS_ICONS[status]).pixmap(side, side))
 
 
 def about_text() -> str:
