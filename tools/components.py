@@ -772,6 +772,18 @@ IO: dict[str, tuple[str, str]] = {
         "The config folder, a parts list",
         "Config files, the merged parts list",
     ),
+    "hds.gui.config_parts_view": (
+        "The result of a parts import, parts.json, the connectors that no family matches",
+        "The import summary, the parts library line, the Add MPNs to families window",
+    ),
+    "hds.gui.config_value_editor": (
+        "The value of a key of the config files and its JSON Schema",
+        "The value as rows or as JSON, given back to the Config window to set",
+    ),
+    "hds.gui.part_list_dialog": (
+        "parts.json of the config folder",
+        "One part added, changed or removed in parts.json, with its source",
+    ),
     "hds.gui.edit_dialogs": (
         "The document, the selection, the examples",
         "The New harness, Find, Open example, Connect by signal names and Connect pins windows; "

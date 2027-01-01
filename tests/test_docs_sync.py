@@ -19,10 +19,10 @@ import yaml
 
 from hds import cli, config, meta
 from hds.adapter import parse_harness, view_of
+from hds.config import RATING_KEYS
 from hds.drc import ANALYSES, RULES, run_drc
 from hds.drc.context import ASSESSMENT_IDS, CHECKS
 from hds.drc.parts import FIELDS as PART_FIELDS
-from hds.config import RATING_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"

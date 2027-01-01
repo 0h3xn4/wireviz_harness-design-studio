@@ -491,3 +491,142 @@ def wireviz_part(pid: str, rec: dict[str, Any] | None) -> dict[str, str]:
         if isinstance(value, str) and value.strip():
             out[key] = value.strip()
     return out
+
+
+# ---- one part at a time: the part editor of the Config window (REC-06) --------------------------
+#: The marks of a part (true or false; left out when not set).
+PART_MARKS = ("unverified", "generic")
+#: The numbers of a part besides its ratings: the masses and the plan number.
+PART_NUMBERS = ("mass_g", "mass_g_per_m", PLAN_NO_KEY)
+
+
+@dataclass
+class PartEdit:
+    """The planned change of one part of `parts.json`; nothing is written yet."""
+
+    path: Path  # config/parts.json
+    pid: str
+    data: dict[str, Any]  # the whole file as it will be
+    old: dict[str, Any] | None  # the record before (None: a new part)
+    new: dict[str, Any] | None  # the record after (None: removed)
+    lines: list[str] = field(default_factory=list)  # what changes, for the question
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.lines)
+
+    @property
+    def placeholder(self) -> bool:
+        """True when parts.json stays a placeholder: the rules do not read it yet."""
+        return self.data.get("placeholder") is True
+
+    def write(self) -> Path:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(self.path, self.data)
+        return self.path
+
+
+def part_record_problem(rec: dict[str, Any]) -> str | None:
+    """What is wrong with the record of a part that a person typed, or None: the texts of
+    `FIELDS` not empty, each rating of `RATING_KEYS` and each mass a number of 0 or more, the
+    plan number a whole number of 1 or more, the marks true or false."""
+    for key in FIELDS:
+        value = rec.get(key)
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            return f"{key}: give a text that is not empty, or leave it out"
+    ratings = rec.get("ratings")
+    if ratings is not None:
+        if not isinstance(ratings, dict):
+            return "ratings: give a mapping of rating name to a number"
+        for key, value in ratings.items():
+            if not isinstance(value, int | float) or isinstance(value, bool) or value < 0:
+                return f"ratings.{key}: give a number of 0 or more"
+    for key in PART_MARKS:
+        if key in rec and not isinstance(rec[key], bool):
+            return f"{key}: give true or false"
+    return None
+
+
+def plan_part(
+    config_dir: Path, pid: str, record: dict[str, Any] | None, source: str | None = None
+) -> PartEdit:
+    """Plan the change of part `pid` of `config_dir/parts.json`: `record` replaces the fields
+    that it names (a field given as None is removed, any other field of the stored record is
+    kept: a key of the team's own stays); `record` None removes the part. `source`, where the
+    values come from, goes into `_sources.<pid>` ("" removes it, None leaves it). The file is
+    checked as the loader checks it, and the first problem raises `ConfigError`. A new
+    `parts.json` starts as a placeholder: values typed by hand are not reviewed yet (an import
+    copies them from a named file and marks the new file reviewed)."""
+    pid = pid.strip()
+    if not pid or "." in pid:
+        raise ConfigError("Give a part ID with no spaces at its ends and no dot.")
+    path = Path(config_dir) / "parts.json"
+    if path.is_file():
+        data, parts = _load_parts(path)
+    else:
+        data, parts = {"placeholder": True}, {}
+    old = parts.get(pid)
+    if record is None and old is None:
+        raise ConfigError(f"parts.json has no part {pid}.")
+    lines: list[str] = []
+    new: dict[str, Any] | None
+    if record is None:
+        parts.pop(pid)
+        new = None
+        lines.append(f"remove part {pid}")
+    else:
+        new = dict(old or {})
+        for key, value in record.items():
+            if key == "ratings" and isinstance(value, dict):
+                ratings = dict(new.get("ratings") or {})
+                for rkey, rvalue in value.items():
+                    if rvalue is None:
+                        ratings.pop(rkey, None)
+                    else:
+                        ratings[rkey] = rvalue
+                if ratings:
+                    new["ratings"] = ratings
+                else:
+                    new.pop("ratings", None)
+            elif value is None:
+                new.pop(key, None)
+            else:
+                new[key] = value
+        problem = part_record_problem(new)
+        if problem:
+            raise ConfigError(f"parts.{pid}.{problem}.")
+        parts[pid] = new
+        if old is None:
+            lines.append(f"add part {pid}")
+        else:
+            changed = sorted(k for k in {*old, *new} if old.get(k) != new.get(k))
+            if changed:
+                lines.append(f"change {', '.join(changed)} of part {pid}")
+    data["parts"] = parts
+    sources = dict(data.get("_sources") or {})
+    if record is None or source == "":
+        if sources.pop(pid, None) is not None:
+            lines.append(f"remove the source of {pid}")
+    elif source is not None and source.strip() and sources.get(pid) != source.strip():
+        sources[pid] = source.strip()
+        lines.append(f"source of {pid}: {source.strip()}")
+    if sources:
+        data["_sources"] = sources
+    else:
+        data.pop("_sources", None)
+    check_file("parts", data)
+    return PartEdit(path, pid, data, old, new, lines)
+
+
+def part_source(config_dir: Path | None, pid: str) -> str:
+    """The source of part `pid` in `parts.json` of `config_dir` ("" for none)."""
+    if config_dir is None:
+        return ""
+    path = Path(config_dir) / "parts.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        return ""
+    sources = data.get("_sources") if isinstance(data, dict) else None
+    value = sources.get(pid) if isinstance(sources, dict) else None
+    return value if isinstance(value, str) else ""

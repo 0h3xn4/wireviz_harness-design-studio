@@ -1927,6 +1927,69 @@ PROFILE_TIP: Final = (
     "workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
+# REC-06: one part of parts.json added, changed or removed in the Workbench (Parts list…)
+PARTS_LIST: Final = "Parts list…"
+PARTS_LIST_TIP: Final = (
+    "Add, change or remove one part of parts.json here, without a list made in another program"
+)
+PARTLIST_TITLE: Final = "Parts list"
+PARTLIST_TEXT: Final = "The parts of parts.json: choose a row to change it, or New part."
+PARTLIST_HOW: Final = (
+    "Save part… writes the part of the form, Remove part… removes it; each asks first and names "
+    "the file. An empty field is left out: nothing is filled in. Import parts… of the Config "
+    "window still reads a whole list."
+)
+PARTLIST_FILE: Final = "{file}: {n} part(s)."
+PARTLIST_UNREADABLE: Final = "parts.json cannot be read: {error}"
+PARTLIST_TABLE: Final = "Parts of parts.json"
+PARTLIST_COLUMNS: Final = (
+    "Part ID", "Category", "Part number", "Manufacturer", "Description", "Approval",
+)  # fmt: skip
+PARTLIST_ID: Final = "Part ID"
+PARTLIST_ID_PLACEHOLDER: Final = "The team's own number, for example EX-CON-01"
+PARTLIST_FIELDS: Final = {
+    "category": "Category",
+    "manufacturer": "Manufacturer",
+    "part_number": "Part number",
+    "description": "Description",
+    "specification": "Specification",
+    "approval": "Approval",
+    "mates_with": "Mates with",
+    "link": "Link",
+    "crimp_tool": "Crimp tool",
+    "mass_g": "Mass (g per piece)",
+    "mass_g_per_m": "Mass (g per metre)",
+    "plan_no": "Plan No. (cable type number of the plan)",
+    "unverified": "Unverified (example data, not checked against the data sheet)",
+    "generic": "Generic (a default of the materials list, to be replaced)",
+}
+PARTLIST_APPROVAL_HELP: Final = (
+    "The approval status as your approved parts list states it; only approved counts as "
+    "approved for the rules. The tool never fills it in."
+)
+PARTLIST_RATING: Final = "Rating: {rating}"
+PARTLIST_RATING_HELP: Final = "The rating {key} of the data sheet, a number; empty: not given."
+PARTLIST_NEW: Final = "New part"
+PARTLIST_SAVE: Final = "Save part…"
+PARTLIST_REMOVE: Final = "Remove part…"
+PARTLIST_NO_ID: Final = "Give the part ID first."
+PARTLIST_NO_CHANGE: Final = "Part {pid} is already so; nothing written."
+PARTLIST_NOT_NUMBER: Final = "{field}: {text!r} is not a number of 0 or more."
+PARTLIST_NOT_WHOLE: Final = "{field}: {text!r} is not a whole number of 1 or more."
+PARTLIST_CONFIRM_TITLE: Final = "Change the parts list?"
+PARTLIST_CONFIRM: Final = (
+    "{changes}.\n\nFile: {file}\n\nThe parts list is shared by every harness that uses this "
+    "config folder."
+)
+PARTLIST_REMOVE_NOTE: Final = (
+    "Harnesses that use the part keep its part ID; the rules then name it as a part that is "
+    "not in the parts list."
+)
+PARTLIST_DONE: Final = "Parts list: {changes} ({file})."
+PARTLIST_PLACEHOLDER: Final = (
+    "parts.json is a placeholder: the rules and the part pickers do not use it until a person "
+    "reviews it and sets parts.placeholder false (Key parts.placeholder, Value false, Set)."
+)
 # connectors with a pigtail or a family-like type that no family of parts.json matches (R104
 # TPL-28): the person adds their MPNs to a family, or not
 FAMILY_GAPS_BUTTON: Final = "Add MPNs to families…"

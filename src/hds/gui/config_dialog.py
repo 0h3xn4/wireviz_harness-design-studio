@@ -171,6 +171,10 @@ class ConfigDialog(Dialog):
         self.profile_button = QPushButton(S.WRITE_PROFILE)
         self.profile_button.setToolTip(S.WRITE_PROFILE_TIP)
         self.parts_button = QPushButton(S.IMPORT_PARTS)
+        self.part_list_button = QPushButton(S.PARTS_LIST)  # one part at a time (REC-06)
+        self.part_list_button.setToolTip(S.PARTS_LIST_TIP)
+        self.part_list_button.clicked.connect(lambda: self.show_part_list())
+        self.part_list: QWidget | None = None
         self.family_button = QPushButton(S.FAMILY_GAPS_BUTTON)  # R104 TPL-28
         self.family_button.setToolTip(S.FAMILY_GAPS_TIP)
         close = QPushButton(S.CLOSE)
@@ -182,7 +186,11 @@ class ConfigDialog(Dialog):
         # the three folder actions right under the folder they act on; their outcome under
         # them; Close alone at the bottom (it stood between the folder and the keys: VIS3-24)
         buttons = _button_row(
-            self.use_button, self.profile_button, self.parts_button, self.family_button
+            self.use_button,
+            self.profile_button,
+            self.parts_button,
+            self.part_list_button,
+            self.family_button,
         )
         buttons.insertWidget(2, self.profile)  # after the stretch and Use folder
         self.box.addLayout(buttons)
@@ -821,6 +829,20 @@ class ConfigDialog(Dialog):
             done += " " + dialog.no_mpn
         self._written(folder, done)
         return written
+
+    def show_part_list(self) -> QWidget:
+        """Parts list…: add, change or remove one part of parts.json of the config folder
+        (`hds.gui.part_list_dialog`); a write reads the config again, as any write here."""
+        from hds.gui.part_list_dialog import PartListDialog
+
+        if self.part_list is None:
+            dialog = PartListDialog(self.folder.folder, self._folder, self)
+            dialog.written.connect(lambda folder, text: self._written(Path(folder), text))
+            self.folder.edit.textChanged.connect(lambda _t: dialog.reload())
+            self.part_list = dialog
+        assert isinstance(self.part_list, Dialog)
+        self.part_list.present()
+        return self.part_list
 
     def choose_parts(self) -> None:
         source, _ = QFileDialog.getOpenFileName(self, S.IMPORT_PARTS_TITLE, "", S.PARTS_FILTER)
