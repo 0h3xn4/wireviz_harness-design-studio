@@ -91,7 +91,8 @@ not hold it.
 - Install: `pip install -e ".[gui,dev]"` (Graphviz `dot` must be on the PATH). Do not install
   the PyPI `wireviz` into the same environment: it replaces `src/wireviz`.
 - Lint and types: `ruff check src/hds tests tools packaging`, `ruff format --check src/hds tests
-  tools`, `mypy src/hds` and `mypy --platform win32 src/hds`.
+  tools`, `mypy src/hds` and `mypy --platform win32 src/hds`. Licences of the files: `reuse lint`
+  (`pip install reuse`; a file without SPDX lines gets them in `REUSE.toml`).
 - Tests: `QT_QPA_PLATFORM=offscreen pytest -n auto`.
 - The archived standalone tool (HDS 5.3) is on branch `archive/standalone-hds-5.3`. Read files
   from it with `git show archive/standalone-hds-5.3:<path>`. Do not restore it.

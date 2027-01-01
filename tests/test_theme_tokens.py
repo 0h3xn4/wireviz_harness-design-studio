@@ -400,7 +400,9 @@ def test_the_logo_svg_is_drawn_in_the_brand_colours() -> None:
     brand = {c.lower() for c in BRAND.values()} | {"#fff"}
     assert colours <= brand, colours - brand
     assert {BRAND["purple"], BRAND["rim"], BRAND["amber"]} <= colours
+    # REUSE-IgnoreStart (the text below is a check, not the licence of this file)
     assert "SPDX-License-Identifier: GPL-3.0-only" in SVG.read_text(encoding="utf-8")
+    # REUSE-IgnoreEnd
 
 
 # ---- package data, REUSE, licences ---------------------------------------------------------------

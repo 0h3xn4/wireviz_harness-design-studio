@@ -1,0 +1,55 @@
+.\" SPDX-FileCopyrightText: 2026 0h3xn4
+.\" SPDX-License-Identifier: GPL-3.0-only
+.TH HARNESS-DESIGN-STUDIO 1 "" "Harness Design Studio" "User Commands"
+.SH NAME
+harness-design-studio, hds \- design wiring harnesses offline on the WireViz core
+.SH SYNOPSIS
+.B harness-design-studio
+.RB [ \-h ]
+.RB [ \-\-version ]
+.I command
+.RI [ options ]
+.br
+.B hds
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+.B harness-design-studio
+(short alias
+.BR hds )
+works on WireViz harness files (.yml) and their sidecar files without a
+network: it draws the diagram and the BOM with WireViz, checks the design
+rules, writes the harness plan (.ods), exports a harness in one go, and checks,
+lists and draws the block diagram of a project (system.blocks.yaml).
+.PP
+Type
+.B harness-design-studio \-\-help
+for the list of commands, and
+.B harness-design-studio
+.I command
+.B \-\-help
+for the options of one command.
+.B harness-design-studio gui
+opens the Workbench, as
+.BR harness-design-studio-gui (1)
+does.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show the commands and exit.
+.TP
+.B \-\-version
+Show the version of the program and of its WireViz core, and exit.
+.SH FILES
+.TP
+.I /opt/harness-design-studio/
+The program, with its own Python, Qt and Graphviz.
+.TP
+.I /opt/harness-design-studio/LICENSES/
+The licence of each part of the program.
+.TP
+.I /usr/share/doc/harness-design-studio/
+The manuals as PDF.
+.SH SEE ALSO
+.BR harness-design-studio-gui (1),
+.BR wireviz (1)
