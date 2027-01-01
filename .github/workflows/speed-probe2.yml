@@ -1,0 +1,78 @@
+name: speed-probe2
+# THROWAWAY (thread "Find what slows HDS down", 2027-01-01), never merged: second round on Windows
+# (the first run's gui2.py stopped at a ctypes handle on Windows and cli.py measured the venv
+# launcher's memory). The other Workbench steps, a long session with memory, every command with the
+# peak memory of the Python process, and profiles of the calls that hold the window (6.43.1 only).
+on:
+  push:
+    branches: [claude/project-thread-qgp5wy]
+    paths: [".github/speed2/**", ".github/workflows/speed-probe2.yml"]
+permissions:
+  contents: read
+jobs:
+  session:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 200
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+      CLI_PROJECT_EXPORT: s030
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Graphviz
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Machine
+        run: Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+      - name: Install 6.43.1
+        run: |
+          git worktree add "C:\wt431" v6.43.1
+          python -m venv "C:\v431"
+          & "C:\v431\Scripts\python" -m pip install -q -c "C:\wt431\packaging\constraints.txt" -e "C:\wt431[gui]"
+      - name: Projects
+        run: C:\v431\Scripts\python .github/speed2/make_projects.py C:\wt431 C:\p ex s030 m150 w2000 l400 d400 l400r
+      - name: Other Workbench steps and a long session
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory C:\out -Force | Out-Null
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($p in "ex", "s030", "m150", "w2000", "l400") {
+            Write-Host "=== gui2 $p"
+            Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+            Copy-Item -Recurse "C:\p\$p" "C:\run"
+            $extra = @()
+            if ($p -eq "l400") { $extra = @("--skip-report") }
+            C:\v431\Scripts\python .github/speed2/gui2.py C:\run "C:\out\gui2-$p-431.json" --cycles 20 @extra
+          }
+      - name: Profiles of calls that hold the window
+        continue-on-error: true
+        run: |
+          foreach ($p in "m150", "l400") {
+            Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
+            Copy-Item -Recurse "C:\p\$p" "C:\run"
+            C:\v431\Scripts\python .github/speed2/guiprof.py C:\run "C:\out\guiprof-$p-431.json"
+          }
+      - name: Every command with the peak memory of its Python process
+        continue-on-error: true
+        run: C:\v431\Scripts\python .github/speed2/cli.py C:\v431\Scripts\python.exe C:\p C:\out\cli-431.json ex s030 w2000 m150 l400 d400 l400r
+      - name: Results
+        if: always()
+        run: |
+          Get-ChildItem C:\out\*.json | ForEach-Object {
+            Write-Host "@@@RESULT $($_.Name)"
+            (Get-Content $_.FullName -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 8 -Compress)
+          }
