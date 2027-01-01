@@ -213,8 +213,9 @@ class Config:
 
 # The standard profiles that `write_profile` knows. A profile is never applied by default.
 # `ecss-q-st-30-11c`: derating and segregation values of ECSS-Q-ST-30-11C. `mil-dtl-83513`: the
-# contact rating of the Micro-D family (MIL-DTL-83513) as a family of `parts.json`; it writes no
-# part and no maker's pattern (a team adds its own patterns to the family). `nasa-std-8739.4a`:
+# contact rating of the Micro-D family (MIL-DTL-83513) as a family of `parts.json`, 3 A from a
+# maker's catalogue (`MICRO_D_SOURCE`: the specification gives no rating); it writes no part and
+# no maker's pattern (a team adds its own patterns to the family). `nasa-std-8739.4a`:
 # the workmanship references of NASA-STD-8739.4A in `workmanship.json` (below).
 PROFILES = ("ecss-q-st-30-11c", "mil-dtl-83513", "nasa-std-8739.4a")
 
@@ -248,6 +249,21 @@ class ProfileSetting:
     note: str
 
 
+# The contact rating of the profile `mil-dtl-83513` is a maker's rating, not a value of the
+# specification: MIL-DTL-83513H w/Amendment 2 (a detail specification) and its sheets /1J and /3K
+# give no current rating for a contact, only a 2.5 A test current for contact resistance (Table
+# III) (VAL1-01). The 3 A comes from the maker's performance specification named here, as read
+# on 2027-01-01; a team that buys from another maker enters that maker's rating.
+MICRO_D_SOURCE = (
+    "Glenair, Inc., Micro-D Performance Specifications (High Performance Micro-D Connectors and "
+    "Cables), page A-12, Rev. 12.07.20, 3.1.5 Current rating; not a value of MIL-DTL-83513H, "
+    "which gives no contact current rating"
+)
+MICRO_D_NOTE = (
+    "current rating 3.0 A per contact, continuous duty from -55 degC to +150 degC, tested to "
+    "EIA-364-70 (maker's rating; check the rating of your maker)"
+)
+
 # The values of each profile, as the standard states them, each with its requirement ID. The
 # grounding of power and return (`power_return_gap_pins`) lives in `segregation.json` here.
 PROFILE_SETTINGS: dict[str, tuple[ProfileSetting, ...]] = {
@@ -278,20 +294,20 @@ PROFILE_SETTINGS: dict[str, tuple[ProfileSetting, ...]] = {
     "mil-dtl-83513": (
         ProfileSetting("parts", "families.Micro-D (MIL-DTL-83513)",
                        {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}},
-                       "MIL-DTL-83513 performance specification",
-                       "current rating 3 A per contact"),
+                       MICRO_D_SOURCE, MICRO_D_NOTE),
     ),
 }  # fmt: skip
 
 # `nasa-std-8739.4a`: the workmanship references of NASA-STD-8739.4A, "Workmanship Standard for
-# Crimping, Interconnecting Cables, Harnesses, and Wiring", as the cover of the edition used
-# names it: with Change 2, approved 2016-06-30. Chapter and paragraph numbers with short titles
-# in own words (no text of the standard), one per process of `hds.workmanship`; the review list
-# of a splice from the design practice 7.2.32 to 7.2.41; and the one number that the standard
-# gives for a splice: 11.3.2, at most four shield grounding wires plus a drain wire in one splice
-# when shields are grounded as a group. It sets no `max_wires_per_joint`: the standard gives no
-# general count of wires in a splice.
-NASA = "NASA-STD-8739.4A with Change 2"
+# Crimping, Interconnecting Cables, Harnesses, and Wiring", as the cover of the edition used names
+# it: with Change 4 (2022-04-13; Revision A approved 2016-06-30). Changes 3 and 4 are editorial:
+# every paragraph cited here was checked against Change 4 (VAL1-07, S-05). Chapter and paragraph
+# numbers with short titles in own words (no text of the standard), one per process of
+# `hds.workmanship`; the review list of a splice from the design practice 7.2.32 to 7.2.41; and the
+# one number that the standard gives for a splice: 11.3.2, at most four shield grounding wires plus
+# a drain wire in one splice when shields are grounded as a group. It sets no `max_wires_per_joint`:
+# the standard gives no general count of wires in a splice.
+NASA = "NASA-STD-8739.4A with Change 4"
 NASA_CHECKS = [
     "7.2.32: the splice is needed (splices are kept to a minimum)",
     "7.2.33: the sleeving over the splice is protected from cold flow and abrasion",

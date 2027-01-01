@@ -49,7 +49,7 @@ def test_the_inspector_offers_the_pigtail_codes_of_the_project(store: DocStore) 
     assert label_of("pigtail") == "Pigtail code"
     box = ins.editors["pigtail"]
     assert isinstance(box, QComboBox) and box.isEditable()
-    assert [box.itemText(i) for i in range(box.count())] == ["", "MIL-STD-681"]
+    assert [box.itemText(i) for i in range(box.count())] == ["", "MIL-STD-681", "MIL-DTL-83513/3"]
     count = store.undo_stack.count()
     box.setCurrentIndex(1)
     box.activated.emit(1)

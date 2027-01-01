@@ -259,6 +259,41 @@ def harness_words(text: str, name: str = "the harness") -> tuple[MisreadWord, ..
     return f.words()
 
 
+def name_keys(text: str, name: str = "the harness") -> tuple[MisreadWord, ...]:
+    """The connector and cable names of the WireViz text `text` (the file `name`) that YAML
+    reads as no text at all: a number (`12`, `1:20` is 80, `1.5`), true or false (`ON`, `NO`),
+    or nothing (`~`). WireViz needs a name as text and stops on them with a Python error
+    (VAL1-03). Unlike `harness_words`, a plain decimal number such as `12` is one too: it is read
+    as written, but as a number. The place is `connectors`, `cables` or `connections` (a name in
+    a connection set), in the order of the text."""
+    root = _root(text)
+    if root is None:
+        return ()
+    keys = [
+        (section, key) for section in ("connectors", "cables")
+        for key, _attrs in _items(_section(root, section))
+    ]  # fmt: skip
+    sets = _section(root, "connections")
+    for group in sets.value if isinstance(sets, SequenceNode) else ():
+        for entry in group.value if isinstance(group, SequenceNode) else (group,):
+            keys += [("connections", key) for key, _pins in _items(entry)]
+    out: list[MisreadWord] = []
+    for section, key in keys:
+        if key.style or key.tag == f"{_TAG}str" or not key.tag.startswith(_TAG):
+            continue
+        read = read_as(key) or key.value
+        if key.tag in (f"{_TAG}int", f"{_TAG}float"):
+            read = f"the number {read}"
+        mark = key.start_mark
+        out.append(
+            MisreadWord(
+                name, section, key.value, read, mark.line + 1, mark.column + 1, mark.index,
+                key.end_mark.index,
+            )
+        )  # fmt: skip
+    return tuple(sorted(out, key=lambda w: w.start))
+
+
 def _scan_harness(f: _Finder, root: MappingNode) -> None:
     for key, attrs in _items(_section(root, "connectors")):
         f.judge(key, "connectors")

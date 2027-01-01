@@ -463,8 +463,16 @@ def _bundle_current(ctx: Ctx, out: Out) -> None:
         return
     t = float(temp)
     factors = f"K {k:g} for a bundle of {n} wires x temperature factor {t:g}"
-    _judge_wires(ctx, out, loaded, k * t, factors)
-    out.skip(
+    # current-over-wire judges each wire against this same limit (K of the same table and the
+    # same temperature factor) and its finding names both requirements: one finding for one
+    # overloaded wire (VAL1-14). The wires are judged here all the same, so this rule fails too,
+    # and what could not be judged is listed.
+    mine = Out(out.rule)
+    _judge_wires(ctx, mine, loaded, k * t, factors)
+    out.elsewhere += [f.target for f in mine.hits]
+    for skipped in mine.skips:
+        out.skip(skipped.reason)
+    out.note(
         "The extra factor L for partially loaded bundles (Table 6-42) is not applied: the harness "
         "does not say which wires carry current at the same time. The check is the conservative "
         "one (L = 1)"
