@@ -30,6 +30,7 @@ of the shipped ones, as a person who made them once uses them for each harness."
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import shutil
@@ -641,7 +642,11 @@ def test_the_flatsat_config_from_blank(
         made = config / ship.relative_to(CONFIG)
         assert elements_of(made) == elements_of(ship), made
         if ship.suffix == ".json":
-            assert json.loads(made.read_text("utf-8")) == json.loads(ship.read_text("utf-8")), made
+            want = json.loads(ship.read_text("utf-8"))
+            for imported in want.get("_imports", []):  # the checkout may change line ends
+                data = (FLATSAT / "inputs" / imported["file"]).read_bytes()
+                imported["sha256"] = hashlib.sha256(data).hexdigest()
+            assert json.loads(made.read_text("utf-8")) == want, made
         else:
             assert made.read_text("utf-8") == ship.read_text("utf-8"), made
 
