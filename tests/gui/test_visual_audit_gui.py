@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.app import start_size
+from hds.gui.app import START_MOST, START_SHARE, start_size
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
 from hds.gui.export_dialog import ExportDialog
@@ -338,7 +338,10 @@ def test_the_window_fits_a_small_laptop_screen(qtbot: object) -> None:
     room = screen.availableGeometry()
     size = start_size(window, 1280, 800)
     assert size.width() <= room.width() and size.height() <= room.height() - 40
-    assert size == QSize(min(1280, room.width()), min(800, room.height() - 40))
+    # a larger screen: 80 % of it, up to 1800 x 1100 (VIS10-22)
+    wide = max(1280, min(START_MOST[0], int(room.width() * START_SHARE)))
+    high = max(800, min(START_MOST[1], int(room.height() * START_SHARE)))
+    assert size == QSize(min(wide, room.width()), min(high, room.height() - 40))
 
 
 def test_the_recent_list_is_as_wide_as_its_paths(tmp_path: Path, qtbot: object) -> None:

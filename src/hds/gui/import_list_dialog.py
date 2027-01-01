@@ -27,7 +27,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_dialogs import _Ask
 from hds.gui.dialogs import _button_row, note_label
-from hds.gui.theme import current_theme
+from hds.gui.theme import current_theme, mark
 
 # the change lines wrap; this many average characters fit on one line before they do
 LINE_CHARS = 90
@@ -74,6 +74,7 @@ class ImportListDialog(_Ask):
         self.carry.toggled.connect(self._replan)
         self.box.addWidget(self.carry)
         self.apply_button = QPushButton(S.IMPORT_LIST_APPLY)
+        mark(self.apply_button, "primary")  # the one main action of the window (VIS10-05)
         self.apply_button.setObjectName("import_list_apply")
         self.apply_button.clicked.connect(self.accept)
         cancel = QPushButton(S.CANCEL)

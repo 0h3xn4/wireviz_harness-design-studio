@@ -44,7 +44,8 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.block_fields import FieldForm, FieldRows
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label
-from hds.gui.theme import current_theme, mark
+from hds.gui.inspector_widgets import section_head
+from hds.gui.theme import current_theme
 from hds.vocabulary import HarnessField, TypesError, with_harness_fields
 
 if TYPE_CHECKING:
@@ -78,10 +79,8 @@ class HarnessFieldRows(FieldRows):
         super()._rebuild(shape)
         if shape:  # a heading over the rows, as the WireViz metadata has (VIS2-22)
             pos: tuple[int, object] = self.form.getWidgetPosition(self.anchor)  # type: ignore[assignment]
-            heading = QLabel(S.HFIELD_HEADING)
-            heading.setWordWrap(True)
+            heading = section_head(S.HFIELD_HEADING)
             heading.setToolTip(S.HFIELD_HEADING_TIP)
-            mark(heading, "muted")
             self.form.insertRow(int(pos[0]) + 1, heading)
             self.heading = heading
         for name, _label, _number, unknown in shape:

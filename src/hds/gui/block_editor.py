@@ -171,6 +171,7 @@ class BlockEditor(EditorActions):
         self.check_dialog = None
         self.tie_button = None  # Tie by id… of the Check window (R54)
         self.ties = None  # what Tie by id… writes (filled by the check)
+        self.check_status = "pass"  # the worst finding of the last check (VIS10-13)
         self._library = None
         self._lib = False  # False: not read yet
         # the status of the planned interfaces (R26): the Show choice, the harnesses of the

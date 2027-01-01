@@ -438,6 +438,7 @@ class EditorBase(QWidget):
     check_dialog: ReportDialog | None
     tie_button: QPushButton | None  # Tie by id… of the Check window (R54)
     ties: TieOffer | None  # what Tie by id… writes (filled by the check)
+    check_status: str  # "pass", "warning" or "error": the worst finding of the last check
     _library: DeviceNames | None
     _lib: Library | None | bool  # False: not read yet
     # the status of the planned interfaces (R26): the Show choice, the harnesses of the folder
