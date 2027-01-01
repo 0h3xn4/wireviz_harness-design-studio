@@ -201,8 +201,11 @@ def _take_lock(folder: Path) -> IO[bytes] | None:
 
 
 def _drop_lock(folder: Path, handle: IO[bytes]) -> None:
-    """Remove the lock file (another program may hold it open on Windows: it stays), then
-    unlock it by closing it."""
+    """Unlock the lock file by closing it and remove it. On Linux it is removed first, so no
+    other export locks a file that is about to go; Windows removes no file that is open, so
+    there it is closed first (a file that another program holds open then stays)."""
+    if sys.platform == "win32":
+        handle.close()
     try:
         (folder / LOCK_FILE).unlink()
     except OSError:
