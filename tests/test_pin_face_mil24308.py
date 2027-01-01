@@ -163,3 +163,21 @@ def test_the_power_return_rule_misses_no_neighbour_of_the_standard_face(name: st
         a, b = sorted(pair, key=int)
         gap = face_gap(layout, a, b, 1, lambda _pin: False)
         assert gap is not None and gap.way == "across", (name, a, b, gap)
+
+
+@pytest.mark.parametrize(
+    ("text", "firsts"),
+    [
+        # the 10-pin JTAG header of the flatsat example: two rows of 5, as drawn in 6.45
+        ("1 3 5 7 9 / 2 4 6 8 10", {"1": 0.0, "2": 0.5}),
+        ("1:4 / 5:8 / 9:12", {"1": 0.0, "5": 0.5, "9": 0.0}),  # no standard names it
+        ("1:10 / 11:20 / 21:29", {"1": 0.0, "11": 0.5, "21": 1.0}),
+    ],
+)
+def test_other_rows_of_the_same_length_keep_their_face(text: str, firsts: dict[str, float]) -> None:
+    """Only the row counts of the high-density D-sub of the standard move to the left: rows of
+    the same length of another family (a two-row header, a layout that no reference names) keep
+    the face HDS drew before, since nothing tells their stagger (VAL3-04)."""
+    face = face_places(parse_rows(text))
+    got = {p: face.place_of(p).x for p in firsts}  # type: ignore[union-attr]
+    assert got == firsts

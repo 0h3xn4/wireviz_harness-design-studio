@@ -29,12 +29,15 @@ function that mirrors. Nothing else turns a face.
 **The layout.** The rows are one pitch apart. A row is centred on the longest row, and each next
 row is offset by half a pitch to the row above (the staggered rows of a D-type insert: 5 over 4,
 19 over 18, 17, 16 and 17). When centring does not give that offset (a row as long as the row
-above, or two pins shorter), the row moves half a pitch to the **left**: the high-density D-sub
-inserts of MIL-DTL-24308 (arrangement 2: 5, 5 and 5; 9, 9 and 8; 15, 15 and 14; 21, 21 and 20)
-have row 2 half a pitch left of row 1 and row 3 under row 1 from its first pin, on the pin face
-(VAL3-04; `tests/test_pin_face_mil24308.py` holds the figures of the standard). Rings are
-concentric circles, at least one pitch apart along a ring and between rings; a ring of one pin is
-the centre.
+above, or two pins shorter), the row moves half a pitch. For the rows of a high-density D-sub
+insert of MIL-DTL-24308 (arrangement 2, exactly 5, 5 and 5; 9, 9 and 8; 15, 15 and 14; or 21, 21
+and 20 pins: `HD_DSUB_ROWS`) it moves to the **left**, so that row 2 is half a pitch left of row 1
+and row 3 starts under pin 1 on the pin face (VAL3-04; `tests/test_pin_face_mil24308.py` holds
+the figures of the standard). Any other such layout (a two-row header of 5 and 5, say) moves to
+the right, as in 6.45 and before: the rows text cannot say whether such rows are staggered at all
+or in line, and no reference tells it, so HDS keeps what it drew before. Rings are concentric
+circles, at least one pitch apart along a ring and between rings; a ring of one pin is the
+centre.
 
 **The colours.** `group_of` gives the colour group of a pin: the role class of its net, as the
 connection overview of R102 reads it (`hds.overview.role_class`: power, return, signal, shield),
@@ -61,6 +64,13 @@ SIDES: tuple[Side, ...] = ("pin_face", "socket_face", "wire_side")
 INSERTS: tuple[Insert, ...] = ("pin", "socket")
 ROW_PITCH = 1.0  # the distance between two rows, in pitches
 STAGGER = 0.5  # the offset of each next row, in pitches
+#: the pins per row of the high-density D-sub inserts of MIL-DTL-24308K Appendix A, arrangement
+#: 2, shells 1 to 4 (DE-15, DA-26, DB-44, DC-62): row 2 sits half a pitch LEFT of row 1 on the
+#: pin face, and row 3 starts under pin 1 (VAL3-04). Only rows with exactly these counts are
+#: drawn so; every other layout keeps the stagger of before (see the module text).
+HD_DSUB_ROWS: frozenset[tuple[int, ...]] = frozenset(
+    {(5, 5, 5), (9, 9, 8), (15, 15, 14), (21, 21, 20)}
+)
 
 
 @dataclass(frozen=True)
@@ -149,11 +159,14 @@ def mirror(places: Iterable[PinPlace], width: float) -> tuple[PinPlace, ...]:
 
 def _row_places(layout: RowLayout) -> list[PinPlace]:
     longest = max(len(r) for r in layout.rows)
+    # a high-density D-sub of MIL-DTL-24308 moves such a row to the left (VAL3-04); any other
+    # layout to the right, as before: no reference tells its stagger, so it does not change
+    step = -STAGGER if tuple(len(r) for r in layout.rows) in HD_DSUB_ROWS else STAGGER
     out: list[PinPlace] = []
     for r, row in enumerate(layout.rows):
         offset = (longest - len(row)) / 2  # centred on the longest row
-        if (offset - r * STAGGER) % 1:  # not half a pitch from the row above: to the left
-            offset -= STAGGER  # as MIL-DTL-24308 arrangement 2 (VAL3-04), never to the right
+        if (offset - r * STAGGER) % 1:  # not half a pitch from the row above: shift it
+            offset += step
         out += [PinPlace(name, r + 1, i, offset + i, r * ROW_PITCH) for i, name in enumerate(row)]
     left = min(p.x for p in out)
     return [replace(p, x=p.x - left) for p in out]
