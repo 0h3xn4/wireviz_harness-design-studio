@@ -26,7 +26,7 @@ from hds.ods.plan import plan_bytes
 from hds.provenance import input_files
 
 NASA = "nasa-std-8739.4a"
-EDITION = "NASA-STD-8739.4A with Change 2"
+EDITION = "NASA-STD-8739.4A with Change 4"
 
 HARNESS: dict[str, Any] = {
     "metadata": {"title": "Workmanship lead (EXAMPLE)"},

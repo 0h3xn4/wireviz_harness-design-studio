@@ -57,6 +57,7 @@ from hds.ods.plan.base import (
     MATRIX_SEARCH,
     NOT_CHECKED_BY,
     NOT_WIRED,
+    NOTE_KIND,
     OPEN_VALUE_SHEETS,
     OTHER_REASONS,
     OTHER_VALUES,
@@ -269,6 +270,8 @@ def review_body(
         rows.append(("waiver without effect", w.waiver.target, w.waiver.rule_id, "", text))
     for n in report.not_checked:
         rows.append(("not checked", "", n.rule_id, n.requirement, n.reason))
+    for note in getattr(report, "notes", ()):  # how the rule judged (VAL1-04)
+        rows.append((NOTE_KIND, "", note.rule_id, note.requirement, note.text))
     for sheet, cells, heading, count in value_groups(values):
         rows.append((VALUES_KIND, f"{sheet} {cells}", "", "", f"{heading}: {cells_count(count)}"))
     for item, text in sources(view):

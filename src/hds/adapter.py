@@ -37,7 +37,7 @@ from hds.meta import (
     yaml_error,
 )
 from hds.thread_output import captured
-from hds.yaml_words import MisreadWord, harness_words, sidecar_words
+from hds.yaml_words import MisreadWord, harness_words, name_keys, sidecar_words
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
 from wireviz.DataClasses import Cable, Connector
 from wireviz.Harness import Harness
@@ -236,6 +236,16 @@ def input_problem(data: object) -> str | None:
             return None
     if not isinstance(data, dict):
         return None
+    for section, word in _WORDS.items():  # a name that YAML read as no text (VAL1-03)
+        items = data.get(section)
+        for key in items if isinstance(items, dict) else ():
+            if not isinstance(key, str):
+                read = "nothing" if key is None else repr(key).lower()
+                return (
+                    f"{word} {key}: YAML read this name as {read}, not as a text, so WireViz "
+                    "cannot read the harness: write the name in quotes as the file means it "
+                    "(yaml-reads-as)."
+                )
     known = {"connectors": _field_names(Connector), "cables": _field_names(Cable)}
     for section, word in _WORDS.items():
         items = data.get(section)
@@ -567,6 +577,26 @@ def accessory_counts(harness: Harness, data: dict[str, Any] | None = None) -> di
             if n:
                 out[str(cid)] = n
     return out
+
+
+def name_key_message(text: str, name: str) -> str:
+    """The rule `yaml-reads-as` in words for the first connector or cable name of the harness
+    `text` (the file `name`) that YAML reads as no text (`hds.yaml_words.name_keys`: `12`,
+    `1:20`, `ON`), with its line and column and how to write it, for a harness that WireViz
+    could not read; "" when there is none (VAL1-03). WireViz itself stops on such a name with a
+    Python error that names neither the name nor the fix."""
+    words = name_keys(text, name)
+    if not words:
+        return ""
+    w = words[0]
+    more = len(words) - 1
+    tail = f" ({more} more name{'s' if more > 1 else ''} like it)" if more else ""
+    word = {**_WORDS, "connections": "The connection set names"}[w.place]
+    return (
+        f"{name}, line {w.line}, column {w.column}: {word} {w.written}: YAML reads this name as "
+        f"{w.read}, not as a text, so WireViz cannot read the harness: write the name in quotes "
+        f"('{w.written}') here and wherever the file names it (yaml-reads-as){tail}."
+    )
 
 
 def locate_harness_error(name: str, text: str, message: str) -> str:
@@ -992,7 +1022,9 @@ def load_harness(
         else:
             harness, warnings = _parse_warnings(data, folder)
     except HarnessError as exc:
-        raise HarnessError(locate_harness_error(path.name, text, str(exc))) from exc
+        raise HarnessError(
+            name_key_message(text, path.name) or locate_harness_error(path.name, text, str(exc))
+        ) from exc
     try:
         check_wire_ends(harness)
     except HarnessError as exc:
@@ -1054,6 +1086,11 @@ def load_harness_text(
         raise HarnessError(f"{label} holds no WireViz harness (no mapping at the top).")
     try:
         harness, warnings = parse_harness_warnings(data, base_dir)
+    except HarnessError as exc:
+        raise HarnessError(
+            name_key_message(text, label) or locate_harness_error(label, text, str(exc))
+        ) from exc
+    try:
         check_wire_ends(harness)
     except HarnessError as exc:
         raise HarnessError(locate_harness_error(label, text, str(exc))) from exc

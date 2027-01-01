@@ -170,6 +170,9 @@ REVIEW_SEARCH = (1, 2, 4)  # Item, Rule, Text
 # a 184-wire harness (LAG-08). A plan of then still opens; `hds.ods.carry` passes over its rows.
 VALUES_KIND = "values to fill in"
 OLD_VALUE_KIND = "value to fill in"
+# The Kind of a row of *Review* that gives a note on how a rule judged (VAL1-04: the drop over
+# the return wire is not added), which is no value that is missing.
+NOTE_KIND = "note on the method"
 REQUIREMENTS_HEAD = ("Harness", "Requirement", "Title", "Item")
 REQUIREMENTS_WIDTHS = (50, 40, 110, 40)
 REQUIREMENTS_SEARCH = (1, 2, 3)  # Requirement, Title, Item

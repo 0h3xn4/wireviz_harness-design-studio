@@ -23,14 +23,16 @@ are in the cable) and its shield, each over the length of the cable.
   accessory of a connector or a cable (the WireViz `additional_components`: backshells,
   sleeving, ties, labels; roadmap R146) with the part of its sidecar record
   (`accessories.<owner>.<row>.part_id`): an accessory is a length when its multiplier is
-  `length` or `total_length` (the length of the cable, times its wires) or its unit is mm, cm
-  or m, and its mass is that length times `mass_g_per_m`; else it is pieces, and its mass is
-  its BOM quantity (`qty` times the multiplier, as WireViz counts it) times `mass_g`.
+  `length` or `total_length` (the length of the cable, times its wires) or its unit is mm, cm,
+  m, km, in or ft, and its mass is that length times `mass_g_per_m`; else it is pieces, and its
+  mass is its BOM quantity (`qty` times the multiplier, as WireViz counts it) times `mass_g`.
 
 Nothing is invented (rule 5): a line without a part, without a mass of its part, or without a
 length has no mass, says why, and counts in `missing`; the total is then the total of the lines
-that have a mass, marked incomplete. A length in a unit other than mm, cm or m (WireViz allows any
-text) is not added up: the plans give every length in mm. The jacket of a cable belongs in the
+that have a mass, marked incomplete. A length in mm, cm, m, km, in or ft is turned into mm with
+the exact factors of `hds.drc.numbers.METRES` (1 in = 25.4 mm, 1 ft = 304.8 mm by definition),
+the same table that the rule voltage-drop reads (VAL1-11); a length in another unit (WireViz
+allows any text) is not added up. The jacket of a cable belongs in the
 `mass_g_per_m` of the cable part; what is neither a part nor an accessory (potting that is not
 listed as one, the `additional_bom_items` of the harness) is not counted, and the plan says so.
 
@@ -50,7 +52,17 @@ from hds.pin_rows import natural_key
 
 # parts.json: the mass of one piece, and of one metre of the wire, in g
 MASS_KEY, MASS_PER_M_KEY = PART_MASS_KEYS
-MM_PER_UNIT = {"mm": Decimal(1), "cm": Decimal(10), "m": Decimal(1000)}  # by definition
+# mm per length unit, exactly, by definition: the units and factors of the rule voltage-drop
+# (`hds.drc.numbers.METRES`, VAL1-11; a test keeps the two the same)
+MM_PER_UNIT = {
+    "mm": Decimal(1),
+    "cm": Decimal(10),
+    "m": Decimal(1000),
+    "km": Decimal(1000000),
+    "in": Decimal("25.4"),
+    "ft": Decimal("304.8"),
+}
+UNITS_TEXT = "mm, cm, m, km, in or ft"
 SHIELD = "s"  # the wire number of the shield of a cable (WireViz, sidecar)
 
 # The kinds of a mass line, in the order of the plan.
@@ -61,16 +73,16 @@ LENGTH_MULTIPLIERS = ("length", "total_length")
 # why an accessory whose part gives only the other mass has none (by the key it needs)
 ACCESSORY_HINTS = {
     MASS_KEY: "it gives mass_g_per_m: the accessory is counted in pieces; give it the unit mm, "
-    "cm or m to count its length",
+    "cm, m, km, in or ft to count its length",
     MASS_PER_M_KEY: "it gives mass_g: the accessory is counted by its length; give it no length "
     "unit and no length multiplier to count it in pieces",
 }
 NOT_COUNTED = (
     "Each accessory of a connector or a cable counts with the part_id of its row in the sidecar: "
-    "its length (unit mm, cm or m, or multiplier length) times mass_g_per_m, else its BOM "
-    "quantity times mass_g. The jacket of a cable belongs in the mass_g_per_m of the cable part. "
-    "Not counted: anything that is neither a part nor an accessory (potting that is not listed "
-    "as one, the additional_bom_items of the harness)."
+    "its length (unit mm, cm, m, km, in or ft, or multiplier length) times mass_g_per_m, else its "
+    "BOM quantity times mass_g. The jacket of a cable belongs in the mass_g_per_m of the cable "
+    "part. Not counted: anything that is neither a part nor an accessory (potting that is not "
+    "listed as one, the additional_bom_items of the harness)."
 )
 
 
@@ -78,7 +90,7 @@ NOT_COUNTED = (
 class LengthLine:
     """The wires of one gauge (`kind` "gauge") or one cable (`kind` "cable"). `cable_mm` is the
     length of the cable (cable lines only); `wires_mm` the length of all its wires; either is None
-    when a cable has no length in mm, cm or m (`missing` names how many wires)."""
+    when a cable has no length in mm, cm, m, km, in or ft (`missing` names how many wires)."""
 
     kind: str
     name: str | None  # the gauge (None: not given) or the cable
@@ -165,7 +177,7 @@ def mass_text(total: Decimal, missing: int) -> str:
 
 def cable_mm(c: CableView) -> Decimal | None:
     """The length of the cable in mm, exactly; None without a length (0 or less) or in a unit
-    other than mm, cm or m."""
+    other than mm, cm, m, km, in or ft."""
     per = MM_PER_UNIT.get((c.length_unit or "").strip())
     if c.length <= 0 or per is None:
         return None
@@ -175,7 +187,7 @@ def cable_mm(c: CableView) -> Decimal | None:
 def _no_length(c: CableView) -> str:
     if c.length <= 0:
         return f"the cable {c.id} has no length"
-    return f"the length unit of {c.id} ({c.length_unit or 'none'}) is not mm, cm or m"
+    return f"the length unit of {c.id} ({c.length_unit or 'none'}) is not {UNITS_TEXT}"
 
 
 def gauge_text(c: CableView) -> str | None:

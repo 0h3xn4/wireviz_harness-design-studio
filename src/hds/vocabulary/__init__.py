@@ -6,7 +6,8 @@ terminations and pigtail colour codes.
 The tool ships a few of each (`SHIPPED`): the block types `flight`, `egse`, `gse` and `facility`,
 the models `FM`, `EM`, `QM` and `Flatsat`, the interface types `data`, `power`, `discrete`,
 `analog`, `rf` and `other`, the harness kinds of the models plus `TVAC`, the pin
-terminations `crimp` and `solder`, and the pigtail colour code `MIL-STD-681`. They are defaults,
+terminations `crimp` and `solder`, and the pigtail colour codes `MIL-STD-681` and
+`MIL-DTL-83513/3`. They are defaults,
 not a closed list. The optional file `config/types.json` (`TYPES_FILE`) of a project adds its own
 names and can rename, recolour or hide the shipped ones:
 
@@ -97,7 +98,10 @@ names and can rename, recolour or hide the shipped ones:
   brown stripes), and a `source` text that says where the list comes from. A connector names its
   code in the sidecar (`connectors.<c>.pigtail`, `hds.pigtail`). The shipped `MIL-STD-681` gives
   pins 1 to 100 as the micro-D pigtail makers print it (Glenair, *MIL-STD-681 Color Code Chart for
-  Micro-D Connectors*); a project changes its colours, renames or hides it, or adds its own.
+  Micro-D Connectors*: MIL-STD-681F Table I in order, no repeat); the shipped `MIL-DTL-83513/3`
+  gives the leads of MIL-DTL-83513/3 note 5 (the cavity number minus 1, repeating every 10 pins:
+  pin 11 is black again, VAL1-05). Pins 1 to 10 are the same in both. A project changes their
+  colours, renames or hides them, or adds its own.
 
 A name that a file uses and no list has (the block diagram types `lab`, a model `PFM` with no
 `config/types.json`) still reads: the block diagram check warns about it (a typing mistake shows),
@@ -131,6 +135,8 @@ from hds.vocabulary.base import (
     KIND_KEYS,
     KIND_PATTERN,
     MAX_WIDTH,
+    MIL_DTL_83513_3,
+    MIL_DTL_83513_3_SOURCE,
     MIL_STD_681,
     MIL_STD_681_SOURCE,
     NAME_PATTERN,
@@ -236,6 +242,8 @@ __all__ = [
     "KIND_KEYS",
     "KIND_PATTERN",
     "MAX_WIDTH",
+    "MIL_DTL_83513_3",
+    "MIL_DTL_83513_3_SOURCE",
     "MIL_STD_681",
     "MIL_STD_681_SOURCE",
     "NAMED_KEYS",

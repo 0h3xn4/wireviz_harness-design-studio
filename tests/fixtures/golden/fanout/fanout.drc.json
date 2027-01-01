@@ -302,8 +302,8 @@
     },
     {
       "rule_id": "bundle-separation",
-      "requirement": "ECSS-E-ST-20-07_0080036",
-      "reason": "Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)"
+      "requirement": "ECSS-E-ST-20-07_0080036, ECSS-E-ST-20-07_0080033",
+      "reason": "Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C Rev.2 4.2.13.1 c, 4.2.13.2 d, e; individual shields on external cables 4.2.12.2 a)"
     },
     {
       "rule_id": "multipactor",
@@ -313,7 +313,7 @@
     {
       "rule_id": "thermal-analysis",
       "requirement": "ECSS-Q-ST-30-11_0140215, ECSS-Q-ST-30-11_0140221",
-      "reason": "Wire surface temperature under load was not checked: it needs a thermal analysis outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)"
+      "reason": "Wire surface temperature under load was not checked: it needs a thermal analysis outside the tool (ECSS-Q-ST-30-11C Rev.2 6.32.4 c, 6.32.6 a)"
     }
   ],
   "rules": [

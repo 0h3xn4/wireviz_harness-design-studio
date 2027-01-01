@@ -70,6 +70,7 @@ from .report import (
     FindingGroup,
     IgnoredWaiver,
     NotChecked,
+    RuleNote,
     RuleStatus,
     apply_waivers,
     finding_groups,
@@ -113,15 +114,15 @@ ANALYSES: tuple[NotChecked, ...] = (
         "thermal-analysis",
         f"{Q}0140215, {Q}0140221",
         "Wire surface temperature under load was not checked: it needs a thermal analysis "
-        "outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)",
+        "outside the tool (ECSS-Q-ST-30-11C Rev.2 6.32.4 c, 6.32.6 a)",
     ),
     NotChecked(
         "bundle-separation",
-        f"{E}0080036",
+        f"{E}0080036, {E}0080033",
         "Separation of bundles of different categories (5 cm or a metallic screen), the DC "
         "resistance of shield and housing bonds, and individual shields on external cables were "
         "not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C "
-        "4.2.13.1 c, 4.2.13.2 a, d, e)",
+        "Rev.2 4.2.13.1 c, 4.2.13.2 d, e; individual shields on external cables 4.2.12.2 a)",
     ),
     NotChecked(
         "multipactor",
@@ -143,7 +144,8 @@ def run_rules(view: HarnessView, rule_ids: Collection[str]) -> list[Finding]:
     ctx = Ctx(view, None, drawing=False)
     found = [f for r in RULES if r.id in rule_ids for f in r.run(ctx).hits]
     report = DrcReport(harness=view.name)
-    apply_waivers(report, [w for w in view.meta.waivers if w.rule_id not in WAIVER_RULES], found)
+    waivers = [w for w in view.meta.waivers if w.rule_id not in WAIVER_RULES]
+    apply_waivers(report, waivers, found, _ALL)
     return report.findings
 
 
@@ -211,19 +213,23 @@ def _run_drc(view: HarnessView, paper: str | None, drawing: bool) -> DrcReport:
         template_names=template_names(view.harness),
     )
     found: list[Finding] = []
+    elsewhere: set[str] = set()  # rules whose findings another rule reports (VAL1-14)
     for r in RULES:
         out = r.run(ctx)
         found += out.hits
         report.not_checked += out.skips
+        report.notes += out.notes
+        if out.elsewhere:
+            elsewhere.add(r.id)
     waivers = [w for w in view.meta.waivers if w.rule_id not in WAIVER_RULES]
-    apply_waivers(report, waivers, found)
+    apply_waivers(report, waivers, found, _ALL)
     report.not_checked += ANALYSES
     # a release blocker of plan.json that is no rule ID blocks nothing (review entry 1, 6.38.0)
     report.not_checked += [
         NotChecked(MISSPELT_BLOCKER, "", p) for p in release_blocker_problems(view.config)
     ]
     report.sort([r.id for r in RULES])
-    open_rules = {f.rule_id for f in report.findings}
+    open_rules = {f.rule_id for f in report.findings} | elsewhere
     skipped = {n.rule_id for n in report.not_checked}
     report.rules = [
         RuleStatus(
@@ -245,6 +251,7 @@ __all__ = [
     "Finding",
     "FindingGroup",
     "IgnoredWaiver",
+    "RuleNote",
     "NotChecked",
     "LINE_WORDS",
     "PART_ATTRS",

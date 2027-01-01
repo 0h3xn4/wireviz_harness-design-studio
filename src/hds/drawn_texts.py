@@ -9,8 +9,11 @@ that is no Graphviz text tag (`D-sub <9>`, `keep > 5 mm`) then stops `dot`, in u
 in HDS: no drawing, no SVG, PNG or HTML, with a raw Graphviz error ("not well-formed").
 
 What still draws, so it is no finding:
-- the links of upstream WireViz, `<a href="...">Molex</a>`: WireViz takes them out of the
-  drawing itself (`wireviz.wv_helper.remove_links`);
+- the links of upstream WireViz, `<a href="...">Molex</a>`, in the fields that WireViz takes
+  them out of itself (`wireviz.wv_helper.remove_links`, `LINK_FIELDS`): the name, the part
+  numbers, manufacturer and supplier, type, subtype, notes, the image caption and the
+  additional components. In a pin, a pin label, a wire label or any other field WireViz passes
+  the link to Graphviz as it is, and `dot` stops on it ("Unknown HTML element <a>", VAL1-02);
 - the text tags of Graphviz, closed in order: `<b>`, `<i>`, `<u>`, `<o>`, `<s>`, `<sub>`, `<sup>`,
   `<font ...>`, and `<br/>`;
 - a character reference: `&amp;`, `&#38;`, `&#x26;` or a named one of HTML 4 (`&nbsp;`).
@@ -35,6 +38,25 @@ _WORD = {"connectors": "Connector", "cables": "Cable"}
 
 # the links that upstream WireViz takes out of a drawn text (`wireviz.wv_helper.remove_links`)
 _LINK = re.compile(r"<[aA] [^>]*>([^<]*)</[aA]>")
+# the keys of a connector or a cable whose texts WireViz passes through `remove_links` (or
+# `html_line_breaks`, which calls it) before Graphviz draws them: `wireviz.Harness.create_graph`
+# (name, pn, manufacturer/mpn, supplier/spn, type, subtype, notes), `wv_gv_html.html_caption`
+# (image caption) and `wv_bom.component_table_entry` (additional components). Pins, pin labels,
+# wire labels, colours, gauge and length are drawn as written, so a link there stops `dot`.
+LINK_FIELDS = frozenset(
+    (
+        "pn",
+        "manufacturer",
+        "mpn",
+        "supplier",
+        "spn",
+        "type",
+        "subtype",
+        "notes",
+        "image",
+        "additional_components",
+    )
+)
 # a text tag of a Graphviz HTML label: an opening or closing tag, or a line break
 _TAG = re.compile(
     r"<(?P<close>/?)(?P<name>b|i|u|o|s|sub|sup|font)(?:\s[^<>]*)?>|<br\s*/>", re.IGNORECASE
@@ -62,9 +84,18 @@ class TextProblem:
     field: str
     text: str
     char: str
+    link: bool = False  # the text holds a link in a field that WireViz draws links of as written
 
     def message(self) -> str:
         """The finding in plain words, with what to type instead."""
+        if self.link:
+            return (
+                f"{_WORD[self.section]} {self.item}, {self.field}: the text “{self.text}” holds "
+                "a link (<a href=…>), which WireViz draws as written here, and Graphviz cannot "
+                "draw it: write the plain text (WireViz takes a link out only of a name, part "
+                "number, manufacturer, supplier, type, subtype, note, image caption or "
+                "additional component)"
+            )
         return (
             f"{_WORD[self.section]} {self.item}, {self.field}: the text “{self.text}” holds "
             f"“{self.char}”, which WireViz cannot draw (Graphviz reads it as markup): "
@@ -89,12 +120,14 @@ def _balanced(text: str) -> tuple[str, bool]:
     return _TAG.sub("", text), ok and not open_tags
 
 
-def undrawable_char(text: str) -> str | None:
+def undrawable_char(text: str, links: bool = True) -> str | None:
     """The first character of `text` (`&`, `<` or `>`) that stops Graphviz when WireViz draws
-    it, or None when it draws. A quick path: a text without `&`, `<` and `>` draws."""
+    it, or None when it draws. With `links` (a field of `LINK_FIELDS`, or the name) WireViz
+    takes a link out first; without, a link is drawn as written and its `<` stops Graphviz. A
+    quick path: a text without `&`, `<` and `>` draws."""
     if "&" not in text and "<" not in text and ">" not in text:
         return None
-    plain, ok = _balanced(_LINK.sub(r"\1", text))
+    plain, ok = _balanced(_LINK.sub(r"\1", text) if links else text)
     rest = _REFERENCE.sub(lambda m: "" if (m["name"] or "apos") in _NAMES else "&", plain)
     found = [i for i in (rest.find(c) for c in "&<>") if i >= 0]
     if found:
@@ -122,10 +155,12 @@ def item_problems(section: str, name: str, attrs: object) -> list[TextProblem]:
         out.append(TextProblem(section, name, "name", name, char))
     if isinstance(attrs, Mapping):
         for key, value in attrs.items():
+            links = str(key) in LINK_FIELDS
             for field, text in _texts(value, str(key)):
-                char = undrawable_char(text)
+                char = undrawable_char(text, links)
                 if char is not None:
-                    out.append(TextProblem(section, name, field, text, char))
+                    link = not links and undrawable_char(text) is None
+                    out.append(TextProblem(section, name, field, text, char, link))
     return out
 
 

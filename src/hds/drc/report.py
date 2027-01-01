@@ -6,7 +6,9 @@ the rules (or parts of rules) that were not checked, with the reason."""
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
+from difflib import get_close_matches
 from typing import Any, Literal
 
 from hds.config import config_lines
@@ -74,6 +76,20 @@ class NotChecked:
 
     def to_dict(self) -> dict[str, str]:
         return {"rule_id": self.rule_id, "requirement": self.requirement, "reason": self.reason}
+
+
+@dataclass(frozen=True)
+class RuleNote:
+    """How a rule judged, when that is less than a reader may take it to be: the drop over the
+    return wire is not added, the factor L is not applied (VAL1-04). A note is no value that is
+    missing, so it does not make the rule `not_checked`; the report shows it all the same."""
+
+    rule_id: str
+    requirement: str
+    text: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"rule_id": self.rule_id, "requirement": self.requirement, "text": self.text}
 
 
 @dataclass(frozen=True)
@@ -192,6 +208,8 @@ class DrcReport:
     # the parts that WireViz made from a template, by the name drc gives them (`__F_1`, the
     # name of the file and its sidecar) -> the name of the Workbench (`F1`, VAL3-14)
     template_names: dict[str, str] = field(default_factory=dict)
+    # how the rules that ran judged, where a reader must know it (VAL1-04): no not-checked entry
+    notes: list[RuleNote] = field(default_factory=list)
 
     @property
     def errors(self) -> list[Finding]:
@@ -218,6 +236,7 @@ class DrcReport:
         self.findings.sort(key=lambda f: _finding_key(f, order))
         self.waived.sort(key=lambda f: _finding_key(f, order))
         self.not_checked.sort(key=lambda n: (order.get(n.rule_id, len(order)), n.rule_id))
+        self.notes.sort(key=lambda n: (order.get(n.rule_id, len(order)), n.rule_id))
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-ready, in a stable order."""
@@ -239,6 +258,8 @@ class DrcReport:
         }
         if self.template_names:
             out["template_names"] = dict(self.template_names)
+        if self.notes:  # optional (VAL1-04): a report without notes has the keys of before
+            out["notes"] = [n.to_dict() for n in self.notes]
         if self.provenance is not None:
             out["provenance"] = self.provenance
         if self.config is not None:
@@ -334,6 +355,10 @@ class DrcReport:
             lines += ["", "Not checked (silence here is not a pass):"]
             for n in self.not_checked:
                 lines.append(f"  {n.rule_id}{req(n.requirement)}: {n.reason}")
+        if self.notes:
+            lines += ["", f"{NOTES_HEADING}:"]
+            for note in self.notes:
+                lines.append(f"  {note.rule_id}{req(note.requirement)}: {note.text}")
         if self.config is not None:
             lines += ["", *config_lines(self.config)]
         if self.provenance is not None:
@@ -342,6 +367,9 @@ class DrcReport:
 
 
 CHANGED = "the finding changed since it was waived, so it is open again"
+# the heading of the notes of the rules (VAL1-04), in the text report, the Check window and the
+# plan
+NOTES_HEADING = "Notes on the method (what the rules judged, read them with the results)"
 
 
 def waiver_for(
@@ -357,12 +385,28 @@ def _joined(values: list[str | None]) -> str | None:
     return ", ".join(found) if found else None
 
 
-def apply_waivers(report: DrcReport, waivers: list[Waiver], found: list[Finding]) -> None:
+def no_such_rule(rule_id: str, known: Collection[str]) -> str:
+    """Why a waiver of `rule_id` matches no finding when no rule of `known` has that ID (a typo:
+    `lenght-missing`), with the closest rule ID; "" when a rule has it (VAL1-12)."""
+    if rule_id in known:
+        return ""
+    close = get_close_matches(rule_id, sorted(known), n=1)
+    hint = f" (did you mean {close[0]}?)" if close else ""
+    return f"no rule is called {rule_id}{hint}, so the waiver matches no finding"
+
+
+def apply_waivers(
+    report: DrcReport,
+    waivers: list[Waiver],
+    found: list[Finding],
+    known: Collection[str] = (),
+) -> None:
     """Put `found` into the report. A waiver (rule ID and target) moves a matching WARNING to
     `waived` with its reason, unless the waiver records the text of the finding it accepted
     (`finding`) and the text is not the same now: then the finding stays open and the waiver is
     listed as changed since waived. A waiver on an error has no effect: the error stays open and
-    the waiver is listed with the reason. A waiver that matches nothing is listed too."""
+    the waiver is listed with the reason. A waiver that matches nothing is listed too; with
+    `known` (the IDs of the rules) one whose rule ID no rule has says so, with the closest ID."""
     by_key: dict[tuple[str, str], list[Waiver]] = {}
     for w in waivers:
         by_key.setdefault((w.rule_id, w.target), []).append(w)
@@ -406,4 +450,5 @@ def apply_waivers(report: DrcReport, waivers: list[Waiver], found: list[Finding]
                 )
     for w in waivers:
         if id(w) not in used:
-            report.ignored_waivers.append(IgnoredWaiver(w, "the waiver matches no finding"))
+            why = no_such_rule(w.rule_id, known) if known else ""
+            report.ignored_waivers.append(IgnoredWaiver(w, why or "the waiver matches no finding"))

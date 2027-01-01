@@ -67,8 +67,9 @@ IMPLEMENTS = {
 }
 # What stays "not checked" in a clean harness, and why (docs/EXAMPLES.md): the rules that need
 # data no harness holds (the mating box connector, all harnesses between two units, routing, RF
-# and thermal analyses), two notes on the method of the current rules, and the rules that need a
-# power pin or a voltage where a SpaceWire or RF connector has none.
+# and thermal analyses) and the rules that need a power pin or a voltage where a SpaceWire or RF
+# connector has none. The two notes on the method of the current rules (each wire judged alone,
+# the factor L not applied) are notes, not "not checked" (VAL1-04).
 ALWAYS = {
     "mate-mismatch",  # the mating connector is on the box, outside the harness
     "connector-manufacturer",
@@ -76,8 +77,6 @@ ALWAYS = {
     "bundle-separation",
     "multipactor",
     "thermal-analysis",
-    "voltage-drop",  # each wire is judged alone
-    "bundle-current",  # the factor L of partially loaded bundles is not applied
 }
 # no wired pin of role power: no net is checked for a short of power to return (R104 TPL-02)
 NO_POWER = {"power-return-short"}
