@@ -181,3 +181,31 @@ def test_other_rows_of_the_same_length_keep_their_face(text: str, firsts: dict[s
     face = face_places(parse_rows(text))
     got = {p: face.place_of(p).x for p in firsts}  # type: ignore[union-attr]
     assert got == firsts
+
+
+@pytest.mark.parametrize("name", [k for k in CASES if "arrangement 2" in k])
+def test_the_connection_overview_draws_the_face_of_the_standard(name: str) -> None:
+    """The faces of the connection overview (the Harness tab view and the overview PDF) come
+    from the same layout: a socket plug shows its socket face (the figure mirrored), a pin plug
+    its pin face (the figure)."""
+    from pathlib import Path
+
+    from hds.adapter import view_of
+    from hds.meta import ConnectorMeta
+    from hds.overview import layout, overview
+    from hds.yaml_writer import HarnessDoc
+
+    text, ref = CASES[name]
+    count = str(len(ref))
+    d = HarnessDoc()
+    for cid, sub in (("EX_J1", "female"), ("EX_P1", "male")):
+        d.add_connector(cid, count, type="EX-HD", subtype=sub)
+        d.meta.connectors[cid] = ConnectorMeta(rows=parse_rows(text))
+    d.add_wire(("EX_J1", "1"), ("EX_P1", "1"))
+    view = view_of(d.data, d.meta, None, Path("EX_HD.yml"))
+    places = {p.node.id: p for p in layout(overview(view), faces=True).places}
+    for cid, mirrored in (("EX_J1", True), ("EX_P1", False)):
+        face = places[cid].face
+        assert face is not None
+        hds = _normal({p.pin: (p.x, p.y) for p in face.places})
+        assert hds == _reference(ref, mirrored), f"{name} {cid}"
