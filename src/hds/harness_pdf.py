@@ -61,6 +61,7 @@ from hds.block_outputs import PdfSheet, pdf_document, pdf_string, unprintable
 from hds.files import atomic_write_bytes
 from hds.pdf_fonts import text_width_pt
 from hds.print_sheet import (
+    CAIRO_MAX_PX,
     CELL_MM,
     DEFAULT_SHEET,
     GRAPHVIZ_FONT_PT,
@@ -74,10 +75,13 @@ from hds.print_sheet import (
     Placement,
     SheetLayout,
     TitleFrame,
+    drawn_dpi,
+    graphviz_shrink,
     last_revision,
     natural_pt,
     place_drawing,
     png_size,
+    px_dpi,
     sheets_by_paper,
     small_text_warning,
     smallest_font_pt,
@@ -144,6 +148,10 @@ class SheetResult:
     # the number of sheets the drawing takes on each paper, and the team limit it was placed by
     sheets_by_paper: tuple[tuple[str, int], ...] = ()
     min_text_mm: float | None = None
+    # how much smaller Graphviz drew the PNG than its natural size (1.0: not), and the pixels
+    # per inch of the drawing at 100 % (VAL2-02: no PNG side over 32767 pixels)
+    shrink: float = 1.0
+    ppi: float = 96.0
 
     @property
     def text_mm(self) -> float:
@@ -389,6 +397,9 @@ class _Table:
     size: float
     head: tuple[list[list[str]], float]
     body: list[tuple[list[list[str]], float]]
+    # the longest words did not fit side by side even at the smallest size: words and numbers
+    # are cut letter by letter ("1.5" over three lines, VAL2-03)
+    cut: bool = False
 
     @property
     def width(self) -> float:
@@ -467,6 +478,7 @@ def _table(rows: Sequence[Sequence[str]], width: float) -> _Table:
         widths = [b + w * share for b, w in zip(least, want, strict=True)]
     else:  # even the longest words do not fit side by side: they are cut
         widths = [b * width / sum(least) for b in least]
+    cut = sum(least) > width + 1e-6
     line_h = size * LINE
 
     def lines_of(row: Sequence[str], is_head: bool) -> list[list[str]]:
@@ -488,7 +500,7 @@ def _table(rows: Sequence[Sequence[str]], width: float) -> _Table:
 
     head = lines_of(header, True)
     rows_out = [(lines, height(lines)) for lines in (lines_of(r, False) for r in body)]
-    return _Table(widths, size, (head, height(head)), rows_out)
+    return _Table(widths, size, (head, height(head)), rows_out, cut)
 
 
 def _draw_table(
@@ -557,19 +569,21 @@ def _first_page_tables(
     drawing, with the scale of the drawing and the tables; None when they fit on neither side.
     The drawing keeps its scale; only a drawing enlarged beyond its natural size gives back
     room, down to 100 %, or down to `floor` when that is lower (VIS6-19: shrink the drawing to
-    keep the tables on page 1)."""
+    keep the tables on page 1). A side where a table would cut its words or numbers letter by
+    letter is no option (VAL2-03: a quantity "1.5" over three lines reads as 1 or 5): the
+    tables then go on the pages after the drawing, at the full width."""
     gap = _pt(GAP_MM)
     least = min(1.0, scale, floor) - 1e-9
     options: list[tuple[float, int, str, list[_Table]]] = []
     below = [_table(g, room.w) for g in groups]
     height = _stack_height(below)
     s = min(scale, (room.h - height - gap) / nat_h)
-    if s >= least and height <= room.h:
+    if s >= least and height <= room.h and not any(t.cut for t in below):
         options.append((s, 1, "below", below))
     beside = [_table(g, max(1.0, room.w - nat_w * min(1.0, scale) - gap)) for g in groups]
     width = max(t.width for t in beside)
     s = min(scale, (room.w - width - gap) / nat_w, room.h / nat_h)
-    if s >= least and _stack_height(beside) <= room.h:
+    if s >= least and _stack_height(beside) <= room.h and not any(t.cut for t in beside):
         options.append((s, 0, "beside", beside))
     if not options:
         return None
@@ -683,10 +697,12 @@ def _build(
     font_pt: float,
     min_text_mm: float | None,
     leads: Sequence[Sequence[str]] = (),
+    natural: tuple[float, float] | None = None,
 ) -> _Built:
     with Image.open(io.BytesIO(png)) as img:
         img.load()
-        dpi = img.info.get("dpi")
+        # the size that Graphviz laid out (its SVG), also when it drew the PNG smaller (VAL2-02)
+        dpi = drawn_dpi(img.size, img.info.get("dpi"), natural)
         rgba = img.convert("RGBA")
     picture = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba)
     picture = picture.convert("RGB")
@@ -815,6 +831,7 @@ def sheet_pdf(
     font_pt: float = GRAPHVIZ_FONT_PT,
     leads: Sequence[Sequence[str]] = (),
     min_text_mm: float | None = None,
+    natural: tuple[float, float] | None = None,
 ) -> tuple[bytes, tuple[float, ...], str]:
     """The PDF of the harness: the WireViz `png` on the sheet (`place_drawing`: portrait for a
     drawing taller than wide; split over several sheets at its natural size rather than shrunk
@@ -822,10 +839,12 @@ def sheet_pdf(
     and the table of the spliced pigtail `leads` (HF6-01), one after the other: under or beside
     the drawing when they fit there, else on the pages after it, a new page only when the next
     table does not fit (VIS5-04); with the title `frame` on each page. `font_pt` is the
-    smallest font of the picture (`smallest_font_pt`). Returns the bytes, the smallest text of
-    each page in mm and the characters that the standard fonts do not hold. The same input
-    gives the same bytes."""
-    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
+    smallest font of the picture (`smallest_font_pt`). `natural`: the size in pt of the SVG of
+    the same drawing (`svg_size_pt`); it gives the natural size when Graphviz drew the PNG
+    smaller than its resolution says (VAL2-02). Returns the bytes, the smallest text of each
+    page in mm and the characters that the standard fonts do not hold. The same input gives
+    the same bytes."""
+    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads, natural)
     return built.data, built.texts, built.missing
 
 
@@ -838,12 +857,14 @@ def write_sheet(
     font_pt: float = GRAPHVIZ_FONT_PT,
     leads: Sequence[Sequence[str]] = (),
     min_text_mm: float | None = None,
+    natural: tuple[float, float] | None = None,
 ) -> SheetResult:
     """Write the PDF of `sheet_pdf` to `path`."""
     path = Path(path)
-    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
+    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads, natural)
     atomic_write_bytes(path, built.data, backup=False)
-    size, dpi = png_size(png)
+    size, png_dpi = png_size(png)
+    dpi = drawn_dpi(size, png_dpi, natural)
     texts = text_by_paper(size, dpi, font_pt, frame, min_text_mm)
     # the paper of the PDF: the drawing as it is printed, also when it shrank to keep the tables
     # on page 1 (VIS6-19)
@@ -865,6 +886,8 @@ def write_sheet(
         down=p.down,
         sheets_by_paper=sheets,
         min_text_mm=min_text_mm,
+        shrink=graphviz_shrink(png_dpi, dpi),
+        ppi=px_dpi(dpi),
     )
 
 
@@ -895,6 +918,20 @@ def split_note(result: SheetResult) -> str | None:
     )
 
 
+def coarse_warning(result: SheetResult) -> str | None:
+    """The warning when Graphviz drew the PNG of the drawing smaller than its natural size (it
+    makes no PNG side over 32767 pixels, VAL2-02), else None: the PDF still prints the drawing
+    at its true scale, but with fewer dots per inch."""
+    if result.shrink >= 1.0:
+        return None
+    return (
+        f"{result.path.name}: Graphviz drew the picture of this harness at {percent(result.shrink)} "
+        f"of its size (it makes no PNG over {CAIRO_MAX_PX} pixels). The PDF prints the drawing at "
+        f"its true size, but coarse ({result.ppi:.0f} dots per inch): for sharp text print the "
+        "SVG, or split the harness."
+    )
+
+
 def unprintable_warning(result: SheetResult) -> str | None:
     """A warning when the PDF wrote characters as `?`, else None."""
     if not result.unprintable:
@@ -916,6 +953,7 @@ __all__ = [
     "TitleFrame",
     "last_revision",
     "png_size",
+    "coarse_warning",
     "draw_frame",
     "fill_in_lengths",
     "fit_text",

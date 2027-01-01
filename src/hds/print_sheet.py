@@ -377,9 +377,55 @@ def place_drawing(
     return Placement(layout, 1.0, font_pt, boxes, len(xs), len(ys))
 
 
+def px_dpi(dpi: Any) -> float:
+    """The pixels per inch of a PNG: its `dpi`, else `GRAPHVIZ_DPI`."""
+    return float(dpi[0]) if dpi and dpi[0] and float(dpi[0]) > 1 else GRAPHVIZ_DPI
+
+
 def natural_pt(size: tuple[int, int], dpi: Any) -> tuple[float, float]:
-    px_dpi = float(dpi[0]) if dpi and dpi[0] and float(dpi[0]) > 1 else GRAPHVIZ_DPI
-    return size[0] * 72 / px_dpi, size[1] * 72 / px_dpi
+    px = px_dpi(dpi)
+    return size[0] * 72 / px, size[1] * 72 / px
+
+
+# `<svg width="596pt" height="32592pt"`: the size of the drawing that Graphviz laid out
+_SVG_SIZE = re.compile(
+    r"<svg\b[^>]*?\bwidth=\"([0-9]*\.?[0-9]+)pt\"[^>]*?\bheight=\"([0-9]*\.?[0-9]+)pt\"", re.S
+)
+# the largest PNG side of Graphviz (cairo): a larger picture is drawn shrunk to fit (VAL2-02)
+CAIRO_MAX_PX = 32767
+
+
+def svg_size_pt(svg: str) -> tuple[float, float] | None:
+    """The width and height in pt of the SVG that Graphviz wrote (its natural size), or None
+    when the text names none."""
+    m = _SVG_SIZE.search(svg[:8192])
+    if m is None:
+        return None
+    w, h = float(m.group(1)), float(m.group(2))
+    return (w, h) if w > 0 and h > 0 else None
+
+
+def drawn_dpi(size: tuple[int, int], dpi: Any, natural: tuple[float, float] | None) -> Any:
+    """The resolution to read the PNG by, so that `natural_pt` gives the true natural size:
+    `dpi` as it is, unless Graphviz drew the PNG smaller than that (it makes no PNG side over
+    `CAIRO_MAX_PX` pixels and shrinks the whole picture, VAL2-02), which the SVG of the same
+    layout (`natural`, in pt; `svg_size_pt`) shows. Then the pixels per inch of the PNG."""
+    if natural is None:
+        return dpi
+    side = 0 if size[0] >= size[1] else 1  # the longer side: the finer ratio
+    if not natural[side]:
+        return dpi
+    got = size[side] * 72 / natural[side]
+    # a pixel of rounding is no shrink: only a PNG clearly smaller than its resolution says
+    if got >= px_dpi(dpi) * 0.99:
+        return dpi
+    return (got, got)
+
+
+def graphviz_shrink(dpi: Any, drawn: Any) -> float:
+    """How much smaller Graphviz drew the PNG than its resolution `dpi` (`drawn`: `drawn_dpi`):
+    1.0 when it did not shrink it, 0.59 for a picture drawn at 59 % of its pixels."""
+    return min(1.0, px_dpi(drawn) / px_dpi(dpi))
 
 
 def png_size(png: bytes) -> tuple[tuple[int, int], Any]:
@@ -574,6 +620,7 @@ def drawing_size(view: HarnessView) -> tuple[tuple[int, int], Any, float]:
 
 
 __all__ = [
+    "CAIRO_MAX_PX",
     "DEFAULT_SHEET",
     "GRAPHVIZ_FONT_PT",
     "SHEETS",
@@ -585,7 +632,9 @@ __all__ = [
     "drawing_revision",
     "drawing_kept",
     "drawing_size",
+    "drawn_dpi",
     "drawing_stopped",
+    "graphviz_shrink",
     "last_revision",
     "mm",
     "natural_pt",
@@ -593,9 +642,11 @@ __all__ = [
     "place_drawing",
     "png_size",
     "pt",
+    "px_dpi",
     "small_text_warning",
     "smallest_font_pt",
     "sheets_by_paper",
+    "svg_size_pt",
     "text_by_paper",
     "title_frame",
     "with_revision_label",

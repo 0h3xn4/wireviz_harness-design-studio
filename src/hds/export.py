@@ -357,7 +357,8 @@ def render_files(
         p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()
     ]
     if pdf is not None and got is not None:
-        written.append(_write_pdf(out_dir / f"{yml.stem}{PDF_SUFFIX}", got, pdf, later))
+        svg = out_dir / f"{yml.stem}{RENDER_FORMATS['svg']}" if "svg" in formats else None
+        written.append(_write_pdf(out_dir / f"{yml.stem}{PDF_SUFFIX}", got, pdf, later, svg))
     if later:
         if warnings is not None:
             warnings.extend(later)
@@ -366,10 +367,15 @@ def render_files(
     return written
 
 
-def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Path:
+def _write_pdf(
+    path: Path, got: Any, pdf: PdfRequest, warnings: list[str], svg: Path | None = None
+) -> Path:
     """The PDF for print of the PNG and the Harness object that `wireviz.parse()` returned:
-    the BOM rows are those of `.bom.tsv`, made by WireViz's own `bom_list` and `tuplelist2tsv`."""
+    the BOM rows are those of `.bom.tsv`, made by WireViz's own `bom_list` and `tuplelist2tsv`.
+    `svg`: the SVG that the same call wrote; its size is the natural size of the drawing
+    (VAL2-02: Graphviz draws a PNG over 32767 pixels smaller)."""
     from hds.harness_pdf import (
+        coarse_warning,
         small_text_warning,
         smallest_font_pt,
         split_note,
@@ -382,10 +388,19 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
     png, harness = got
     rows = [line.split("\t") for line in tuplelist2tsv(bom_list(harness.bom())).splitlines()]
     font = smallest_font_pt(harness.graph.source)
+    natural = _natural_size(png, harness, svg)
     pdf.done = write_sheet(
-        path, png, rows, pdf.frame, pdf.paper, font, pdf.leads, min_text_mm=pdf.min_text_mm
+        path,
+        png,
+        rows,
+        pdf.frame,
+        pdf.paper,
+        font,
+        pdf.leads,
+        min_text_mm=pdf.min_text_mm,
+        natural=natural,
     )
-    notes = [unprintable_warning(pdf.done), split_note(pdf.done)]
+    notes = [unprintable_warning(pdf.done), coarse_warning(pdf.done), split_note(pdf.done)]
     drawing = pdf.done.drawing_mm
     if pdf.min_text_mm is not None and drawing is not None:
         by_paper = dict(pdf.done.drawing_by_paper)
@@ -395,6 +410,21 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
             warnings.append(note)
             pdf.notes.append(note)
     return path
+
+
+def _natural_size(png: bytes, harness: Any, svg: Path | None) -> tuple[float, float] | None:
+    """The size in pt that Graphviz laid the drawing out at: that of the SVG `svg` of the same
+    `wireviz.parse()` call. Without it, only a PNG that reaches the largest side of Graphviz
+    (`CAIRO_MAX_PX`, so it may be drawn smaller) is laid out once more as SVG; else None (the
+    PNG has its natural size)."""
+    from hds.print_sheet import CAIRO_MAX_PX, png_size, svg_size_pt
+
+    if svg is not None and svg.is_file():
+        with svg.open(encoding="utf-8", errors="replace") as f:
+            return svg_size_pt(f.read(8192))
+    if max(png_size(png)[0]) < CAIRO_MAX_PX - 1:
+        return None
+    return svg_size_pt(harness.graph.pipe(format="svg").decode("utf-8", "replace"))
 
 
 def _copy_logos(yml: Path, out_dir: Path, data: dict[str, Any]) -> list[str]:
