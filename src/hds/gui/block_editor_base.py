@@ -480,6 +480,7 @@ class EditorBase(QWidget):
     _nudge_pushing: bool
     _nudge_timer: QTimer
     save_error: str | None  # why the last write failed (None: saved)
+    unreadable: str | None  # why the file on disk cannot be read (None: it can, E2E-S-01)
     stamp: tuple[int, int] | None  # the file as read or written last
     disk_text: str | None  # the diagram as read or written last (dump_blocks), None: not yet
     last_message: str
@@ -661,7 +662,7 @@ class EditorBase(QWidget):
             self.title.setToolTip(str(self.folder))
             head.set_head_line(self, head.head_parts(self))
             self._mark_highlight()
-            more = S.SYS_STATE_TIP.format(path=self.path)
+            more = head.state_tip(self)
             if self.tests_line:  # whole, with the plans that are not counted (VIS8-01)
                 more += "\n" + self.tests_line + "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():

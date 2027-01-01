@@ -216,6 +216,9 @@ class BlockEditor(EditorActions):
         self._backed_up = False
         self._carrying = False  # the question of a rename is open (R43)
         self.save_error = None  # why the last write failed (None: saved)
+        # why the file on disk cannot be read (None: it can): a Git conflict, a typo (E2E-S-01)
+        self.unreadable = None
+        self._disk_note = None  # said with the message of the step that saved (E2E-S-10)
         self.stamp = None  # the file as read or written last
         self.disk_text = None  # the diagram as read or written last: a step back to it is no write
         self.last_message = ""
