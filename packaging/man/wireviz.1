@@ -1,0 +1,41 @@
+.\" SPDX-FileCopyrightText: 2026 0h3xn4
+.\" SPDX-License-Identifier: GPL-3.0-only
+.TH WIREVIZ 1 "" "Harness Design Studio" "User Commands"
+.SH NAME
+wireviz \- draw a wiring harness and its BOM from a WireViz YAML file
+.SH SYNOPSIS
+.B wireviz
+.RI [ options ]
+.IR file ...
+.SH DESCRIPTION
+.B wireviz
+is the command of WireViz 0.4.1, the core of Harness Design Studio, as the
+WireViz project publishes it. It reads each harness file and writes the
+diagram (SVG, PNG), the BOM (TSV), the HTML page or the Graphviz source.
+.PP
+Type
+.B wireviz \-\-help
+for its options.
+.SH OPTIONS
+.TP
+.BR \-f ", " \-\-format " " \fITEXT\fR
+The outputs, one letter each: g (GV), h (HTML), p (PNG), s (SVG), t (TSV).
+The default is hpst.
+.TP
+.BR \-p ", " \-\-prepend " " \fIPATH\fR
+A YAML file to read before the input file.
+.TP
+.BR \-o ", " \-\-output\-dir " " \fIPATH\fR
+The folder of the output files, if not the folder of the input file.
+.TP
+.BR \-O ", " \-\-output\-name " " \fITEXT\fR
+The file name (without extension) of the output files, if not the name of the
+input file.
+.TP
+.BR \-V ", " \-\-version
+Show the WireViz version and exit.
+.TP
+.BR \-h ", " \-\-help
+Show the options and exit.
+.SH SEE ALSO
+.BR harness-design-studio (1)

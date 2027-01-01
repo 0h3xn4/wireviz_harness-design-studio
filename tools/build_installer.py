@@ -433,8 +433,14 @@ def _files(folder: Path) -> list[Path]:
                   key=lambda p: p.relative_to(folder).as_posix())  # fmt: skip
 
 
+# A shared library (libfoo.so, libfoo.so.6.12): the loader maps it without the x bit, and Debian
+# wants it 0644 (lintian shared-library-is-executable, VAL3-05). The wheels and the build copy
+# some with the x bit set.
+SHARED_LIBRARY = re.compile(r"\.so(\.\d+)*$")
+
+
 def _executable(path: Path) -> bool:
-    return bool(path.stat().st_mode & stat.S_IXUSR)
+    return bool(path.stat().st_mode & stat.S_IXUSR) and not SHARED_LIBRARY.search(path.name)
 
 
 def make_tar(folder: Path, out: Path, top: str) -> Path:
@@ -515,12 +521,21 @@ def deb_version(version: str) -> str:
     return re.sub(r"(?<=\d)\.?(a|b|rc|dev)(\d+)$", r"~\1\2", version)
 
 
+#: The Maintainer of the .deb (VAL3-05, lintian malformed-contact: the field needs an address).
+#: The project publishes no mail address, so this is the GitHub noreply form of the account that
+#: owns the repository: mail to it is not read. Reports go to the issues page (the Bugs field).
+MAINTAINER = "Harness Design Studio contributors <291340596+0h3xn4@users.noreply.github.com>"
+BUGS = f"{HOMEPAGE}/issues"
+#: The short description (one line; lintian description-is-pkg-name: not the name itself)
+SHORT_DESCRIPTION = "offline wiring harness design on the WireViz core"
+
+
 def deb_control(version: str, depends: list[str], installed_kib: int) -> str:
     return (
         f"Package: {DEB_PACKAGE}\n"
         f"Version: {deb_version(version)}\n"
         f"Architecture: {DEB_ARCH}\n"
-        "Maintainer: Harness Design Studio contributors\n"  # no e-mail: none is published
+        f"Maintainer: {MAINTAINER}\n"
         f"Installed-Size: {installed_kib}\n"
         f"Depends: {', '.join(depends)}\n"
         f"Conflicts: {', '.join(OLD_DEB_PACKAGES)}\n"
@@ -528,13 +543,16 @@ def deb_control(version: str, depends: list[str], installed_kib: int) -> str:
         "Section: electronics\n"
         "Priority: optional\n"
         f"Homepage: {HOMEPAGE}\n"
-        f"Description: {APP_NAME}\n"
-        " Harness Design Studio (the harness-design-studio command, short alias hds) designs\n"
-        " wiring harnesses offline on the WireViz core: diagrams, BOM, design rule checks and\n"
-        " the harness plan (.ods). The wireviz command is included.\n"
+        f"Bugs: {BUGS}\n"
+        f"Description: {SHORT_DESCRIPTION}\n"
+        " Harness Design Studio (the harness-design-studio command, short alias\n"
+        " hds) designs wiring harnesses offline on the WireViz core: diagrams,\n"
+        " BOM, design rule checks and the harness plan (.ods). The wireviz\n"
+        " command is included.\n"
         " .\n"
-        " The package is complete: it holds Python, the Python packages, Qt and Graphviz in\n"
-        f" {INSTALL_DIR_LINUX}, and needs no Python and no Graphviz of the computer.\n"
+        " The package is complete: it holds Python, the Python packages, Qt and\n"
+        f" Graphviz in {INSTALL_DIR_LINUX}, and needs no Python and no Graphviz\n"
+        " of the computer.\n"
     )
 
 
@@ -575,6 +593,16 @@ def check_control(text: str) -> list[str]:
             problems.append(f"Depends must not name {dep.strip()}: the package holds it")
     if "libc6" not in fields.get("Depends", ""):
         problems.append("Depends must name libc6 (the C library of the program)")
+    # the checks of lintian that the 6.45.0 package failed (VAL3-05)
+    if fields.get("Maintainer") and not re.fullmatch(r"[^<>]+ <[^<>@\s]+@[^<>@\s]+>",
+                                                     fields["Maintainer"]):  # fmt: skip
+        problems.append("Maintainer must be 'Name <address>'")
+    short = fields.get("Description", "")
+    if short and short.strip().lower() in (fields.get("Package", ""), APP_NAME.lower()):
+        problems.append("the short Description must say what the package is, not its name")
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.startswith(" ") and len(line) > 80:
+            problems.append(f"line {n}: a description line longer than 80 characters")
     return problems
 
 
@@ -599,6 +627,105 @@ StartupWMClass={DIST_NAME}-gui
 #: The copyright holders of the program, in the .deb copyright file; the same line as in About
 #: (`hds.gui.strings.ABOUT`). Burki chose it on 2026-12-28 (LIC-09, LIC-11).
 COPYRIGHT = "2020-2026 Daniel Rojas and the WireViz contributors; 2026 0h3xn4"
+
+
+def _gzip(data: bytes) -> bytes:
+    """gzip -9n: no name and no time in the header, so the same input gives the same bytes."""
+    buf = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=buf, compresslevel=9, mtime=0) as gz:
+        gz.write(data)
+    return buf.getvalue()
+
+
+def changelog_section(text: str, version: str) -> list[str]:
+    """The lines of the section `## <version>` of CHANGELOG.md (empty if there is none)."""
+    lines, inside = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line[3:].strip() == version
+            continue
+        if inside:
+            lines.append(line)
+    return lines
+
+
+def deb_changelog(version: str, changelog_md: str, when: int | None = None) -> str:
+    """/usr/share/doc/<package>/changelog (gzipped) of the .deb, a native package: one entry in
+    the Debian changelog format for this version, from its section of CHANGELOG.md (the summary
+    and one item per change, without the Markdown marks), with the time of the build."""
+    import datetime
+    import email.utils
+    import textwrap
+
+    items: list[str] = []
+    paragraph: list[str] = []
+    for line in [*changelog_section(changelog_md, version), ""]:
+        if line.startswith("- ") or not line.strip():
+            if paragraph:
+                items.append(" ".join(paragraph))
+            paragraph = [line[2:].strip()] if line.startswith("- ") else []
+        else:
+            paragraph.append(line.strip())
+    items = [re.sub(r"\*\*|`", "", item) for item in items if item]
+    if not items:
+        items = [f"{APP_NAME} {version}."]
+    items.append("All changes: CHANGELOG.md in the repository (the Homepage of the package).")
+    body = [
+        textwrap.fill(
+            item,
+            width=78,
+            initial_indent="  * ",
+            subsequent_indent="    ",
+            break_on_hyphens=False,
+            break_long_words=False,
+        )  # fmt: skip
+        for item in items
+    ]
+    stamp = datetime.datetime.fromtimestamp(_epoch() if when is None else when, datetime.UTC)
+    return (
+        f"{DEB_PACKAGE} ({deb_version(version)}) stable; urgency=medium\n\n"
+        + "\n".join(body)
+        + f"\n\n -- {MAINTAINER}  {email.utils.format_datetime(stamp)}\n"
+    )
+
+
+MAN_SOURCES = ROOT / "packaging" / "man"
+#: The manual page of each command in /usr/bin: the page, and the aliases that link to it
+MAN_PAGES: dict[str, tuple[str, ...]] = {
+    freeze.APP: ("hds",),
+    freeze.GUI: ("hds-gui",),
+    "wireviz": (),
+}
+#: The lintian tags that the design of the package brings (VAL3-05), each with its reason (the
+#: comment lines above a tag are its reason in the lintian output). Every other tag is fixed.
+_PKG, _OPT = DEB_PACKAGE, f"opt/{DEB_PACKAGE}"
+LINTIAN_OVERRIDES = f"""\
+# The program is one folder in /{_OPT} (a third-party package, as the FHS allows),
+# with its own Python, Qt and Graphviz, so that it needs none of the computer.
+{_PKG}: dir-or-file-in-opt
+# The copies of the libraries that the folder holds (Ubuntu libraries, and the libraries of the
+# Python wheels): their versions and licences are in LICENSES/components.json and the SBOM.
+{_PKG}: embedded-library
+# The files of the Python build and of the Python wheels are kept as they are published, so that
+# each can be checked against its published file and replaced (LGPL); they are not stripped.
+{_PKG}: unstripped-binary-or-object [{_OPT}/_internal/*]
+# The Python build keeps the library path of its build computer (actions/setup-python); the
+# program finds its libraries in its own folder.
+{_PKG}: custom-library-search-path [{_OPT}/_internal/*]
+# A module of the Python build that needs only the maths library.
+{_PKG}: library-not-linked-against-libc [{_OPT}/_internal/python3.*/lib-dynload/*]
+# The ICU data library of the Qt wheel holds data only, and libX11-xcb is the file of Ubuntu's
+# package libx11-xcb1 as it is: neither needs another library.
+{_PKG}: shared-library-lacks-prerequisites [{_OPT}/_internal/PySide6/Qt/lib/libicudata.so.*]
+{_PKG}: shared-library-lacks-prerequisites [{_OPT}/_internal/libX11-xcb.so.1]
+# The bootloader of the programs is the one that PyInstaller publishes, built without PIE.
+{_PKG}: hardening-no-pie [{_OPT}/{freeze.APP}]
+# The Workbench draws with its own copy of the font, so that it looks the same on every computer
+# (the copy in the package fonts-jetbrains-mono may be another version or not installed).
+{_PKG}: duplicate-font-file *[{_OPT}/_internal/hds/fonts/*]
+"""
 
 
 def stage_deb(app: Path, root: Path, version: str, docs: list[Path] | None = None) -> Path:
@@ -637,6 +764,19 @@ def stage_deb(app: Path, root: Path, version: str, docs: list[Path] | None = Non
         f" The licence of each bundled part is in {INSTALL_DIR_LINUX}/LICENSES/.\n",
         encoding="utf-8",
     )
+    # VAL3-05: the changelog of a native package, a manual page for each command, and the
+    # lintian tags that the design of the package brings, each with its reason
+    changelog = deb_changelog(version, (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    (doc / "changelog.gz").write_bytes(_gzip(changelog.encode("utf-8")))
+    man = share / "man" / "man1"
+    man.mkdir(parents=True)
+    for page, links in MAN_PAGES.items():
+        (man / f"{page}.1.gz").write_bytes(_gzip((MAN_SOURCES / f"{page}.1").read_bytes()))
+        for link in links:
+            (man / f"{link}.1.gz").symlink_to(f"{page}.1.gz")
+    overrides = share / "lintian" / "overrides"
+    overrides.mkdir(parents=True)
+    (overrides / DEB_PACKAGE).write_text(LINTIAN_OVERRIDES, encoding="utf-8", newline="\n")
     size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
     control = deb_control(version, list(freeze.DEB_DEPENDS), (size + 1023) // 1024)
     (root / "DEBIAN").mkdir()
@@ -648,7 +788,7 @@ def stage_deb(app: Path, root: Path, version: str, docs: list[Path] | None = Non
         if p.is_dir():
             p.chmod(0o755)
         else:
-            p.chmod(0o755 if p.stat().st_mode & 0o111 else 0o644)
+            p.chmod(0o755 if _executable(p) else 0o644)
     set_times(root)
     return root
 
