@@ -1307,7 +1307,7 @@ def test_the_system_tab_opens_beside_the_plans_of_150_harnesses(
     `plan_results` of each harness gives."""
     from hds.connection_list import load_views
     from hds.gui import strings as S
-    from hds.ods import plan_results, results_head
+    from hds.ods import plan_results, results_short
 
     folder = tmp_path / "project"
     shutil.copytree(big_project, folder)
@@ -1333,7 +1333,8 @@ def test_the_system_tab_opens_beside_the_plans_of_150_harnesses(
 
     head = timed("plans", plans_read, "until the head shows them", OPEN_LIMITS, OPEN_TITLE)
     results = [plan_results(v, folder) for _, v in load_views(folder)]
-    assert head == results_head(results) and "in 150 of 150 plans" in head
+    # the head short (VIS10-19), the plans counted in the tooltip line
+    assert head == results_short(results) and "in 150 of 150 plans" in editor.tests_line
     assert head in editor.counts.text()
 
 

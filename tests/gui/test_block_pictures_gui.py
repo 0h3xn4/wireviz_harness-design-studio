@@ -18,7 +18,7 @@ from hds.block_icons import SHIPPED_PICTURES
 from hds.block_outputs import Icon, drawing
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
-from hds.gui.block_canvas_items import KEY
+from hds.gui.block_canvas_items import KEY, dark_block
 from hds.gui.block_editor import BlockEditor
 from hds.gui.theme import apply_theme
 from hds.gui.types_dialog import EntryDialog, TypesDialog
@@ -103,7 +103,8 @@ def test_the_picture_keeps_the_block_colour_in_the_dark_theme(
     w = _window(folder, qtbot)
     stroke = load_types(folder / "config").block_type("wheel").stroke
     (item,) = _picture_items(w, "block:RW1")
-    assert item.pen().color().name() == stroke  # on the block fill, as its outline
+    # as the outline of the block: the hue of the type, light on the dark fill (VIS10-09)
+    assert item.pen().color() == dark_block(stroke, fill=False)
 
 
 def test_the_type_box_and_the_add_menu_show_the_pictures(folder: Path, qtbot: object) -> None:

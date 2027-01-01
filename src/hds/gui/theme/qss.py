@@ -52,6 +52,11 @@ def stylesheet(mono: str = "monospace") -> str:
     # (VIS6-02). The padding gives back the width of the frame: the label and the icon stay put
     on = f"{px(4 - FOCUS_RING)} {px(16 - FOCUS_RING)} {px(4 - FOCUS_RING)} {px(8 + 2)}"
     down, up = _resource("chevron-down.svg"), _resource("chevron-up.svg")
+    # a table, list, tree or canvas with the focus gets a 1 px frame in the focus colour (3:1,
+    # tokens.GRAPHIC_TOKENS) and its current cell the 2 px ring: two 2 px accent frames at once
+    # read as two focus marks, the window opened with the table and an empty cell both framed
+    # (VIS10-06). How this works of a window header is 24 px high (WCAG 2.5.8), not 32: the
+    # title row stays low (VIS10-04)
     return f"""
 QWidget {{ color: {c("text.primary")}; }}
 QWidget[mono="true"] {{ font-family: "{mono}"; }}
@@ -86,6 +91,7 @@ QPushButton[primary="true"]:hover:enabled, QPushButton[primary="true"]:pressed:e
 QPushButton[primary="true"]:disabled {{ background: {c("bg.raised")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
 QPushButton[ghost="true"], QToolButton[ghost="true"] {{ background: transparent; border-color: transparent; }}
 QPushButton[ghost="true"]:hover:enabled, QToolButton[ghost="true"]:hover:enabled {{ background: {c("bg.hover")}; }}
+QToolButton#window_header_help {{ min-height: {px(22)}; padding: 0 {s4}; }}
 QToolButton:checked, QPushButton:checked {{ background: {c("bg.selected")}; border: 1px solid {c("accent")}; }}
 QPushButton:focus, QToolButton:focus, QLineEdit:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border: {ring} solid {c("focus")}; }}
 QPushButton[primary="true"]:focus {{ border: {ring} solid {c("text.primary")}; }}
@@ -113,7 +119,7 @@ QTabBar::tab {{ background: transparent; color: {c("text.secondary")}; padding: 
 QTabBar::tab:hover:!selected {{ background: {c("bg.hover")}; color: {c("text.primary")}; }}
 QTabBar::tab:selected {{ color: {c("text.primary")}; font-weight: 600; border-bottom-color: {c("accent")}; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }}
 QTabBar::tab:focus {{ border-color: {c("focus")}; border-radius: {r_ctl}; }}
-QTableView, QTreeView, QListView, QListWidget {{ background: {c("bg.surface")}; alternate-background-color: {c("bg.surface")}; gridline-color: {c("border.subtle")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; border: {ring} solid {c("border.subtle")}; border-radius: {r_ctl}; }}
+QTableView, QTreeView, QListView, QListWidget {{ background: {c("bg.surface")}; alternate-background-color: {c("bg.surface")}; gridline-color: {c("border.subtle")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; border: 1px solid {c("border.subtle")}; border-radius: {r_ctl}; }}
 QTableView:focus, QTreeView:focus, QListView:focus, QListWidget:focus {{ border-color: {c("focus")}; }}
 QTableView::item, QTreeView::item, QListView::item {{ border: {ring} solid transparent; }}
 QTableView::item:focus, QTreeView::item:focus, QListView::item:focus {{ border: {ring} solid {c("focus")}; }}
@@ -124,7 +130,7 @@ QTableView::item:hover, QTreeView::item:hover, QListView::item:hover {{ backgrou
 QTableView::item:selected, QTreeView::item:selected, QListView::item:selected {{ background: {c("bg.selected")}; color: {c("text.primary")}; }}
 QHeaderView::section {{ background: {c("bg.surface")}; color: {c("text.secondary")}; border: 0; border-bottom: 1px solid {c("border.subtle")}; border-right: 1px solid {c("border.subtle")}; padding: {s4} {s8}; font-weight: 500; }}
 QTableCornerButton::section {{ background: {c("bg.surface")}; border: 0; }}
-QGraphicsView {{ background: {c("bg.canvas")}; border: {ring} solid transparent; }}
+QGraphicsView {{ background: {c("bg.canvas")}; border: 1px solid transparent; }}
 QGraphicsView:focus {{ border-color: {c("focus")}; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}

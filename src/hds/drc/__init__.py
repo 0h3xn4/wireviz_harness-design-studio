@@ -11,7 +11,12 @@ Only warnings can be waived."""
 
 from __future__ import annotations
 
-from collections.abc import Collection
+import copy
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import fields
+from typing import Any
 
 from hds.adapter import HarnessView
 from hds.config import RULE_IDS, config_record, release_blocker_problems
@@ -28,6 +33,7 @@ from .diagram_rules import (
     chain_views,
     device_connectors,
     ends_text,
+    folder_run,
     mated_devices,
     near_name,
     same_name,
@@ -141,6 +147,38 @@ def run_rules(view: HarnessView, rule_ids: Collection[str]) -> list[Finding]:
     return report.findings
 
 
+# the reports of `rules_once`: (view, paper, drawing) -> (the view, the report)
+_ONCE: ContextVar[dict[tuple[Any, ...], tuple[HarnessView, DrcReport]] | None] = ContextVar(
+    "hds_drc_rules_once", default=None
+)
+
+
+@contextmanager
+def rules_once() -> Iterator[None]:
+    """Within it, `run_drc` runs the rules once for each harness view, paper and `drawing`, and
+    gives a copy of that report to each later call (SPD-05: an export ran every rule three
+    times, for the plan, the check of the written plan and the rule report). For one export,
+    which writes none of the files the rules read. A view is the same when each of its fields
+    is the same object (`hds.adapter.snapshot` of it too); a paper that the rule pdf-text-size
+    does not know counts as the default paper, as it judges it. Nested: the outer one counts.
+    Per thread (a `ContextVar`). Also a decorator."""
+    if _ONCE.get() is not None:
+        yield
+        return
+    token = _ONCE.set({})
+    try:
+        yield
+    finally:
+        _ONCE.reset(token)
+
+
+def _once_key(view: HarnessView, paper: str | None, drawing: bool) -> tuple[Any, ...]:
+    from hds.print_sheet import DEFAULT_SHEET, SHEETS
+
+    same_paper = paper if paper in SHEETS and paper != DEFAULT_SHEET else None
+    return (tuple(id(getattr(view, f.name)) for f in fields(view)), same_paper, drawing)
+
+
 def run_drc(view: HarnessView, paper: str | None = None, *, drawing: bool = True) -> DrcReport:
     """Run every rule on `view` and apply the sidecar's waivers. The same input gives the same
     report, in a stable order. The report carries the tool and WireViz versions and the SHA-256
@@ -149,7 +187,21 @@ def run_drc(view: HarnessView, paper: str | None = None, *, drawing: bool = True
     the paper of the PDF for print that the same export writes (`export --pdf --paper`): the
     rule pdf-text-size judges the text on it (HF6-04); None: on the default paper (A3). Without
     `drawing`, no rule has Graphviz draw the harness: pdf-text-size, a warning, is not checked
-    unless the drawing is kept already (the count of the open errors before an export, CHKH-03)."""
+    unless the drawing is kept already (the count of the open errors before an export, CHKH-03).
+    Within `rules_once`, the rules of the same view run once."""
+    once = _ONCE.get()
+    if once is None:
+        return _run_drc(view, paper, drawing)
+    key = _once_key(view, paper, drawing)
+    hit = once.get(key)
+    if hit is None:
+        # the view is kept with its report: the ids of its fields stay its own while it lives
+        hit = once[key] = (view, _run_drc(view, paper, drawing))
+    return copy.deepcopy(hit[1])  # a caller may change its copy
+
+
+def _run_drc(view: HarnessView, paper: str | None, drawing: bool) -> DrcReport:
+    """`run_drc` without `rules_once`."""
     ctx = Ctx(view, paper, drawing)
     report = DrcReport(
         harness=view.name,
@@ -209,6 +261,7 @@ __all__ = [
     "difference_items",
     "differences",
     "ends_text",
+    "folder_run",
     "finding_groups",
     "chain_mates",
     "chain_views",
@@ -226,6 +279,7 @@ __all__ = [
     "rule",
     "run_drc",
     "run_rules",
+    "rules_once",
     "sibling_ties",
     "signal_relation",
     "tie_problems",

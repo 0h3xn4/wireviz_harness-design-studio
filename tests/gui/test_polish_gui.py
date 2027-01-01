@@ -54,8 +54,9 @@ def _visible_separators(window: MainWindow) -> int:
 
 
 def test_the_system_tab_shows_no_harness_tools(window: MainWindow, project: Path) -> None:
-    """POL-01: on the System tab the toolbar keeps Undo, Redo and Check (they act on the
-    diagram); the harness tools, Export and Block diagram step aside and come back."""
+    """POL-01: on the System tab Undo, Redo and Check stay (they act on the diagram), at the
+    right of the tab bar since VIS10-02; the harness tools, Export and Block diagram step aside
+    with the toolbar and come back."""
     assert window.open_file(project / "W001.yml")
     QApplication.processEvents()
     harness = _shown(window)
@@ -63,8 +64,11 @@ def test_the_system_tab_shows_no_harness_tools(window: MainWindow, project: Path
     assert len(harness) == 10 and _visible_separators(window) == 3
     window.tabs.setCurrentWidget(window.system)
     QApplication.processEvents()
-    assert _shown(window) == ["Undo", "Redo", "Check"]
-    assert _visible_separators(window) == 1
+    # the toolbar steps aside: Undo, Redo and Check are at the right of the tab bar (VIS10-02)
+    assert not window.toolbar.isVisible()
+    tools = [b.defaultAction().text().replace("&", "") for b in window.tab_corner.buttons()]
+    assert all(b.isVisible() for b in window.tab_corner.buttons())
+    assert [t.split()[0] for t in tools] == ["Undo", "Redo", "Check"]
     # the actions stay in the menus, with their keys
     insert = next(a.menu() for a in window.menuBar().actions() if a.text() == "&Insert")
     assert window.actions_["add_connector"] in insert.actions()  # type: ignore[union-attr]

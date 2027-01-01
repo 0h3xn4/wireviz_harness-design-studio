@@ -110,10 +110,10 @@ class NewHarnessDialog(Dialog):
         super().__init__(S.NEW_TITLE, parent)
         self.make = create
         self.types = kinds  # the harness kinds of the config folder (config/types.json)
-        text = note_label(S.NEW_TEXT)
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        head = self.add_header(S.NEW_TEXT, S.NEW_MORE)
         # a line of about 60 characters; a width in characters follows the font and the scale
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 60)
-        self.box.addWidget(text)
+        head.setMinimumWidth(head.line.fontMetrics().averageCharWidth() * 60)
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.kind = QComboBox()
@@ -608,7 +608,7 @@ class ConnectPinsDialog(Dialog):
         self.part.setMinimumContentsLength(24)
         self.part_note = note_label()
         self.part.currentIndexChanged.connect(self._show_part)
-        self.box.addWidget(note_label(S.CONNECT_PINS_TEXT))
+        self.add_header(S.CONNECT_PINS_TEXT)  # the one header (VIS10-04)
         self.from_cid = QComboBox()
         self.from_pins = QLineEdit()
         self.cable = QComboBox()
@@ -835,10 +835,10 @@ class JointDialog(Dialog):
     ) -> None:
         super().__init__(S.JOINT_TITLE, parent)
         self.add_joint = add
-        text = note_label(S.JOINT_TEXT)
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        head = self.add_header(S.JOINT_TEXT, S.JOINT_MORE)
         # a line of about 50 characters; a width in characters follows the font and the scale
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 50)
-        self.box.addWidget(text)
+        head.setMinimumWidth(head.line.fontMetrics().averageCharWidth() * 50)
         form = QFormLayout()
         self.inputs = QSpinBox()
         self.inputs.setRange(*JOINT_INPUTS)

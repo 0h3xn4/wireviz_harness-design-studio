@@ -301,6 +301,10 @@ IO: dict[str, tuple[str, str]] = {
         "The points of the lines",
         "The jumps of crossing lines; shared tracks",
     ),
+    "hds.block_outputs.label_cells": (
+        "The boxes taken and the runs of the lines",
+        "What a place of a line label covers or crosses; the trace of the last drawing",
+    ),
     "hds.block_outputs.labels": (
         "The lines, the blocks, the link states",
         "The shapes of the line labels and of the box connector names at the line ends",
@@ -1082,6 +1086,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.wheel_guard": (
         "A mouse wheel event over a drop-down, number field or slider",
         "The event handed to the panel under it (it scrolls); the value unchanged",
+    ),
+    "hds.gui.window_header": (
+        "The title, one sentence and the rest of the notes of a window; the version",
+        "The header of a window with How this works (F1); the head of About",
     ),
     "hds.library": (
         "A library folder of WireViz `.yml` entries and their sidecars; a document; a device "

@@ -789,6 +789,7 @@ SPLIT_PACKAGES = {
         "router",
         "routes",
         "jumps",
+        "label_cells",
         "labels",
         "picture",
         "render",
