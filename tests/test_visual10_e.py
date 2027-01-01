@@ -140,8 +140,14 @@ def _pdf_words(tmp_path: Path, data: bytes) -> str:
     if shutil.which("pdftotext"):
         pdf = tmp_path / "words.pdf"
         pdf.write_bytes(data)
+        # UTF-8 both ways: on Windows pdftotext writes the code page by default and Python
+        # reads the output as UTF-8 only when told (the separator "·" broke the read)
         done = subprocess.run(
-            ["pdftotext", str(pdf), "-"], capture_output=True, text=True, check=True
+            ["pdftotext", "-enc", "UTF-8", str(pdf), "-"],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
         )
         return " ".join(done.stdout.split())
     texts = []
