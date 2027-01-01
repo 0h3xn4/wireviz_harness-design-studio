@@ -237,7 +237,7 @@ def test_the_entry_window_sets_every_key_of_types_json(qtbot: object, tmp_path: 
     """Recreatable in the Workbench (examples): the border colour of a block type and the width
     and dashes of an interface type, as the flatsat's config/types.json holds them (G2)."""
     from hds.gui.types_dialog import EntryDialog
-    from hds.vocabulary import InterfaceType, TypesError
+    from hds.vocabulary import InterfaceType, Types, TypesError, automatic_dashes, own_entries, put
 
     d = EntryDialog("block_types", None)
     qtbot.addWidget(d)  # type: ignore[attr-defined]
@@ -260,9 +260,18 @@ def test_the_entry_window_sets_every_key_of_types_json(qtbot: object, tmp_path: 
     again = EntryDialog("interface_types", t)  # an edit shows the values it has
     qtbot.addWidget(again)  # type: ignore[attr-defined]
     assert (again.width_field.text(), again.dashes_field.text()) == ("3", "6 2 1 2")
-    again.dashes_field.setText("")
+    again.dashes_field.setText("solid")
     solid = again.entry(t)
     assert isinstance(solid, InterfaceType) and solid.dashes == () and solid.width == 3.0
+    assert EntryDialog("interface_types", solid).dashes_field.text() == "solid"
+    # REC-18: an empty field is the automatic pattern of the type, and nothing is written
+    again.dashes_field.setText("")
+    auto = again.entry(t)
+    assert isinstance(auto, InterfaceType) and auto.dashes == automatic_dashes("umbilical")
+    assert auto.dashes and "dashes" not in (own_entries(put(Types(), "interface_types", auto)) or {}).get(
+        "interface_types", {}
+    ).get("umbilical", {})
+    assert EntryDialog("interface_types", auto).dashes_field.text() == ""
     for width, dashes in (("0", ""), ("13", ""), ("x", ""), ("2", "6 -1"), ("2", "a")):
         again.width_field.setText(width)
         again.dashes_field.setText(dashes)

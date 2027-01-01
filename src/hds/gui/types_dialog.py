@@ -100,6 +100,7 @@ from hds.vocabulary import (
     Termination,
     Types,
     TypesError,
+    automatic_dashes,
     check_name,
     colours_from_text,
     fallback_block,
@@ -173,6 +174,16 @@ def _line_cell(x: InterfaceType) -> str:
 def _plain(v: float) -> str:
     """A number as a person types it: 2, not 2.0."""
     return f"{v:g}"
+
+
+def _dashes_text(line: InterfaceType | None) -> str:
+    """The Dashes field of an interface type: empty for its automatic pattern (no `dashes` key),
+    the word solid for a solid line, else the lengths (REC-18)."""
+    if line is None or line.dashes == automatic_dashes(line.key):
+        return ""
+    if not line.dashes:
+        return S.TYPES_DASHES_SOLID
+    return " ".join(_plain(d) for d in line.dashes)
 
 
 def items_of(types: Types, section: str) -> tuple[Item, ...]:
@@ -266,7 +277,7 @@ class EntryDialog(QDialog):
         line = entry if isinstance(entry, InterfaceType) else None
         self.width_field = QLineEdit(_plain(line.width) if line is not None else "")
         self.width_field.setPlaceholderText(S.TYPES_WIDTH_PLACEHOLDER)
-        self.dashes_field = QLineEdit(" ".join(_plain(d) for d in line.dashes) if line else "")
+        self.dashes_field = QLineEdit(_dashes_text(line))
         self.dashes_field.setPlaceholderText(S.TYPES_DASHES_PLACEHOLDER)
         # the lines that a link of the type must carry (R71), names with commas between them
         self.lines_field = QLineEdit(", ".join(line.lines) if line else "")
@@ -292,7 +303,7 @@ class EntryDialog(QDialog):
             self._show_category_note(self.category_field.text())
             form.addRow(S.TYPES_PREVIEW, self.preview)
             form.addRow("", self.look_alike)
-            for field in (self.colour, self.width_field, self.dashes_field):
+            for field in (self.colour, self.width_field, self.dashes_field, self.key):
                 field.textChanged.connect(lambda _t: self.show_line())
             self.show_line()
         # the colours by pin and the source of a pigtail colour code (R94)
@@ -539,9 +550,16 @@ class EntryDialog(QDialog):
         return width
 
     def line_dashes(self) -> tuple[float, ...]:
-        """The typed dash pattern (empty: a solid line). Raises `TypesError`."""
+        """The typed dash pattern: empty is the automatic one of the type (its shipped pattern,
+        else one of its own: nothing is written, REC-18), the word solid a solid line. Raises
+        `TypesError`."""
+        text = self.dashes_field.text().strip()
+        if not text:
+            return automatic_dashes(self.key.text().strip())
+        if text.casefold() == S.TYPES_DASHES_SOLID:
+            return ()
         try:
-            dashes = tuple(float(t) for t in self.dashes_field.text().replace(",", " ").split())
+            dashes = tuple(float(t) for t in text.replace(",", " ").split())
         except ValueError:
             raise TypesError(S.TYPES_BAD_DASHES) from None
         if not all(0 < d <= 50 for d in dashes):

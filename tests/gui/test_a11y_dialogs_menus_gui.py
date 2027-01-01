@@ -202,12 +202,13 @@ def test_the_types_window_names_a_look_alike_line(qtbot: Any) -> None:
     form = EntryDialog("interface_types", None, others=[POWER])
     qtbot.addWidget(form)
     assert not form.preview.pixmap().isNull()
+    form.dashes_field.setText("solid")  # the dashes of power (empty: a pattern of its own)
     form.colour.setText("#1B7F3B")  # green: close to the red of power for a deutan eye
     assert form.look_alikes() == ["power (EXAMPLE)"]
     assert not form.look_alike.isHidden() and "power (EXAMPLE)" in form.look_alike.text()
     form.dashes_field.setText("6 3")  # other dashes: a colour blind reader tells them apart
     assert form.look_alikes() == [] and form.look_alike.isHidden()
-    form.dashes_field.setText("")
+    form.dashes_field.setText("solid")
     form.colour.setText("#0B6DB2")  # blue: far from red for every eye
     assert form.look_alikes() == []
 

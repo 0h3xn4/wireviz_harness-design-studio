@@ -4422,7 +4422,10 @@ TYPES_BORDER_PLACEHOLDER: Final = "#rrggbb (empty: the border it has)"
 TYPES_WIDTH: Final = "Line width"
 TYPES_WIDTH_PLACEHOLDER: Final = "a number above 0, at most 12 (empty: the width it has)"
 TYPES_DASHES: Final = "Dashes"
-TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a solid line)"
+TYPES_DASHES_PLACEHOLDER: Final = (
+    "dash and gap lengths, such as 6 3; solid for a solid line (empty: automatic)"
+)
+TYPES_DASHES_SOLID: Final = "solid"  # the word of the Dashes field for a solid line (REC-18)
 TYPES_PREVIEW: Final = "Line"  # the line of an interface type as the diagram draws it (A11Y-18)
 TYPES_LOOK_ALIKE: Final = (
     "For a red-green colour blind reader this line looks like {types}: same dashes and nearly "
