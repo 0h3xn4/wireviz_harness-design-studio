@@ -222,7 +222,12 @@ class _View(QTableView):
         if last < 0 or not self.last_need:
             return
         others = sum(header.sectionSize(c) for c in range(last) if not header.isSectionHidden(c))
-        stretch = others + self.last_need <= self.viewport().width()
+        room = self.viewport().width()
+        stretch = others + self.last_need <= room
+        if stretch and others + header.sectionSize(last) < room:
+            # sized to its contents after the stretch was set, it kept that size and left a
+            # gap at the right edge of a wide window: stretched again, it reaches the edge
+            header.setStretchLastSection(False)
         if header.stretchLastSection() != stretch:
             header.setStretchLastSection(stretch)
         if not stretch and header.sectionSize(last) != self.last_need:

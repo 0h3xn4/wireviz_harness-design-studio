@@ -158,12 +158,14 @@ def test_edit_and_parts_list_mark_one_main_button(qtbot: Any, tmp_path: Path) ->
 
 
 # ---- V645-V-03 ----------------------------------------------------------------------------------
+@pytest.mark.parametrize("opened", [1280, 1920])
 def test_the_last_pin_matrix_column_is_never_narrower_than_its_heading(
-    qtbot: Any, window: MainWindow, flatsat: Path
+    qtbot: Any, window: MainWindow, flatsat: Path, opened: int
 ) -> None:
     """Stretched to the right edge, the last column was squeezed to 114 px in a laptop-wide
-    window ("ar end 1: pin labe", 138 needed); wide, it still reaches the edge."""
-    window.resize(1280, 728)
+    window ("ar end 1: pin labe", 138 needed); wide, it reaches the edge (opened in a wide
+    window it kept its width and left a gap on the right)."""
+    window.resize(opened, 728)
     window.open_file(flatsat / "W104.yml")
     QApplication.processEvents()
     window.tabs.setCurrentWidget(window.pin_matrix)
@@ -175,6 +177,8 @@ def test_the_last_pin_matrix_column_is_never_narrower_than_its_heading(
     last = header.count() - 1
     need = max(header.sectionSizeHint(last), view.sizeHintForColumn(last))
     assert header.sectionSize(last) >= need
+    right = header.sectionViewportPosition(last) + header.sectionSize(last)
+    assert right >= view.viewport().width()
     for width in (1000, 1920, 1280):
         window.resize(width, 728)
         QApplication.processEvents()

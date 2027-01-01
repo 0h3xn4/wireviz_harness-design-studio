@@ -341,8 +341,12 @@ def _label_place(
         place = fallback()
         return place if free(box_at(place), 0, blocks) else None
 
-    def clear(e: _Edges) -> bool:  # covers nothing, not the edge of a frame either
-        return free(e, 0, count)
+    def clear(e: _Edges) -> bool:
+        """Covers nothing, not the edge of a frame either, and no other line runs between it
+        and the nearest point of its line (a place moved off a frame edge can sit beside a
+        bend of its line, nearer to another part of it than to its anchor)."""
+        centre = (e[0] + w / 2, e[1] + h / 2)
+        return free(e, 0, count) and not index.crossed(_foot(points, centre), centre, own)
 
     def across_edges(e: _Edges) -> bool:  # covers nothing but the edges of frames
         return free(e, 0, lo) if lo >= count else free(e, 0, blocks) and free(e, lo, count)
