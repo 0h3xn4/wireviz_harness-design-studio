@@ -25,7 +25,13 @@ from PySide6.QtWidgets import (
 
 from hds import project_rename
 from hds.adapter import HarnessError, ToolFormatError, config_for
-from hds.block_harness import folder_kinds, name_series, next_harness_name, taken_names
+from hds.block_harness import (
+    FIRST_HARNESS_NAME,
+    folder_kinds,
+    name_series,
+    next_harness_name,
+    taken_names,
+)
 from hds.block_tie import KEY as TIE_KEY
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.config import (
@@ -195,12 +201,17 @@ class FileCommands(WindowBase):
             return False
         if not self.confirm_discard():
             return False
-        self.open_new_document(doc, S.UNDO_RESTORE_KEPT)
-        self.set_config_dir(None)
+        # the file of the work, when it had one: Save offers it, with the config of its folder
+        self.open_new_document(doc, S.UNDO_RESTORE_KEPT, kept.origin)  # (V645-E-04)
         self.autosave_now()  # this window keeps it now
         kept.remove()
         self._update_kept()
-        self.show_message(S.RESTORED_KEPT)
+        origin = kept.origin
+        self.show_message(
+            S.RESTORED_KEPT_FROM.format(name=origin.name, folder=origin.parent)
+            if origin is not None
+            else S.RESTORED_KEPT
+        )
         return True
 
     def ask_delete_kept(self, kept: untitled.Kept) -> bool:
@@ -397,9 +408,13 @@ class FileCommands(WindowBase):
         """The file name that Save offers a new harness: the next free number of the series of
         the harnesses of its kind in the folder, of all of them when none has the kind (W108
         after the Flatsat harnesses W101 to W107), as New harnesses… names them (HF5-19,
-        DOCS-66), else `harness.yml`."""
+        DOCS-66); `W001.yml` for a harness of a project whose folder has no harness yet, the
+        first of a series (V645-B-04), else `harness.yml`."""
         folder = self.start_folder()
         names = folder_kinds(folder)
+        blank = not names and self.store.path is None and folder == self.new_folder
+        if blank and FIRST_HARNESS_NAME.lower() not in taken_names(folder):
+            return f"{FIRST_HARNESS_NAME}.yml"
         if name_series(list(names)) is None:
             return S.DEFAULT_FILE_NAME
         kind = self.store.doc.meta.harness.kind
@@ -571,6 +586,9 @@ class FileCommands(WindowBase):
         box.setWindowTitle(S.CHANGED_TITLE)
         yml, meta = self._changed_files(path)
         text = S.OVERWRITE_BOTH_TEXT if yml and meta else S.OVERWRITE_SIDECAR_TEXT
+        if meta and not yml and not meta_path_for(path).exists():  # removed, not changed (H-11)
+            kept = self.store.doc.to_meta() is not None
+            text = S.OVERWRITE_SIDECAR_GONE_TEXT if kept else S.OVERWRITE_SIDECAR_GONE_EMPTY
         box.setText(
             text.format(name=path.name, meta=meta_path_for(path).name)
             if meta
@@ -753,7 +771,7 @@ class FileCommands(WindowBase):
             # a harness that had no file yet (an import, a new harness) takes the config of its
             # first file, or none, as a reopen gives it (HF2-07, E2E-H-06)
             self.set_config_dir(self.config_next_to(path))
-            switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
+            switched = " " + switched_text(self.config_dir, self.config_text())
         elif moved and self.config_dir is None:
             folder = self.config_next_to(path)  # the config folder of the new place (D7)
             if folder is not None:
@@ -762,7 +780,7 @@ class FileCommands(WindowBase):
             # into another project: its config folder (or none), as Open gives it (HF3-20); a
             # Save As in the same project keeps the folder that the person chose
             self.set_config_dir(self.config_next_to(path))
-            switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
+            switched = " " + switched_text(self.config_dir, self.config_text())
         note = switched + self.carry_after_save(before, path, carry)
         if took:
             note += " " + took
@@ -956,6 +974,15 @@ def session_end_lead() -> str:
     """The sentence before the close question at a session end, which says why the question
     comes now: a setup may wait on the answer (UPG-16)."""
     return S.SESSION_END_WINDOWS if sys.platform == "win32" else S.SESSION_END_DESKTOP
+
+
+def switched_text(config_dir: Path | None, config: str) -> str:
+    """What a save into another folder says about the config of the rules: that of the new
+    folder, or none when the new folder has none (V645-E-06: not "the config of the new folder.
+    Config: no config folder in use")."""
+    if config_dir is None:
+        return S.SAVED_CONFIG_NONE
+    return S.SAVED_CONFIG_SWITCHED.format(config=config)
 
 
 def session_gone_text() -> str:

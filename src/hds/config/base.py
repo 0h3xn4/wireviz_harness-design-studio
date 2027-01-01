@@ -486,7 +486,8 @@ def _plan_notes(v: object) -> bool:
 # The IDs of the rules of the rule report (`hds.drc.RULES`; `hds.drc` checks at import that the
 # two lists are the same): `plan.json` `release_blockers` names only these (DOCS-05).
 RULE_IDS: tuple[str, ...] = (
-    "box-connector-shared", "box-connector-unknown", "bundle-current", "category-mixed",
+    "bom-text-markup", "box-connector-shared", "box-connector-unknown", "bundle-current",
+    "category-mixed",
     "connector-check-stale", "connector-lookalike", "connector-manufacturer", "connector-voltage",
     "current-over-contact", "current-over-wire", "current-unbalanced", "depth-missing",
     "emc-class-split", "emc-mixed", "gauge-unit-missing", "interface-shield-missing",

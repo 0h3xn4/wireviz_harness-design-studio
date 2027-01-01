@@ -39,8 +39,8 @@ from hds.meta import (
 from hds.thread_output import captured
 from hds.yaml_words import MisreadWord, harness_words, name_keys, sidecar_words
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
-from wireviz.DataClasses import Cable, Connector
-from wireviz.Harness import Harness
+from wireviz.DataClasses import AdditionalComponent, Cable, Connector
+from wireviz.Harness import OLD_CONNECTOR_ATTR, Harness
 from wireviz.wv_colors import get_color_hex
 
 if TYPE_CHECKING:
@@ -170,12 +170,18 @@ def _parse_warnings(
         with captured() as text:  # WireViz prints its warnings; they are kept below
             harness = wireviz.parse(inp, return_types="harness", image_paths=images)
     except Exception as exc:  # WireViz raises plain Exception for every input problem
-        # a Python text of a hand-written shape in plain words, with the name (E2E-H-15)
-        said = input_problem(data) if isinstance(exc, TypeError | AttributeError) else None
+        # a Python text of a hand-written shape in plain words, with the name (E2E-H-15): every
+        # error that is not WireViz's own plain Exception is Python's (IndexError, TypeError...)
+        said = input_problem(data) if type(exc) is not Exception else None
         raise HarnessError(said or str(exc) or type(exc).__name__) from exc
     assert isinstance(harness, Harness)
     check_wire_numbers(harness)
-    lines = [*_warning_lines(text.getvalue()), *wireviz_colour_warnings(harness)]
+    check_part_shapes(harness)
+    lines = [
+        *_warning_lines(text.getvalue()),
+        *wireviz_colour_warnings(harness),
+        *unit_warnings(harness),
+    ]
     return harness, tuple(dict.fromkeys(lines))
 
 
@@ -185,8 +191,17 @@ _LIST_KEYS = {
     "connectors": ("pins", "pinlabels", "pincolors"),
     "cables": ("colors", "wirelabels"),
 }
+# the list keys that WireViz cannot read as empty (null) (pins: with pin labels): it counts them
+_NOT_NULL = {"connectors": ("pins", "pinlabels"), "cables": ("wirelabels",)}
 _WORDS = {"connectors": "Connector", "cables": "Cable"}
 _GIVE = {"connectors": "its pins (pincount or pins)", "cables": "its wires (wirecount or colors)"}
+# the keys of an additional component of a connector or a cable
+_PART_KEYS = {f.name for f in fields(AdditionalComponent) if f.init}
+# the keys that WireViz renamed: WireViz itself says so, in its own words (`check_old`)
+_OLD_KEYS = set(OLD_CONNECTOR_ATTR)
+_CONNECTION = (
+    "write each item as a connector or cable with its pins or wires (- X1: [1, 2]), or as a name"
+)
 
 
 def input_problem(data: object) -> str | None:
@@ -211,6 +226,12 @@ def input_problem(data: object) -> str | None:
                     "cannot read the harness: write the name in quotes as the file means it "
                     "(yaml-reads-as)."
                 )
+    for section in ("metadata", "options", "tweak"):  # WireViz reads each as keywords
+        if section in data and not isinstance(data[section], dict):
+            return (
+                f"The section {section} is {data[section]!r}, not a mapping: give its keys "
+                f"under {section}:, or remove it."
+            )
     known = {"connectors": _field_names(Connector), "cables": _field_names(Cable)}
     for section, word in _WORDS.items():
         items = data.get(section)
@@ -218,6 +239,44 @@ def input_problem(data: object) -> str | None:
             said = _item_problem(f"{word} {name}", attrs, known[section], section)
             if said is not None:
                 return said
+    sets = data.get("connections")
+    sets = sets if isinstance(sets, list) else []
+    for n, one in enumerate(sets, 1):
+        said = _set_problem(n, one)
+        if said is not None:
+            return said
+        first = next(i for i, other in enumerate(sets, 1) if other is one)
+        if first < n:  # `- *name`: WireViz changes a set while it reads it, and reads it again
+            return (
+                f"Connection set {n} repeats connection set {first} through a YAML alias "
+                "(*name): WireViz cannot read the same set twice. Write the set out again."
+            )
+    return None
+
+
+def _set_problem(n: int, one: object) -> str | None:
+    """The first shape of the connection set `one` (number `n`, from 1) that WireViz stops on
+    with a Python error: a set that is no list, an item that is no name, list of names or
+    mapping of one name to its pins or wires, a mapping with no name (E2E-H-15)."""
+    if not isinstance(one, list):
+        return f"Connection set {n} is {one!r}, not a list: {_CONNECTION}."
+    for m, item in enumerate(one, 1):
+        where = f"Connection set {n}, item {m}"
+        if isinstance(item, str):
+            continue
+        if isinstance(item, list):
+            wrong = [x for x in item if not isinstance(x, str)]
+            if item and not wrong:
+                continue
+            what = f"holds {wrong[0]!r}" if item else "is an empty list"
+            return f"{where} {what}, not a name: {_CONNECTION}."
+        if not isinstance(item, dict):
+            return f"{where} is {item!r}: {_CONNECTION}."
+        if not item:
+            return f"{where} has no name: {_CONNECTION}."
+        name = next(iter(item))
+        if not isinstance(name, str):
+            return f"{where} names {name!r}, not a connector or cable: {_CONNECTION}."
     return None
 
 
@@ -231,7 +290,7 @@ def _item_problem(what: str, attrs: object, known: set[str], section: str) -> st
     if not isinstance(attrs, dict):
         return f"{what} is {attrs!r}: give its keys under its name (pins, type, ...)."
     for key in attrs:
-        if str(key) not in known:
+        if str(key) not in known and str(key) not in _OLD_KEYS:
             close = get_close_matches(str(key), sorted(known), n=1)
             hint = f" (did you mean {close[0]}?)" if close else ""
             return (
@@ -247,6 +306,26 @@ def _item_problem(what: str, attrs: object, known: set[str], section: str) -> st
                 else ""
             )
             return f"{what}: {key} is {value!r}, not a list: write it as [a, b, ...].{hint}"
+    parts = attrs.get("additional_components")
+    for part in parts if isinstance(parts, list) else ():
+        wrong = [k for k in part if str(k) not in _PART_KEYS] if isinstance(part, dict) else []
+        if wrong:
+            close = get_close_matches(str(wrong[0]), sorted(_PART_KEYS), n=1)
+            hint = f" (did you mean {close[0]}?)" if close else ""
+            return (
+                f"{what}: an additional component has the key {wrong[0]}, which WireViz does "
+                f"not know{hint}. Correct its spelling, or remove it."
+            )
+    for key in _NOT_NULL[section]:
+        if key in attrs and attrs[key] is None:
+            return f"{what}: {key} is empty (null): write it as [a, b, ...], or remove the key."
+    pins = attrs.get("pins") if section == "connectors" else None
+    bad = [p for p in pins if isinstance(p, list | dict)] if isinstance(pins, list) else []
+    if bad:
+        return (
+            f"{what}: pins holds {bad[0]!r}, which is no pin: write each pin as a number or a "
+            "name (pins: [1, 2, A])."
+        )
     return None
 
 
@@ -258,12 +337,74 @@ def check_wire_numbers(harness: Harness) -> None:
         count = int(c.wirecount or 0)
         for conn in c.connections:
             wire = conn.via_port
+            # `[[1, 2], 2]` in a set: WireViz reads the wire "[1, 2]" and stops when it draws it
+            if isinstance(wire, str) and wire != "s" or isinstance(wire, list | dict):
+                raise HarnessError(
+                    f"Cable {cid}: a connection set gives {wire} as a wire, which is no wire "
+                    f"number: write each wire as a number, or s for the shield ({cid}: [1, 2])."
+                )
             if isinstance(wire, int) and not isinstance(wire, bool) and not 1 <= wire <= count:
                 raise HarnessError(
                     f"Cable {cid} has {count} wire{'s' if count != 1 else ''} (wirecount and "
                     f"colors), but a connection set uses its wire {wire}: WireViz cannot draw "
                     f"it. Give the cable {max(wire, count)} wires, or correct the connection set."
                 )
+
+
+def _number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _shape_problem(harness: Harness) -> str | None:
+    """The first value that WireViz reads but stops on with a Python error when it makes the
+    BOM or the drawing: a colour code that is no text, an additional component that is no
+    mapping, has no type or a quantity that is no number, a line of additional_bom_items that
+    is no mapping or whose qty is no number (E2E-H-15)."""
+    for word, table in (("Connector", harness.connectors), ("Cable", harness.cables)):
+        for name, item in table.items():
+            codes = [("color", item.color)]
+            codes += [("pincolors", x) for x in getattr(item, "pincolors", None) or ()]
+            codes += [("colors", x) for x in getattr(item, "colors", None) or ()]
+            wrong = next(((k, x) for k, x in codes if x and not isinstance(x, str)), None)
+            if wrong is not None:
+                return (
+                    f"{word} {name}: {wrong[0]} holds {wrong[1]!r}, which is no colour code: "
+                    "write a WireViz code such as RD, BK or GNYE."
+                )
+            for part in item.additional_components:
+                said = _part_problem(part)
+                if said is not None:
+                    return f"{word} {name}: an additional component {said}"
+    for line in harness.additional_bom_items:
+        if not isinstance(line, dict):
+            return (
+                f"additional_bom_items holds {line!r}: write each line with its keys "
+                "(description, qty, ...)."
+            )
+        if "qty" in line and not _number(line["qty"]):
+            return (
+                f"additional_bom_items: the line {line.get('description')!r} has the qty "
+                f"{line['qty']!r}, which is no number: write a number, or remove it."
+            )
+    return None
+
+
+def _part_problem(part: object) -> str | None:
+    if not isinstance(part, AdditionalComponent):
+        return f"is {part!r}: write it with its keys (type, qty, ...)."
+    if not isinstance(part.type, str):
+        return f"has the type {part.type!r}: write its type as a text."
+    if not _number(part.qty):
+        return f"({part.type}) has the qty {part.qty!r}, which is no number: write a number."
+    return None
+
+
+def check_part_shapes(harness: Harness) -> None:
+    """Raise `HarnessError` for a value that WireViz reads but cannot list in its BOM or draw
+    (`_shape_problem`): the file opens as WireViz would stop on it, with the name."""
+    said = _shape_problem(harness)
+    if said is not None:
+        raise HarnessError(f"{said} WireViz cannot make its BOM and drawing.")
 
 
 def drawing_png(data: dict[str, Any], base_dir: Path) -> tuple[bytes, str]:
@@ -345,6 +486,24 @@ def _warning_lines(text: str) -> list[str]:
         out.append(line)
         joined = False
     return out
+
+
+def unit_text(unit: object) -> str | None:
+    """The length unit of a cable as text: a number or a list that a hand-written file gives as
+    `length_unit` (WireViz draws it) is a unit that no rule knows, never a Python error in a
+    rule (V645-E-05). None stays None."""
+    return unit if unit is None or isinstance(unit, str) else str(unit)
+
+
+def unit_warnings(harness: Harness) -> list[str]:
+    """A warning for each cable whose `length_unit` is not a text (`length_unit: 2`): WireViz
+    draws it, and the rules read the length as not checked (V645-E-05)."""
+    return [
+        f"Cable {cid}: length_unit is {c.length_unit!r}, not a text: the rules do not check its "
+        "length. Write one of m, cm, mm, km, in or ft."
+        for cid, c in harness.cables.items()
+        if c.length_unit is not None and not isinstance(c.length_unit, str)
+    ]
 
 
 def wireviz_colour_warnings(harness: Harness) -> list[str]:
@@ -815,7 +974,7 @@ class HarnessView:
                     gauge=None if c.gauge is None else str(c.gauge),
                     gauge_unit=c.gauge_unit,
                     length=float(c.length or 0),
-                    length_unit=c.length_unit,
+                    length_unit=unit_text(c.length_unit),
                     colors=tuple(str(x) for x in c.colors),
                     wirelabels=tuple(str(x) for x in c.wirelabels),
                     shield=bool(c.shield),
@@ -868,7 +1027,7 @@ class HarnessView:
                         gauge=None if c.gauge is None else str(c.gauge),
                         gauge_unit=c.gauge_unit,
                         length=float(c.length or 0),
-                        length_unit=c.length_unit,
+                        length_unit=unit_text(c.length_unit),
                         label=label or None,
                         meta=self.meta.wire(cid, wire),
                     )

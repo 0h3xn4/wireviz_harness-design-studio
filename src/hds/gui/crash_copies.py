@@ -62,11 +62,18 @@ def autosave_now(win: FileCommands) -> bool:
         win.untitled.drop()
         return False
     try:
-        win.untitled.write(store.doc)
+        win.untitled.write(store.doc, origin_of(win))
     except OSError as exc:
         win.show_message(S.NO_AUTOSAVE.format(error=disk_message(exc, win.untitled.yml)))
         return False
     return True
+
+
+def origin_of(win: FileCommands) -> Path | None:
+    """The file that the unsaved work of the window belongs to: its file (read-only, or its
+    copy waits), else the file that Save offers (a restored copy, an import); None for new
+    work (V645-E-04)."""
+    return win.store.path or win.save_hint
 
 
 def ask_restore(parent: QWidget, path: Path, when: str, newer: str = "") -> RestoreAnswer:

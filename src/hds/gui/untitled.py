@@ -9,7 +9,11 @@ on Linux, `%APPDATA%\\harness-design-studio` on Windows). Each Workbench writes 
 `untitled-<time>-<process>.yml.autosave` (and `.meta.yaml.autosave`), and holds a lock file on
 it (`hds.files.FileLock`) while it runs. A copy whose Workbench ended without removing it (a
 crash, a power cut) has no live holder: the start card of the next Workbench offers it. The
-window still starts with an empty document; it restores the copy only when the person asks."""
+window still starts with an empty document; it restores the copy only when the person asks.
+
+The copy of work on a file whose copy cannot go next to it (a read-only file, a kept copy that
+waits there) records that file in `<name>.origin` beside it (V645-E-04): the start card names
+it, and a restore offers it to Save with the config of its folder."""
 
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ from hds.yaml_writer import HarnessDoc
 
 FOLDER_NAME = "unsaved"
 PREFIX = "untitled-"
+ORIGIN_SUFFIX = ".origin"  # beside the copy: the file that the work belongs to (V645-E-04)
 
 
 def settings_folder() -> Path:
@@ -45,6 +50,7 @@ class Kept:
     yml: Path
     meta: Path
     when: datetime
+    origin: Path | None = None  # the file that the work belongs to, when it had one
 
     @property
     def copies(self) -> tuple[Path, Path]:
@@ -58,12 +64,29 @@ class Kept:
     def remove(self) -> None:
         remove_autosave(self.yml, self.meta)
         with contextlib.suppress(OSError):
+            origin_path(self.yml).unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
             FileLock(self.yml).release()
 
 
 def _names(stem: str) -> tuple[Path, Path]:
     base = folder()
     return base / f"{stem}.yml", base / f"{stem}.meta.yaml"
+
+
+def origin_path(yml: Path) -> Path:
+    """The record of the file that the copy of `yml` belongs to."""
+    return yml.with_name(yml.name + ORIGIN_SUFFIX)
+
+
+def read_origin(yml: Path) -> Path | None:
+    """The file that the copy of `yml` belongs to, or None (no record, or one that cannot be
+    read: the copy is offered all the same)."""
+    try:
+        text = origin_path(yml).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return None
+    return Path(text) if text else None
 
 
 def kept_copies() -> list[Kept]:
@@ -81,7 +104,7 @@ def kept_copies() -> list[Kept]:
             when = datetime.fromtimestamp(copy.stat().st_mtime)
         except OSError:
             continue
-        out.append(Kept(yml, meta, when))
+        out.append(Kept(yml, meta, when, read_origin(yml)))
     return sorted(out, key=lambda k: k.when, reverse=True)
 
 
@@ -94,12 +117,18 @@ class UntitledAutosave:
         self.lock = FileLock(self.yml)
         self.written = False
 
-    def write(self, doc: HarnessDoc) -> None:
-        """Write the copy of `doc`. Raises `OSError`."""
+    def write(self, doc: HarnessDoc, origin: Path | None = None) -> None:
+        """Write the copy of `doc`, with the file `origin` that the work belongs to (None: it
+        has none). Raises `OSError`."""
         self.yml.parent.mkdir(parents=True, exist_ok=True)
         if not self.written:
             self.lock.acquire()
         write_autosave(self.yml, self.meta, doc.to_yaml(), doc.to_meta())
+        record = origin_path(self.yml)
+        if origin is None:
+            record.unlink(missing_ok=True)
+        else:
+            record.write_text(str(origin), encoding="utf-8")
         self.written = True
 
     def release(self) -> None:
@@ -111,5 +140,7 @@ class UntitledAutosave:
         """Remove the copy: the work was saved under a name, or the person discarded it."""
         if self.written or any(p.exists() for p in autosave_paths(self.yml, self.meta)):
             remove_autosave(self.yml, self.meta)
+            with contextlib.suppress(OSError):
+                origin_path(self.yml).unlink(missing_ok=True)
             self.lock.release()
         self.written = False

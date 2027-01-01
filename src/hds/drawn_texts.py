@@ -19,7 +19,9 @@ What still draws, so it is no finding:
 - a character reference: `&amp;`, `&#38;`, `&#x26;` or a named one of HTML 4 (`&nbsp;`).
 
 The parts list items (`additional_bom_items`) are not drawn: WireViz writes them only into the
-BOM, so they are not read. `text_problems` gives the findings of a WireViz dict (the rule
+BOM. Its `.tsv` holds them as written, but its `.html` page puts them in as HTML, so a `<black>`
+vanishes there and a `</table>` ends the table early (V645-E-03): `bom_item_problems` names them
+for a warning, never a refusal. `text_problems` gives the findings of a WireViz dict (the rule
 `text-not-drawable`, the explanation of a failed drawing); `new_text_problems` those that an edit
 adds (the Workbench refuses such an edit). This module changes nothing: the file keeps the text."""
 
@@ -179,7 +181,9 @@ def text_problems(data: Mapping[str, Any]) -> list[TextProblem]:
 def new_text_problems(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[TextProblem]:
     """The texts of `after` that Graphviz cannot draw and that `before` did not hold: only the
     connectors and cables that differ are read, so an edit of a big harness stays quick, and a
-    text that a file written by hand held already does not stop other edits."""
+    text that a file written by hand held already does not stop other edits. A connector or
+    cable under a new name keeps the texts of the one that the edit took away (a rename,
+    V645-E-02); a copy beside the old one adds its texts."""
     out: list[TextProblem] = []
     for section in SECTIONS:
         old = before.get(section)
@@ -187,13 +191,65 @@ def new_text_problems(before: Mapping[str, Any], after: Mapping[str, Any]) -> li
         if not isinstance(new, Mapping):
             continue
         old = old if isinstance(old, Mapping) else {}
+        gone: set[tuple[str, str]] | None = None  # the texts of the items the edit took away
         for name, attrs in new.items():
             if name in old and old[name] == attrs:
                 continue
-            had = {(p.field, p.text) for p in item_problems(section, str(name), old.get(name))}
+            # a new name is read as new: the name of nothing was counted as held before
+            held = item_problems(section, str(name), old[name]) if name in old else []
+            had = {(p.field, p.text) for p in held}
+            if name not in old:
+                if gone is None:
+                    gone = {
+                        (p.field, p.text)
+                        for k, v in old.items()
+                        if k not in new and v is not None
+                        for p in item_problems(section, str(k), v)
+                        if p.field != "name"
+                    }
+                had |= gone
             out += [
                 p for p in item_problems(section, str(name), attrs) if (p.field, p.text) not in had
             ]
+    return out
+
+
+@dataclass(frozen=True)
+class BomItemProblem:
+    """A text of a line of `additional_bom_items` (line `line`, from 1) that the HTML page of the
+    WireViz BOM reads as markup: its `field`, the `text` and the first such `char`."""
+
+    line: int
+    field: str
+    text: str
+    char: str
+
+    def message(self) -> str:
+        return (
+            f"Parts list line {self.line}, {self.field}: the text “{self.text}” holds "
+            f"“{self.char}”, which the HTML page of the WireViz BOM reads as markup (the .tsv, "
+            f"the plan and the PDF show it as written): {INSTEAD[self.char]}"
+        )
+
+
+def bom_text_char(text: str) -> str | None:
+    """The first `&`, `<` or `>` of a parts list text that the HTML page of the WireViz BOM reads
+    as markup (the rules of `undrawable_char`: a text tag, a link or a character reference is
+    no problem), or None."""
+    return undrawable_char(text)
+
+
+def bom_item_problems(data: Mapping[str, Any]) -> list[BomItemProblem]:
+    """The texts of the lines of `additional_bom_items` of the WireViz dict `data` that the
+    HTML page of the BOM reads as markup, in the order of the file."""
+    lines = data.get("additional_bom_items")
+    out: list[BomItemProblem] = []
+    for n, line in enumerate(lines if isinstance(lines, list) else (), start=1):
+        for key, value in line.items() if isinstance(line, Mapping) else ():
+            for field, text in _texts(value, str(key)):
+                char = bom_text_char(text)
+                if char is not None:
+                    out.append(BomItemProblem(n, field, text, char))
     return out
 
 
