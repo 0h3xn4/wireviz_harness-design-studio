@@ -203,6 +203,38 @@ def test_the_values_to_fill_in_read_each_other_harness_once(
     assert reads and max(reads.values()) <= 3, dict(reads)
 
 
+def test_the_project_report_reads_each_other_harness_once(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.project_report import read_report
+
+    reads = _count_reads(monkeypatch)
+    read_report(project)
+    assert reads and max(reads.values()) <= 3, dict(reads)
+
+
+def test_export_project_reads_each_other_harness_once_and_writes_the_same_rule_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sys.path.insert(0, str(ROOT / "tests"))
+    import project_generator as gen
+
+    from hds.cli import main
+
+    folder = tmp_path / "small"
+    gen.write(folder, gen.Size(blocks=4, subsystems=1, harnesses=7, pairs=1, open=0))
+    alone = _each(folder)
+    reads = _count_reads(monkeypatch)
+    assert main(["export", "--project", str(folder), "--strict"]) in (0, 1)
+    capsys.readouterr()
+    assert reads and max(reads.values()) <= 3, dict(reads)  # 6 others: 6 reads each before
+    written = {
+        p.name.replace(".drc.json", ".yml"): json.loads(p.read_text(encoding="utf-8"))
+        for p in folder.glob("*.drc.json")
+    }
+    assert written == alone
+
+
 def test_outside_a_folder_run_each_harness_reads_the_others_again(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
