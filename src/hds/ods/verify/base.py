@@ -39,6 +39,7 @@ CHAR_MM = Fraction("1.9")  # one character of 10 pt
 PAD_MM = Fraction(2)
 TITLE_PT = 14
 A4_LANDSCAPE = ("297mm", "210mm", "landscape")
+A3_LANDSCAPE = ("420mm", "297mm", "landscape")  # the 5.3 harness sheet (VIS10-20)
 MAX_MESSAGES = 50
 MAX_REPEAT = 100_000
 LENGTH = "Length [mm] (end to end)"
