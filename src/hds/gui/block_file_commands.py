@@ -52,7 +52,7 @@ from hds.gui import block_editor_head as head
 from hds.gui import gc_quiet
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls, wrapped_tip
-from hds.gui.block_editor_base import ALL, STEM, file_stamp
+from hds.gui.block_editor_base import ALL, STEM, DiagramStep, file_stamp
 from hds.gui.block_highlight import CHANGED, NOT_BUILT
 from hds.gui.block_port_commands import PortCommands
 from hds.gui.block_properties import type_icon
@@ -253,6 +253,34 @@ class DiagramFileCommands(PortCommands):
             return
         self._reset(diagram)
         self.show_message(S.BLK_UNDO_CLEARED_TYPES)
+
+    def follow_requirements(self, ids: dict[str, str]) -> bool:
+        """Design > Requirements… renamed requirement IDs (`ids`: old -> new) in the diagram
+        file too, or took such a rename back. When the file is now the diagram of the editor
+        with those IDs and nothing else changed, the editor takes them into what it shows and
+        into each undo step, so that Ctrl+Z here still takes back the person's own drawing steps
+        (E2E-S-09: the diagram was read again and its undo history went without a word). False
+        when the file differs in more (or cannot be read): nothing changed here, and the caller
+        reads it again."""
+        try:
+            disk = block_edit.placed(load_blocks(self.path, self.types))
+        except (OSError, BlocksError):
+            return False
+        mine = renamed_reqs(self.diagram, ids)
+        steps = [self.undo_stack.command(i) for i in range(self.undo_stack.count())]
+        if disk != replace(mine, types=disk.types) or not all(
+            isinstance(s, DiagramStep) for s in steps
+        ):
+            return False
+        for step in steps:
+            assert isinstance(step, DiagramStep)
+            step.before = renamed_reqs(step.before, ids)
+            step.after = renamed_reqs(step.after, ids)
+        self._show(mine, list(self.canvas.selected))
+        self.stamp = file_stamp(self.path)
+        self.disk_text = dump_blocks(self.diagram)
+        self._update_head()
+        return True
 
     # ---- the file --------------------------------------------------------------------------
     def _check_writable(self) -> bool:
@@ -805,3 +833,21 @@ class DiagramFileCommands(PortCommands):
         QGuiApplication.clipboard().setImage(image)
         self.show_message(S.BLK_COPIED_PICTURE)
         return True
+
+
+def renamed_reqs(diagram: Diagram, ids: dict[str, str]) -> Diagram:
+    """`diagram` with each requirement ID of `ids` (old -> new) renamed in the `reqs` of its
+    blocks and interfaces, as `hds.project_rename.plan_requirement` renames them in the file: a
+    list that holds the new ID already is left as it is."""
+
+    def follow(reqs: tuple[str, ...]) -> tuple[str, ...]:
+        for old, new in ids.items():
+            if old in reqs and new not in reqs:
+                reqs = tuple(new if r == old else r for r in reqs)
+        return reqs
+
+    return replace(
+        diagram,
+        blocks=tuple(replace(b, reqs=follow(b.reqs)) for b in diagram.blocks),
+        interfaces=tuple(replace(i, reqs=follow(i.reqs)) for i in diagram.interfaces),
+    )

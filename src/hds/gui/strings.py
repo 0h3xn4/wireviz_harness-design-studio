@@ -2395,14 +2395,17 @@ UPDATE_MIXED: Final = (
 UPDATE_SHOW_ENTRY: Final = "Show the library entry"
 # R147: the sidecar has library_sections, so each line says which side changed it
 UPDATE_MARKED: Final = (
-    "\n\nEach line says which side changed it. Take library changes only takes the lines "
-    "marked 'library changed' and keeps the lines changed here or on both sides."
+    "\n\nEach line says which side changed it. 'Changed on both sides' names the part of the "
+    "connector that both changed (the part, the interface fields, the pin list or one pin): "
+    "the line itself may have changed on one side only. Take library changes only takes the "
+    "lines marked 'library changed' and keeps the others."
 )
 UPDATE_TAKE_CHANGES: Final = "Take library changes only"
 UPDATE_KEPT_OWN: Final = "Kept the lines changed in this harness: {n} in {cids}."
 MERGED_NOTHING: Final = (
-    "{cid} took no line from the entry {entry}: each library change is on a line that was "
-    "changed here too, so the connector keeps those lines. Compare them with the entry."
+    "{cid} took no line from the entry {entry}: each library change is in a part of the "
+    "connector that was changed here too (the part, the interface fields, the pin list or the "
+    "same pin), so the connector keeps those lines. Compare them with the entry."
 )
 UPDATE_COMPARE: Final = (
     "{cid} is unchanged. The entry {entry} is selected: compare its pins with the connector, "
@@ -2905,6 +2908,11 @@ REQS_UNDO_THERE: Final = "To take the rename back, press Ctrl+Z in the Requireme
 REQS_CARRY_WHY: Final = (
     "Else these harnesses and blocks name an ID that the list does not have, and Check shows "
     "req-unknown there."
+)
+# E2E-S-09: the block diagram changed in more than the renamed IDs and was read again
+REQS_SYSTEM_UNDO_CLEARED: Final = (
+    "The block diagram file changed in more than the IDs, so it was read again: Undo on the "
+    "System tab cannot take back the earlier drawing steps any more."
 )
 
 # ---- the Pin matrix tab, the pin table in the Inspector, File > Import ---------------------------

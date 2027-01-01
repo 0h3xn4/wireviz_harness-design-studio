@@ -130,9 +130,11 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.clipboard",
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
             "hds.types_edit",  # rename or remove a type of config/types.json through the files
-            "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
+    # a config folder saved as a team standard, and applied again: it names the types of the
+    # project that a replaced types.json drops (`hds.types_edit`, E2E-H-09)
+    ("standards", ("hds.standards",)),
     # the connection overview of a harness (roadmap R102, the second exception of rule 1): the
     # nodes and grouped lines from the view, with the item numbers and labels of the plan
     ("overview", ("hds.overview",)),
