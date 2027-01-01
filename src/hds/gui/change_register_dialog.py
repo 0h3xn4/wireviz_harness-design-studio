@@ -48,8 +48,16 @@ import shutil
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHeaderView, QInputDialog, QMessageBox, QPushButton, QWidget
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import (
+    QHeaderView,
+    QInputDialog,
+    QLayoutItem,
+    QMessageBox,
+    QPushButton,
+    QWidget,
+)
 
 from hds.adapter import HarnessView, view_of
 from hds.change_register import (
@@ -181,11 +189,12 @@ class ChangeRegisterDialog(Dialog):
         self.pattern = pattern or (lambda: CHANGE_VERSION_DEFAULT)
         self.view = view
         self.today = today
-        text = note_label(S.CHG_TEXT)
+        # the one header (VIS10-04): the title with the harness, one sentence, the rest behind
+        # How this works (F1)
+        head = self.add_header(S.CHG_TEXT, S.CHG_MORE)
         # 8 characters wider than before VIS6-12: *By* takes up to 22 characters instead of 14,
         # and *What changed* keeps its room
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 88)
-        self.box.addWidget(text)
+        head.setMinimumWidth(head.line.fontMetrics().averageCharWidth() * 88)
         self.harness_label = note_label()
         self.box.addWidget(self.harness_label)
         # the pattern of a new version and where it comes from (HF7-06)
@@ -261,6 +270,42 @@ class ChangeRegisterDialog(Dialog):
         if least != table.minimumHeight():
             table.setMinimumHeight(least)
 
+    def _fit_minimum(self) -> None:
+        """The smallest height of the window for its width counts the wrapped lines of the
+        harness and the pattern as wrapped: Qt counts one line each, so made small the table
+        lost its third row on Windows (VIS10-04, as the Settings window does: VIS4-20)."""
+        box = self.box
+        margins = box.contentsMargins()
+        width = self.width() - margins.left() - margins.right()
+        items: list[QLayoutItem] = []
+        for i in range(box.count()):
+            item = box.itemAt(i)
+            if item is not None and not item.isEmpty():
+                items.append(item)
+        # each line as the layout gives it: at least its minimum, a wrapped one as high as its
+        # lines (`totalMinimumHeightForWidth` counts the header 3 px lower than it is laid out)
+        need = sum(
+            max(item.minimumSize().height(), item.heightForWidth(width))
+            if item.hasHeightForWidth()
+            else item.minimumSize().height()
+            for item in items
+        )
+        need += max(0, box.spacing()) * max(0, len(items) - 1) + margins.top() + margins.bottom()
+        need = max(need, box.totalMinimumHeightForWidth(self.width()))
+        if need != self.minimumHeight():
+            self.setMinimumHeight(need)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():  # the texts wrap anew
+            self._fit_minimum()
+
+    def event(self, event: QEvent) -> bool:
+        done = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest:  # a text changed: it may wrap anew
+            self._fit_minimum()
+        return done
+
     def _fit_columns(self) -> None:
         """*By* and *Sheets* as wide as their header and values, at most `BY_SHARE` and `SHARE`
         characters (a longer value wraps); set for each harness, so a column the person dragged
@@ -293,6 +338,8 @@ class ChangeRegisterDialog(Dialog):
         self.table.cells.set_rows([*rows, []], hints)
         path = self.store.path
         name = path.stem if path is not None else S.UNTITLED
+        if self.header is not None:
+            self.header.set_title(S.CHG_HEAD.format(name=name), follow=False)
         changes = self.changes
         if not changes:
             line = S.CHG_HARNESS_NONE.format(name=name)

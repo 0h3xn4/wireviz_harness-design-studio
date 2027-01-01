@@ -237,7 +237,7 @@ class ConfigDialog(Dialog):
     ) -> None:
         super().__init__(S.CONFIG_TITLE, parent)
         self.current = current  # the folder the Workbench uses now (shown at each present)
-        self.box.addWidget(note_label(S.CONFIG_TEXT))
+        self.add_header(S.CONFIG_TEXT)  # the one header (VIS10-04)
         self.folder = _FolderRow(S.CONFIG_FOLDER)
         field_help(self.folder.edit, S.CONFIG_FOLDER_HELP)  # the intro is one sentence (A11YWIN-03)
         if folder is not None:

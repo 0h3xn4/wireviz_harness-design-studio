@@ -97,7 +97,8 @@ class StandardsDialog(Dialog):
     def __init__(self, config_dir: object, parent: QWidget | None = None) -> None:
         super().__init__(S.STD_TITLE, parent)
         self.config_dir = config_dir  # a callable: the config folder of the project, or None
-        self.box.addWidget(note_label(S.STD_NOTE))
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        self.add_header(S.STD_NOTE, S.STD_MORE)
         self.where = QLabel()
         self.where.setWordWrap(True)
         self.box.addWidget(self.where)

@@ -73,6 +73,7 @@ from hds.gui.dialogs import note_label
 from hds.gui.harness_reading import many_harnesses
 from hds.gui.proposal_dialog import ProposePanel
 from hds.gui.theme import mark
+from hds.gui.window_header import WindowHeader
 from hds.proposal import ProjectFacts, Row, read_facts
 from hds.proposal import batch_rows as proposal_rows
 from hds.vocabulary import Types
@@ -150,7 +151,11 @@ class LinkHarnessDialog(_Ask):
         self._ends = ends
         self.ticks: dict[str, dict[str, QCheckBox]] = {}
         box = QVBoxLayout(self)
-        box.addWidget(note_label(S.BLK_NEW_INTRO.format(ids=", ".join(ids))))
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        self.header = WindowHeader(
+            S.BLK_NEW_TITLE, S.BLK_NEW_INTRO.format(ids=", ".join(ids)), S.BLK_NEW_MORE
+        )
+        box.addWidget(self.header)
         form = QFormLayout()
         self.kind_box = QComboBox()
         for k in kinds:
@@ -203,6 +208,7 @@ class LinkHarnessDialog(_Ask):
         box.addWidget(buttons)
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * NEW_HARNESS_CHARS)
         name_controls(self)
+        self.header.last_in_tab_order()  # after Cancel: the keys go to the work first
         self.adjustSize()
 
     def kind(self) -> str | None:
@@ -247,7 +253,13 @@ class ManyHarnessDialog(QDialog):
         self._kinds = kinds
         self._rows: list[BatchRow] = []
         box = QVBoxLayout(self)
-        box.addWidget(note_label(S.BLK_MANY_INTRO.format(folder=folder.name or folder)))
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        self.header = WindowHeader(
+            S.BLK_MANY_TITLE,
+            S.BLK_MANY_INTRO.format(folder=folder.name or folder),
+            S.BLK_MANY_MORE,
+        )
+        box.addWidget(self.header)
         form = QFormLayout()
         self.model_box = QComboBox()
         self.model_box.addItem(S.BLK_MANY_EACH, None)
@@ -295,6 +307,7 @@ class ManyHarnessDialog(QDialog):
         self.fill()
         self.resize(760, 460)
         name_controls(self)
+        self.header.last_in_tab_order()  # after Cancel: the keys go to the work first
 
     def exec(self) -> int:
         """Modal to the main window only: the manual (F1, a window of its own) can still be

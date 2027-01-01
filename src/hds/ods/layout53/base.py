@@ -143,6 +143,12 @@ REFERENCE_HARNESS = "the pin order of the harness (no ICD pin order given, sidec
 HARNESS_HEADING = (5, 8)  # rows 6 to 9, repeated on every printed page
 LAST_UPDATE = "This subsheet entry's last update"  # a CON sheet: sidecar icd_updated
 CON_FIRST_PIN_ROW = 18  # 0-based: row 19, under the column headings in row 18
+# the harness sheet prints on A3 landscape (visual audit 10, VIS10-20: on A4 the layout that the
+# cable maker builds from printed at 56 %, about 5 pt): A3 less the margins of 10 mm, less 1 mm
+# kept free, and less the page header (10 mm) and 5 mm kept free, as on A4
+HARNESS_PAPER = "A3"
+HARNESS_WIDTH_MM = 399
+HARNESS_HEIGHT_MM = 262
 PORTRAIT_WIDTH_MM = 189  # A4 portrait less the margins of 10 mm, less 1 mm kept free
 # A4 portrait less the margins of 10 mm and the page header (10 mm), less 5 mm kept free: the
 # row heights are an estimate

@@ -6,8 +6,11 @@ write `<harness>.overview.pdf` next to the plan.
 
     write_overview_pdf([view], Path("W201.overview.pdf"))   # one A3 landscape page per harness
 
-A page holds the title line (the harness, its revision, the Git revision of the file and the
-date, as the PDF of the block diagram), the overview of `hds.overview` (the boxes with the
+A page holds a border and, at its foot, the title frame of the PDF for print of the same
+harness in its layout and type (`hds.harness_pdf.draw_frame`, `overview_frame`; visual audit 10
+VIS10-21: a reviewer who gets both PDFs sees one document): the logo and company, the title, the
+harness, its part number, revision and Sub-Version, the Git revision of the file, the date, the
+page and the smallest text. Above it is the overview of `hds.overview` (the boxes with the
 connector label and the item number, the joints as circles, the lines grouped by role class with
 their count and their signals, labelled beside each box they reach) and, beside each connector,
 the picture of its pin face with the pin numbers and the side named on it ("Mating face, pin
@@ -25,9 +28,10 @@ its legend), so it fills the sheet in height and width (VIS4-07); the sheet is A
 `OVERVIEW_PAPERS` (A0 to A4, `export --overview-pdf --paper`). The labels of the lines are drawn
 after all their backgrounds (VIS4-06).
 
-The page is drawn with the shapes and the painter of the block diagram (`hds.block_outputs`:
-`Drawing`, `raster`) and written by its PDF writer (`drawing_page`, `pdf_document`): a picture
-in a PDF at 300 dpi, lossless. The PDF holds no date of its own, so the same harnesses and title
+The drawing is painted with the shapes and the painter of the block diagram (`hds.block_outputs`:
+`Drawing`, `raster`, `room_picture`) as a picture at 300 dpi, lossless, with the invisible text
+layer of its labels, and written with the title frame (text, not a picture) by its PDF writer
+(`pdf_document`). The PDF holds no date of its own, so the same harnesses and title
 lines always give the same bytes."""
 
 from __future__ import annotations
@@ -41,29 +45,27 @@ from typing import TYPE_CHECKING, Any
 
 from hds.block_outputs import (
     DEFAULT_PAPER,
-    HEADING_GAP,
-    HEADING_MM,
     INK,
+    MAX_ENLARGE,
     MUTED,
-    NOTICE_MM,
-    PAGE_MARGIN,
     PAPER,
     PDF_DPI,
     SEP,
     Drawing,
     Line,
+    PdfSheet,
     Rect,
     Shape,
     Text,
     cap_height,
-    drawing_page,
-    fit_scale,
-    image_sheet,
     pdf_document,
+    placed_image,
+    room_picture,
     text_width,
 )
 from hds.files import atomic_write_bytes
 from hds.git_show import git_revision
+from hds.harness_pdf import PageContent, draw_frame
 from hds.overview import (
     CLASS_MARKS,
     CLASS_WORDS,
@@ -94,7 +96,16 @@ from hds.overview import (
     overview,
     sub_gap,
 )
-from hds.print_sheet import SHEETS
+from hds.print_sheet import (
+    SHEETS,
+    SUB_VERSION,
+    TO_FILL,
+    SheetLayout,
+    TitleFrame,
+    company_logo,
+    last_revision,
+    mm,
+)
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -173,12 +184,41 @@ def colour_of(klass: str) -> str:
     return CLASS_COLOURS.get(klass, CLASS_COLOURS[UNKNOWN])
 
 
-def page_aspect(paper: str = DEFAULT_PAPER) -> float:
-    """The width over the height of the room for the drawing on a page of `paper` (under the
-    title line and above the disclaimer line)."""
-    w, h = OVERVIEW_PAPERS[paper]
-    room_h = h - 2 * PAGE_MARGIN - HEADING_MM * 1.3 - HEADING_GAP - NOTICE_MM
-    return (w - 2 * PAGE_MARGIN) / room_h
+# the title frame that the room of a page is worked out for when no harness is given (the tests,
+# `page_aspect`): the cells of `overview_frame` with values of a usual length, and a company
+SAMPLE_FRAME = TitleFrame(
+    title=TITLE,
+    cells=(
+        ("Harness", "W000"),
+        ("Part number", "W000"),
+        ("Revision", "A, 2026-01-01"),
+        ("Git revision", "0123456789"),
+        ("Date", "2026-01-01"),
+    ),
+    company="EXAMPLE",
+)
+
+
+def sheet_layout(paper: str = DEFAULT_PAPER, frame: TitleFrame | None = None) -> SheetLayout:
+    """The places on a page of `paper` (landscape): the border and the title frame of the
+    harness sheet at its foot, in its narrow form (`SheetLayout`, VIS10-21), and the room of the
+    drawing above it."""
+    if paper not in OVERVIEW_PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
+    return SheetLayout(paper, frame or SAMPLE_FRAME, narrow=True)
+
+
+def room_pixels(paper: str = DEFAULT_PAPER, frame: TitleFrame | None = None) -> tuple[int, int]:
+    """The width and height of the room of the drawing on a page, in pixels at PDF_DPI."""
+    room = sheet_layout(paper, frame).room
+    return round(mm(room.w) / 25.4 * PDF_DPI), round(mm(room.h) / 25.4 * PDF_DPI)
+
+
+def page_aspect(paper: str = DEFAULT_PAPER, frame: TitleFrame | None = None) -> float:
+    """The width over the height of the room for the drawing on a page of `paper` (above the
+    disclaimer line and the title frame)."""
+    w, h = room_pixels(paper, frame)
+    return w / h
 
 
 def _box(p: Place) -> list[Shape]:
@@ -638,37 +678,42 @@ def overview_drawing(
 
 
 def page_drawing(
-    ov: Overview, paper: str = DEFAULT_PAPER, heading: str = ""
+    ov: Overview, paper: str = DEFAULT_PAPER, frame: TitleFrame | None = None
 ) -> tuple[Drawing, float]:
-    """The drawing of `ov` for a page of `paper` under the title line `heading`, and the pixels
-    per canvas unit it prints at: laid out for the page, its class marks sized for that scale
+    """The drawing of `ov` for a page of `paper` above the title frame `frame` (`SAMPLE_FRAME`
+    unless given; the room of the drawing depends on its rows), and the pixels per canvas unit
+    it prints at: laid out for the page, its class marks sized for that scale
     (`mark_size`; the marks do not change the size of the drawing). The signals under the lines
     are never printed smaller than SUB_MIN_MM: where SUB_SIZE would be, the page is laid out
     again with larger signals (VIS7-12, decision D3). Nor the pin numbers of the faces smaller
     than PIN_MIN_MM: the faces are drawn larger (R158, decision D5)."""
-    if paper not in OVERVIEW_PAPERS:
-        raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
+    room_w, room_h = room_pixels(paper, frame)
+    aspect = room_w / room_h
     least = pin_size(ov)
     for marks in (False, True):
         sub, face = SUB_SIZE, 1.0
-        best: tuple[float, Layout, float] | None = None
+        best: tuple[bool, float, Layout, float] | None = None
         for _ in range(SUB_ROUNDS):
-            lay = page_layout(ov, page_aspect(paper), marks, sub, face)
-            scale = fit_scale(overview_drawing(ov, lay), paper, heading, OVERVIEW_PAPERS)
-            # the smallest text of this round as printed (larger is better)
-            printed = min(FIXED_LEAST, sub, least * face) * scale
-            if best is None or printed >= best[0]:
-                best = (printed, lay, scale)
+            lay = page_layout(ov, aspect, marks, sub, face)
+            drawn = overview_drawing(ov, lay)
+            scale = min(room_w / drawn.width, room_h / drawn.height, MAX_ENLARGE * PDF_DPI / 96)
             grow_sub = sub_floor(scale) > sub
             grow_face = pin_floor(scale) > least * face
-            if not (grow_sub or grow_face):
+            # a round that keeps both floors wins over one that does not, then the smallest
+            # text as printed (larger is better): the fixed texts can make a round that misses
+            # a floor print its smallest text larger (VIS10-21, W101 on A4 above a title frame)
+            printed = min(FIXED_LEAST, sub, least * face) * scale
+            kept = not (grow_sub or grow_face)
+            if best is None or (kept, printed) >= best[:2]:
+                best = (kept, printed, lay, scale)
+            if kept:
                 break
             if grow_sub:
                 sub = sub_floor(scale) * SUB_HEADROOM
             if grow_face:
                 face = pin_floor(scale) / least * SUB_HEADROOM
         assert best is not None
-        _printed, lay, scale = best
+        _kept, _printed, lay, scale = best
         face = lay.face_scale
         inner = scale * face  # the pixels per unit of a face before it is scaled
         d = overview_drawing(ov, lay, mark=mark_size(inner), floor=mark_floor(inner))
@@ -683,29 +728,76 @@ def _is_leader(s: Shape) -> bool:
     return isinstance(s, Line) and len(s.points) == 2 and s.width == LEADER_WIDTH and not s.key
 
 
-def overview_heading(
-    view: HarnessView, today: date | None = None, revision: str | None | bool = True
-) -> str:
-    """The title line of the page of `view`: "Connection overview", the harness, its revision
-    (the last of the WireViz `metadata.revisions`) with the latest Sub-Version of the change
-    register of its sidecar ("Revision A, SV002"; visual audit 5 VIS5-09, decision D2), the Git
-    revision of its file ("not in Git" without one) and the date. `revision`: True reads it
-    from Git; a text or None gives it."""
-    from hds.ods import latest_revision
+def overview_frame(
+    view: HarnessView,
+    today: date | None = None,
+    revision: str | None | bool = True,
+    logos: dict[tuple[Path, str], Any] | None = None,
+) -> TitleFrame:
+    """The title frame of the page of `view`, in the layout and type of the title frame of the
+    PDF for print of the same harness (VIS10-21: a reviewer who gets both sees one document):
+    "Connection overview" and the title (WireViz `metadata.title`), the harness, its part number,
+    its last revision with its date, the latest Sub-Version of the change register (only when the
+    register has a row), the Git revision of its file ("not in Git" without one) and the date,
+    and the logo and company of `metadata.company`. A missing value reads `to fill in` (rule 5).
+    `revision`: True reads it from Git; a text or None gives it. `logos`: the logos read so far,
+    by folder and company, so that a PDF of many harnesses holds the logo once."""
+    from hds.adapter import company_text
 
+    metadata = view.yaml_data.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
     if revision is True:
         revision = git_revision(view.path) if view.path is not None else None
-    rev = latest_revision(view)
+    pn = metadata.get("pn")
+    cells: list[tuple[str, str]] = [
+        ("Harness", view.name),
+        ("Part number", str(pn) if pn not in (None, "") and str(pn).strip() else TO_FILL),
+        ("Revision", last_revision(metadata) or TO_FILL),
+    ]
     change = view.meta.latest_change
-    version = f"Revision {rev}" if rev else "no revision"
-    parts = (
-        TITLE,
-        f"Harness {view.name}",
-        f"{version}, {change.version}" if change is not None else version,
-        f"Git {revision}" if revision else "not in Git",
-        (today or date.today()).isoformat(),
+    if change is not None:
+        cells.append((SUB_VERSION, change.line))
+    cells.append(("Git revision", revision or "not in Git"))
+    cells.append(("Date", (today or date.today()).isoformat()))
+    title = metadata.get("title")
+    title_text = str(title) if title not in (None, "") and str(title).strip() else TO_FILL
+    company = metadata.get("company")
+    folder = view.path.parent if view.path is not None else Path.cwd()
+    key = (folder, str(company))
+    if logos is not None and key in logos:
+        logo = logos[key]
+    else:
+        logo, _warnings = company_logo(folder, company)  # the PDF for print names them
+        if logos is not None:
+            logos[key] = logo
+    return TitleFrame(
+        title=f"{TITLE}{SEP}{title_text}",
+        cells=tuple(cells),
+        company=company_text(company),
+        logo=logo,
+        name=view.name,
     )
-    return SEP.join(parts)
+
+
+def overview_sheet(
+    view: HarnessView, frame: TitleFrame, paper: str, number: int, count: int
+) -> tuple[PdfSheet, float]:
+    """Page `number` of `count` of the PDF: the overview of `view` above the disclaimer line and
+    the title frame `frame` in a border (the title frame of the PDF for print, VIS10-21), and
+    the smallest text of the drawing in mm."""
+    layout = sheet_layout(paper, frame)
+    d, _scale = page_drawing(overview(view), paper, frame)
+    picture, _scale, text_mm = room_picture(d, *room_pixels(paper, frame))
+    page = PageContent()
+    draw_frame(layout, page, number, count, text_mm, logo=1, print_text=print_line(text_mm))
+    content = placed_image(picture, layout.room.x, layout.room.y) + b"\n" + page.content()
+    images = (picture,) if frame.logo is None else (picture, frame.logo)
+    return PdfSheet(layout.width, layout.height, content, images), text_mm
+
+
+def print_line(text_mm: float) -> str:
+    """The print cell of the title frame: the page prints at 100 %, with its smallest text."""
+    return f"Print at 100 % (actual size) · smallest text {text_mm:.1f} mm"
 
 
 @dataclass(frozen=True)
@@ -731,16 +823,16 @@ def overview_pages(
         raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
     if not views:
         raise ValueError("give at least one harness")
-    images = []
+    sheets = []
     smallest = float("inf")
-    for v in views:
-        heading = overview_heading(v, today, revision)
-        d, _scale = page_drawing(overview(v), paper, heading)
-        page, text_mm = drawing_page(d, paper, heading, OVERVIEW_PAPERS)
-        images.append(page)
+    logos: dict[tuple[Path, str], Any] = {}
+    for n, v in enumerate(views, 1):
+        frame = overview_frame(v, today, revision, logos)
+        sheet, text_mm = overview_sheet(v, frame, paper, n, len(views))
+        sheets.append(sheet)
         smallest = min(smallest, text_mm)
     title = f"{TITLE}{SEP}{', '.join(v.name for v in views)}"
-    return pdf_document([image_sheet(i) for i in images], title), smallest, title
+    return pdf_document(sheets, title), smallest, title
 
 
 def write_overview_pdf(
@@ -780,10 +872,15 @@ __all__ = [
     "mark_size",
     "place_marks",
     "page_aspect",
+    "print_line",
+    "room_pixels",
+    "SAMPLE_FRAME",
+    "sheet_layout",
     "overview_drawing",
     "page_drawing",
     "page_layout",
-    "overview_heading",
+    "overview_frame",
+    "overview_sheet",
     "overview_pages",
     "write_overview_pdf",
 ]
