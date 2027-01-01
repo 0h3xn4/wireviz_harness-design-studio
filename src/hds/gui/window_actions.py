@@ -61,7 +61,7 @@ ACTION_ICONS = {
     "project_parts": "parts",
     "help": "help",
     "about": "info",
-    "learn_row": "example",
+    "learn_row": "start-row",
     "open_example": "example",
     "open_recent": "recent",
     "find": "search",
