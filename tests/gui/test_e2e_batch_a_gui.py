@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -396,7 +397,14 @@ def test_the_same_file_by_another_spelling_is_not_locked_out(
 
 
 # ---- E2E-H-18: names that Windows cannot hold ----------------------------------------------------
-@pytest.mark.parametrize("name", ["a:b.yml", "trailing.yml.", "space.yml ", 'q"x.yml', "a|b"])
+# On Windows, pathlib reads "a:" of "a:b.yml" as a drive, so that path has the name b.yml (and no
+# Windows file dialog gives such a name); tests/test_e2e_batch_a.py checks the name itself there
+COLON = pytest.param(
+    "a:b.yml", marks=pytest.mark.skipif(sys.platform == "win32", reason="a: is a drive")
+)
+
+
+@pytest.mark.parametrize("name", [COLON, "trailing.yml.", "space.yml ", 'q"x.yml', "a|b"])
 def test_save_as_refuses_names_windows_cannot_hold(
     window: MainWindow, tmp_path: Path, name: str
 ) -> None:
