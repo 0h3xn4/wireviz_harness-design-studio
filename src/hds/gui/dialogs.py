@@ -52,6 +52,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import announce, name_controls, text_changed
 from hds.gui.commands import DocStore
 from hds.gui.icons import icon
+from hds.gui.message_box import MessageBox as MessageBox  # (re-exported)
 from hds.gui.recent import short_folder
 from hds.gui.text_view import WINDOWS, TextView
 from hds.gui.theme import current_theme
@@ -357,40 +358,6 @@ def _button_row(*buttons: QPushButton) -> QHBoxLayout:
         b.setAutoDefault(False)
         row.addWidget(b)
     return row
-
-
-# the line icon and its colour token for each kind of message box (VIS10-16)
-MESSAGE_ICONS: dict[QMessageBox.Icon, tuple[str, str]] = {
-    QMessageBox.Icon.Question: ("help", "accent"),
-    QMessageBox.Icon.Information: ("info", "accent"),
-    QMessageBox.Icon.Warning: ("warning", "status.caution"),
-    QMessageBox.Icon.Critical: ("error", "status.critical"),
-}
-
-
-class MessageBox(QMessageBox):
-    """A message or question box of the Workbench (HF6-14): modal to its own window only, so
-    the manual (F1, a window of its own) can still be scrolled, searched and followed while the
-    box waits. A QMessageBox is modal to the whole program by default; a box without a parent
-    stays so."""
-
-    def setIcon(self, kind: QMessageBox.Icon) -> None:  # noqa: N802 (Qt name)
-        """The kind of the box as Qt keeps it (its sound, `icon()`, what a screen reader
-        says), drawn with the line icons of the Workbench in the theme colours, not Qt's stock
-        bitmap (VIS10-16)."""
-        super().setIcon(kind)
-        name = MESSAGE_ICONS.get(kind)
-        label = self.findChild(QLabel, "qt_msgboxex_icon_label")
-        if name is None or label is None:
-            return
-        side = self.style().pixelMetric(QStyle.PixelMetric.PM_MessageBoxIconSize, None, self)
-        label.setPixmap(icon(*name).pixmap(side, side))
-
-    def exec(self) -> int:
-        app_modal = self.windowModality() == Qt.WindowModality.ApplicationModal
-        if self.parentWidget() is not None and app_modal:
-            self.setWindowModality(Qt.WindowModality.WindowModal)
-        return super().exec()
 
 
 def ask_yes_no(parent: QWidget, title: str, text: str, default_yes: bool = True) -> bool:

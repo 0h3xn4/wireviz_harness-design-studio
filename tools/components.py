@@ -731,6 +731,10 @@ IO: dict[str, tuple[str, str]] = {
         "Texts, the document, the config folder",
         "The base of the dialogs, the text window, the helpers of the dialogs",
     ),
+    "hds.gui.message_box": (
+        "The kind, text and buttons of a message or a question",
+        "The box, modal to its own window, with the line icon of its kind",
+    ),
     "hds.gui.text_view": (
         "A text (About, Getting started), the font and width of the field",
         "The read-only text field of a text window, with its lines as screen readers need them",

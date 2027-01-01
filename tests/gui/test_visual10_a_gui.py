@@ -33,9 +33,10 @@ from hds.gui.block_harness_commands import ManyHarnessDialog
 from hds.gui.command_search import commands
 from hds.gui.commands import DocStore
 from hds.gui.device_window_base import _tree
-from hds.gui.dialogs import MESSAGE_ICONS, MessageBox, ask_yes_no
+from hds.gui.dialogs import MessageBox, ask_yes_no
 from hds.gui.icons import icon
 from hds.gui.main_window import MainWindow
+from hds.gui.message_box import MESSAGE_ICONS
 from hds.gui.pin_matrix_tab import PinMatrixModel
 from hds.gui.project_diff_dialog import ProjectDiffDialog
 from hds.gui.theme import current_theme

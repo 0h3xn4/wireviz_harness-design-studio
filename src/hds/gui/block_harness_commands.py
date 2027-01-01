@@ -73,6 +73,7 @@ from hds.gui.dialogs import note_label
 from hds.gui.harness_reading import many_harnesses
 from hds.gui.proposal_dialog import ProposePanel
 from hds.gui.theme import mark
+from hds.gui.theme.tokens import FOCUS_RING
 from hds.gui.window_header import WindowHeader
 from hds.proposal import ProjectFacts, Row, read_facts
 from hds.proposal import batch_rows as proposal_rows
@@ -346,9 +347,12 @@ class ManyHarnessDialog(QDialog):
             rows.setDefaultSectionSize(max(rows.defaultSectionSize(), height))
             self.table.resizeRowsToContents()
             # the Kind column as wide as its widest box: sized to its (empty) cells, it cut the
-            # boxes ("Flatsat" in a box of 77 px that needs 81: VIS10-18)
+            # boxes ("Flatsat" in a box of 77 px that needs 81: VIS10-18). A box sits inside the
+            # focus ring of its cell on both sides and left of the grid line: the column holds
+            # them too, else the box was still 5 px short of its text
             header = self.table.horizontalHeader()
             wide = max(self._kind_box(n).sizeHint().width() for n in range(len(self._rows)))
+            wide += 2 * FOCUS_RING + int(self.table.showGrid())
             header.setSectionResizeMode(self.COL_KIND, QHeaderView.ResizeMode.Interactive)
             header.resizeSection(self.COL_KIND, max(wide, header.sectionSizeHint(self.COL_KIND)))
         self.empty.setVisible(not self._rows)

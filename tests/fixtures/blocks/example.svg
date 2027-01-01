@@ -92,8 +92,8 @@
 <text x="380.5" y="173" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 test link</text>
 <rect x="369" y="326.5" width="76.9" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="407.5" y="334" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 test link</text>
-<rect x="203.6" y="369.1" width="59.8" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="233.5" y="376.6" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Charge line</text>
+<rect x="176.6" y="310.3" width="59.8" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="206.5" y="317.8" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Charge line</text>
 <rect x="24" y="945" width="22" height="14" rx="3" fill="#dbe8f7" stroke="#2f5d8a" stroke-width="1.5"/>
 <text x="52" y="952" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">flight unit</text>
 <rect x="116.2" y="945" width="22" height="14" rx="3" fill="#fde7c8" stroke="#9a5600" stroke-width="1.5"/>

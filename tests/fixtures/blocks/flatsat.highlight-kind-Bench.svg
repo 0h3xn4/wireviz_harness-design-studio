@@ -77,16 +77,16 @@
 <text x="524" y="390" font-size="10" fill="#378ddb" text-anchor="middle" dominant-baseline="central">CAN bus</text>
 <rect x="242.6" y="482.5" width="82.9" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="284" y="490" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power TRX</text>
-<rect x="204.6" y="140.5" width="76" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="242.7" y="148" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">power (2 links)</text>
-<rect x="156.2" y="154.5" width="47.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="180" y="162" font-size="10" fill="#378ddb" text-anchor="middle" dominant-baseline="central">CAN bus</text>
+<rect x="164" y="140.5" width="76" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="202" y="148" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">power (2 links)</text>
+<rect x="246.2" y="154.5" width="47.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="270" y="162" font-size="10" fill="#378ddb" text-anchor="middle" dominant-baseline="central">CAN bus</text>
 <rect x="664.7" y="332.5" width="98.5" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="714" y="340" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power camera</text>
 <rect x="567.6" y="497.5" width="72.9" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="604" y="505" font-size="10" fill="#5b8ad0" text-anchor="middle" dominant-baseline="central">RS422 TM/TC</text>
-<rect x="905.5" y="497.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="934" y="505" font-size="10" fill="#9374ee" text-anchor="middle" dominant-baseline="central">SpaceWire</text>
+<rect x="929.5" y="497.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="958" y="505" font-size="10" fill="#9374ee" text-anchor="middle" dominant-baseline="central">SpaceWire</text>
 <rect x="496" y="632.5" width="56" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="524" y="640" font-size="10" fill="#b34700" text-anchor="middle" dominant-baseline="central">S-band RF</text>
 <rect x="72.1" y="632.5" width="83.9" height="15" fill="#ffffff" fill-opacity="0.9"/>

@@ -5648,7 +5648,8 @@ BOM_ITEM_COLUMNS: Final = (
 )
 BOM_ITEMS_HINT: Final = (
     "Type a description in the empty last row to add a line; clear its description to remove "
-    "it. Designators: the parts it goes with, such as J1, J2."
+    "it. The part numbers, manufacturer and supplier are further right: scroll sideways. "
+    "Designators: the parts it goes with, such as J1, J2."
 )
 BOM_ITEMS_DESIGNATORS_TIP: Final = (
     "The names of the connectors or cables that the line goes with, with a comma between them "

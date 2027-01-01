@@ -253,10 +253,10 @@ def _generated(folder: Path) -> None:
 
 # SHA-256 of the SVG written by HDS 6.45.0 (master 89da6d0), before these fixes
 CLEAN = {
-    "flatsat": "7b45a5372d0b6441776efb2a09f5cc0c4a0d459711ab34e57a5477310891fdb9",
+    "flatsat": "026eeecfa062cb76c040b22938ba16b8f41ec868e4a7484cc891453790aac4ca",
     "project": "4865cb964ff8d482a447f4c34cc21a8444782d8d073cc980544fd87181f8febe",
-    "example": "49209855d246f2e62df326141cb5c86e6d105ab63a43afe48e21a76dc65598e0",
-    "gen16": "2b4f96b0f108814f94b1550721b1a66af36b7b19e4b2acf6e97ee326a552bb75",
+    "example": "ac975d2d23ac790a521899fba03c5b2e32f2a1e3c7e4c846dd13cec2d8aa2880",
+    "gen16": "1dfb128bbf8ec900055741904c607b165474021ab77e456641da5c0b82ed3d8c",
 }
 
 

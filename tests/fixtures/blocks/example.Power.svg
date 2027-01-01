@@ -47,8 +47,8 @@
 <text x="238" y="223" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
 <rect x="351.4" y="136.5" width="60.3" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="381.6" y="144" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
-<rect x="307.4" y="168.5" width="122" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="368.4" y="176" font-size="10" fill="#7d3c98" text-anchor="middle" dominant-baseline="central">Separation switch status</text>
+<rect x="307" y="152.5" width="122" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="368" y="160" font-size="10" fill="#7d3c98" text-anchor="middle" dominant-baseline="central">Separation switch status</text>
 <rect x="474.8" y="152.5" width="60.3" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="505" y="160" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
 <rect x="489.2" y="235.5" width="72.3" height="15" fill="#ffffff" fill-opacity="0.9"/>

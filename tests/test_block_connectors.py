@@ -105,6 +105,18 @@ def test_a_box_connector_that_the_sidecar_does_not_name_is_not_given(project: Pa
     assert p.states[0].ends_text(p.interface) == "OBC J7 - Payload not given"
 
 
+def test_a_box_connector_that_is_not_named_is_not_drawn_at_its_line_end(project: Path) -> None:
+    """V645-B-05: no bold "not given" at the line end on the System tab or in the picture; the
+    Check text and the Properties still say it (`ends_text`, above)."""
+    old = "X8: {mates_device: Payload, mates_connector: J1,"
+    _set(project, "W003", old, "X8: {mates_device: Payload,")
+    d, result = _verify(project)
+    fm = link_status(result, "FM")
+    assert fm["IF-3"].ends == ("J7", "")
+    assert _end_labels(drawing(d, fm).shapes, "IF-3") == ["J7"]
+    assert "not given" not in svg(d, fm)
+
+
 def test_a_tied_harness_without_wires_names_its_end_connectors(project: Path) -> None:
     d = load_blocks(project / FILE_NAME)
     new_harness(d, ["IF-2"], "EM").save(project / "W010.yml")
