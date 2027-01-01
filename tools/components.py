@@ -1061,6 +1061,10 @@ IO: dict[str, tuple[str, str]] = {
         "The harnesses, block diagram and requirements of the project folder",
         "Edit > Go to…: an item found by name; Enter opens it or shows it on the System tab",
     ),
+    "hds.gui.go_to_warm": (
+        "The pins and harnesses of a big project folder, once the System tab read them",
+        "Nothing shown: Go to… ready in a worker while the window is not used",
+    ),
     "hds.gui.status_fields": (
         "The selection, the mode and the zoom of the tab that shows",
         "The permanent fields of the status bar",
