@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The actions of the block diagram editor and where they show: the action table (text, key,
 icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; the Highlight
-menu (roadmap R57); Export list, Import list and Check (a layer of
+menu (roadmap R57); Export list, Import list, Check, Tie by id and a new id of a link with the
+sidecars that name it (REC-09) (a layer of
 `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). The pictures (Export
 picture…, Copy as picture) are in `hds.gui.block_file_commands` (R183)."""
 
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
-from hds import block_edit
+from hds import block_edit, block_tie, project_rename
 from hds.block_boundary import folder_sheets
 from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
@@ -34,7 +35,7 @@ from hds.block_outputs import (
 )
 from hds.block_tie import TieOffer
 from hds.block_verify import Verification, short
-from hds.blocks import BLOCK_TYPES, Diagram
+from hds.blocks import BLOCK_TYPES, BlocksError, Diagram
 from hds.files import disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
@@ -52,7 +53,7 @@ from hds.gui.block_highlight import (
     Highlight,
 )
 from hds.gui.block_properties import type_text
-from hds.gui.carry_dialog import MAX_LINES
+from hds.gui.carry_dialog import MAX_LINES, files_text
 from hds.gui.dialogs import MessageBox, ReportDialog
 from hds.gui.icons import icon
 from hds.gui.import_list_dialog import ask_import
@@ -798,6 +799,69 @@ class EditorActions(DiagramFileCommands):
         name_controls(box)
         box.exec()
         return box.clickedButton() is go
+
+    # ---- a new id of a link (REC-09) -------------------------------------------------------
+    def set_link_id(self, old: str, new: str) -> bool:
+        """Give the link `old` the id `new` (its ID in the Properties, REC-09), one undo step;
+        its redundant pairs follow. When sidecars of the folder name `old` in
+        `harness.implements`, the person sees the list first and chooses: *Change them too*
+        writes them with the step (Undo writes them back), *Only here* leaves them (they then
+        name a link the diagram no longer has), *Cancel* (Esc) changes nothing. An id that
+        harnesses name although the diagram had no such link (a link deleted and drawn again)
+        ties those harnesses to this link: the status bar names them."""
+        new = new.strip()
+        text = S.BLK_UNDO_EDIT.format(name=old)
+        select = [item_key("interface", new)]
+
+        def edit(d: Diagram) -> Diagram:
+            return d.set_interface_id(old, new)
+
+        try:
+            self.diagram.set_interface_id(old, new)
+        except BlocksError:  # the diagram says why
+            return self.apply(edit, text, [item_key("interface", old)])
+        if new == old:
+            return False
+        plan = block_tie.plan_link_id(self.folder, old, new)
+        files: project_rename.Plan | None = None
+        kept = ""
+        if not self.read_only and not plan.empty:
+            if self._carrying:
+                return False
+            self._carrying = True
+            try:
+                carry = self.ask_carry(plan, old, new, S.CARRY_WHY_LINK_ID)
+            finally:
+                self._carrying = False
+            if carry is None:
+                self.properties.fill()
+                self.show_message(S.BLK_LINK_ID_CANCELLED.format(old=old))
+                return False
+            if carry:
+                files = plan
+            else:
+                kept = S.CARRY_KEPT.format(files=files_text(plan.files), old=old)
+        tied = sorted(self.tied_harnesses(new))
+        if not self.apply(edit, text, select, files=files):
+            return False
+        window = self.link_window
+        if window is not None and window.iid == old and window.isVisible():
+            window.show_link(new)  # Pins of IF-4… follows its link
+        said = [S.BLK_LINK_ID_DONE.format(old=old, new=new)]
+        if files is not None:
+            said.append(self.last_message)  # the sidecars written with the step, or why not
+        if kept:
+            said.append(kept)
+        if tied:
+            said.append(S.BLK_LINK_ID_TIED.format(harnesses=", ".join(tied), new=new))
+        self.show_message(" ".join(said))
+        return True
+
+    def tied_harnesses(self, iid: str) -> list[str]:
+        """The harnesses of the folder (file names) whose sidecars name `iid` in
+        `harness.implements`."""
+        self.read_harnesses()
+        return [name for name, view in self.views or () if iid in view.meta.harness.implements]
 
     def tie_by_id(self) -> bool:
         """Tie by id…: write `harness.implements` into the sidecars of the harnesses that the

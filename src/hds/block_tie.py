@@ -44,6 +44,7 @@ from hds.inline import inline_pairs
 from hds.interfaces import InterfaceRow, device_pins
 from hds.meta import MetaError, dump_meta, meta_from_text, meta_path_for
 from hds.project_rename import Change, Plan
+from hds.types_edit import sidecars
 from hds.yaml_writer import leading_comments
 
 KEY = "implements"  # the key of each change of the plan
@@ -177,6 +178,37 @@ def _doubt(diagram: Diagram, ids: Sequence[str], rows: Sequence[InterfaceRow]) -
                 "connectors the interface name first"
             )
     return ""
+
+
+# ---- a new id of a link (REC-09) ---------------------------------------------------------------
+def plan_link_id(folder: Path, old: str, new: str) -> Plan:
+    """The sidecars of the folder whose `harness.implements` names the link id `old`, with
+    `new` in its place (the link got a new id on the System tab, REC-09): one change per
+    sidecar, key `implements`, the old and the new list as their values (`IF-2, IF-5` ->
+    `IF-9, IF-5`), so that the Workbench writes, undoes and redoes it as a Tie by id. A list
+    that names `new` already keeps it once. A sidecar that cannot be read is listed and left
+    alone. Writes nothing."""
+    plan = Plan()
+    if not old or new == old:
+        return plan
+    for path in sidecars(Path(folder)):
+        try:
+            text = path.read_text(encoding="utf-8")
+            if old not in text and "\\" not in text and "'" not in text:
+                continue  # no scalar of the text can be the id (LAG2-03)
+            ids = meta_from_text(path, text).harness.implements
+            if old not in ids:
+                continue
+            after = tuple(dict.fromkeys(new if i == old else i for i in ids))
+            changed = with_implements(path, text, after)
+        except (OSError, UnicodeDecodeError, MetaError) as exc:
+            why = str(exc)  # a MetaError names the file already
+            plan.unreadable.append(why if why.startswith(path.name) else f"{path.name}: {why}")
+            continue
+        plan.changes.append(Change(path, WHERE, KEY, ", ".join(ids), ", ".join(after)))
+        plan.before[path] = text
+        plan.writes[path] = changed
+    return plan
 
 
 # ---- the text of a sidecar --------------------------------------------------------------------
