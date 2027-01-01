@@ -1907,6 +1907,27 @@ CONFIG_KIND_CHOSEN: Final = (
     "{folder} is the folder of the harness kind {kind}: the window shows the config folder and "
     "the kind {kind} instead."
 )
+CONFIG_KINDS_CHOSEN: Final = (
+    "{folder} holds the folders of the harness kinds: the window shows the config folder "
+    "{config}, and the values go into the folder of the kind {kind}."
+)
+CONFIG_KINDS_ALL: Final = (
+    "{folder} holds the folders of the harness kinds: the window shows the config folder "
+    "{config}, and the values are for all harnesses (choose a kind in For harness kind for "
+    "one kind)."
+)
+CONFIG_UNREAD: Final = (
+    "The config folder {folder} cannot be read, so the rules use none of its values: {error}"
+)
+CONFIG_PROJECT_CHANGED: Final = "The open harness is in {project} now: the window shows its config."
+CONFIG_NO_PROJECT: Final = "no project folder yet"
+TYPES_PROJECT_CHANGED: Final = (
+    "The open harness is in {project} now: the window shows the types of that project."
+)
+TYPES_OTHER_PROJECT: Final = (
+    "The open harness is in {project} now, but this window still shows the types of {folder}: "
+    "set or clear the typed prefix, then open Types of the project… again."
+)
 CONFIG_KIND_LIBRARY: Final = (
     "library.json is not a file of a kind: choose All harnesses for the library keys."
 )
