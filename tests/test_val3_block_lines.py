@@ -283,3 +283,42 @@ def test_clean_diagrams_keep_the_bytes_of_their_svg(name: str, tmp_path: Path) -
     d = load_blocks(blocks_path(folder), project_types(folder / "config"))
     path = write_drawing(d, tmp_path / f"{name}.svg")
     assert hashlib.sha256(path.read_bytes()).hexdigest() == CLEAN[name]
+
+
+# ---- VAL3-13: two linked blocks on one place ----
+ONE_PLACE = """\
+format: 1
+title: One place (EXAMPLE)
+lines: right-angle
+blocks:
+  A: {type: flight, models: [FM], x: 330, y: 390, width: 150, height: 70}
+  B: {type: flight, models: [FM], x: 330, y: 390, width: 150, height: 70}
+  C: {type: flight, models: [FM], x: 700, y: 390, width: 150, height: 70}
+interfaces:
+- {id: IF-1, from: A, to: B, name: A to B, type: data}
+- {id: IF-2, from: B, to: A, name: B to A, type: power}
+- {id: IF-3, from: A, to: C, name: A to C, type: data}
+"""
+
+
+@pytest.mark.parametrize("lines", ["right-angle", "straight"])
+def test_two_linked_blocks_on_one_place_draw(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], lines: str
+) -> None:
+    folder = _folder(tmp_path, ONE_PLACE.replace("right-angle", lines))
+    out = tmp_path / "out"
+    assert main(["blocks", "export", "--svg", "--png", str(folder), "-o", str(out)]) == 0
+    assert (out / "system.blocks.svg").is_file() and (out / "system.blocks.png").is_file()
+    # a line is never said to pass behind its own blocks
+    assert "passes behind" not in capsys.readouterr().out
+    assert hidden_lines(load_blocks(blocks_path(folder))) == []
+
+
+def test_two_blocks_on_one_place_are_a_warning(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    d = load_blocks(blocks_path(_folder(tmp_path, ONE_PLACE)))
+    found = [(p.code, p.target) for p in d.check() if p.code.startswith("blocks-")]
+    assert found == [("blocks-one-place", "A / B")]
+    main(["blocks", "check", str(tmp_path / "d")])
+    assert "the blocks A and B are on one place" in capsys.readouterr().out

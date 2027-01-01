@@ -695,6 +695,9 @@ def _route_lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interfac
             d = (k - (len(group) - 1) / 2) * SPREAD
             if square:
                 ways = _way(pa, pb, d, block_index, head_index, frame_index, margin)
+                # a way of fewer than two points (two linked blocks on one place) has no ends:
+                # the line is drawn straight (VAL3-13)
+                ways = tuple(w for w in ways if len(_tidy(list(w[1]))) >= 2)
                 if ways:
                     slot = zlib.crc32(i.id.encode("utf-8")) % (2 * len(_SLOTS))
                     todo.append((len(out), ways, pa, pb, d, slot))

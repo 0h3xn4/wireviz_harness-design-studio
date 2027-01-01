@@ -92,7 +92,7 @@ def hidden_lines(diagram: Diagram) -> list[tuple[str, str, str]]:
     blocks = [(b.name, boxes[b.name]) for b in diagram.blocks if b.name in boxes]
     out: list[tuple[str, str, str]] = []
     for i, pts, _ in _lines(diagram, boxes):
-        seen: set[str] = set()
+        seen: set[str] = {i.from_block, i.to_block}  # behind its own blocks: no other link
         for run in _runs(pts):
             if not _upright_or_level(run, pts):
                 continue  # a straight line between two blocks (not right-angle lines)

@@ -178,9 +178,10 @@ def _open_points(d: _Structure) -> Iterator[Problem]:
 
 def _touching_blocks(d: _Structure) -> Iterator[Problem]:
     """The warning `blocks-touch`: two drawn blocks at the places of the file that touch or
-    overlap. A line to a block between them, or around them, then has no way around and passes
-    behind a block, where it reads as a link to it (VAL3-03). Only when the drawing uses the
-    places of the file (every block and subsystem has one)."""
+    overlap (`blocks-one-place` when they have the very same box, VAL3-13). A line to a block
+    between them, or around them, then has no way around and passes behind a block, where it
+    reads as a link to it (VAL3-03). Only when the drawing uses the places of the file (every
+    block and subsystem has one)."""
     if not d.has_layout():
         return
     drawn = sorted(
@@ -196,6 +197,15 @@ def _touching_blocks(d: _Structure) -> Iterator[Problem]:
             if rb.x > ra.x + ra.width:
                 break  # sorted by x: no later block reaches back to `a`
             if rb.y > ra.y + ra.height or ra.y > rb.y + rb.height:
+                continue
+            if (ra.x, ra.y, ra.width, ra.height) == (rb.x, rb.y, rb.width, rb.height):
+                yield Problem(
+                    "warning",
+                    "blocks-one-place",
+                    f"{a.name} / {b.name}",
+                    f"the blocks {a.name} and {b.name} are on one place: they look like one "
+                    "block, and a link between them cannot be seen; move one of them.",
+                )
                 continue
             over = min(ra.x + ra.width, rb.x + rb.width) > max(ra.x, rb.x) and min(
                 ra.y + ra.height, rb.y + rb.height
