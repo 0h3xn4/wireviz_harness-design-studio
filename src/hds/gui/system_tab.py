@@ -26,6 +26,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QHBoxLayout,
     QLabel,
     QPushButton,
     QStackedWidget,
@@ -38,9 +39,13 @@ from hds.gui import gc_quiet
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_base import ALL, CutStore
-from hds.gui.theme import mark
+from hds.gui.icons import icon
+from hds.gui.theme import current_theme, mark
 from hds.newer_files import says_newer
 from hds.vocabulary import SHIPPED, Types
+
+NOTE_ICON_PX = 48  # the icon of the empty System tab, as the logo of the start card
+NOTE_CHARS = 72  # the widest line of its text, in average characters
 
 READ_ONLY_LOOK_MS = 2000  # how often a read-only diagram looks at its file (CHKF-13)
 
@@ -88,15 +93,30 @@ class SystemTab(QWidget):
         self.note = QWidget()  # no project, no diagram or an unreadable one
         notes = QVBoxLayout(self.note)
         notes.addStretch(1)
+        # the empty state of the start card (VIS10-07): the icon of the tab, the text in a
+        # column that can be read (one line of 130 characters before) and the main action blue
+        self.note_icon = QLabel()
+        self.note_icon.setObjectName("system_note_icon")
+        self._draw_note_icon()
+        current_theme().changed.connect(self._draw_note_icon)  # light or dark
+        notes.addWidget(self.note_icon, 0, Qt.AlignmentFlag.AlignHCenter)
         self.note_label = QLabel()
         self.note_label.setObjectName("system_note")
         self.note_label.setWordWrap(True)
         self.note_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.note_label.setMaximumWidth(
+            self.note_label.fontMetrics().averageCharWidth() * NOTE_CHARS
+        )
         mark(self.note_label, "muted")
-        notes.addWidget(self.note_label)
+        column = QHBoxLayout()  # the text takes half the width, at most NOTE_CHARS, centred
+        column.addStretch(1)
+        column.addWidget(self.note_label, 2)
+        column.addStretch(1)
+        notes.addLayout(column)
         self.note_button = QPushButton()
         self.note_button.setObjectName("system_note_button")
         self.note_button.clicked.connect(self._note_action)
+        mark(self.note_button, "primary")
         notes.addWidget(self.note_button, 0, Qt.AlignmentFlag.AlignHCenter)
         self.second_button = QPushButton(S.SYS_CREATE_IN)
         self.second_button.setObjectName("system_create_in")
@@ -259,6 +279,11 @@ class SystemTab(QWidget):
         self.second_button.setVisible(second)
         self.pages.setCurrentWidget(self.note)
         self.editor_changed.emit()
+
+    def _draw_note_icon(self) -> None:
+        with contextlib.suppress(RuntimeError):  # a tab that Qt is taking down
+            side = NOTE_ICON_PX
+            self.note_icon.setPixmap(icon("blocks", "text.muted").pixmap(side, side))
 
     def _note_action(self) -> None:
         if self.folder is None:

@@ -113,9 +113,15 @@ def application() -> QApplication:
     return app
 
 
+START_SHARE = 0.8  # a large screen: the window starts at this share of its free area …
+START_MOST = (1800, 1100)  # … up to this size (logical pixels)
+
+
 def start_size(window: QWidget, width: int, height: int) -> QSize:
     """`width` x `height`, made smaller to fit the free area of the screen of `window` (with its
-    frame): 1280 x 800 was taller than a 1366 x 768 laptop screen (VIS-19)."""
+    frame): 1280 x 800 was taller than a 1366 x 768 laptop screen (VIS-19). On a larger screen
+    the window starts at `START_SHARE` of the free area, up to `START_MOST`: on a 4K screen at
+    150 % it covered a quarter of the screen (VIS10-22)."""
     from PySide6.QtCore import QSize
 
     screen = window.screen()
@@ -123,7 +129,9 @@ def start_size(window: QWidget, width: int, height: int) -> QSize:
         return QSize(width, height)
     room = screen.availableGeometry()
     frame = 40  # the title bar and the borders that the window manager adds
-    return QSize(min(width, room.width()), min(height, room.height() - frame))
+    wide = max(width, min(START_MOST[0], int(room.width() * START_SHARE)))
+    high = max(height, min(START_MOST[1], int(room.height() * START_SHARE)))
+    return QSize(min(wide, room.width()), min(high, room.height() - frame))
 
 
 def create_window(path: str | Path | None = None) -> MainWindow:

@@ -701,6 +701,11 @@ class PreviewPane(QWidget):
         # each change, a line of its own made the picture smaller and larger again, so each
         # change fitted it anew and drew the whole SVG twice (LAG-07)
         row.addWidget(self.state_label, 1)
+        # the label keeps its room while hidden, so the three buttons stay together at the left
+        # and do not spread over the row (VIS10-10)
+        policy = self.state_label.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.state_label.setSizePolicy(policy)
         self.zoom_row.hide()
         self.warnings_label = QLabel(self)
         self.warnings_label.setObjectName("preview_warnings")

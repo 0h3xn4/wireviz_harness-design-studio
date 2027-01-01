@@ -67,6 +67,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFormLayout, QLineEdit, QWidget
 
 from hds.blocks import Diagram
@@ -122,6 +123,9 @@ class Inspector(InspectorSections):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setContentsMargins(0, 0, 0, 0)
         form.setVerticalSpacing(current_theme().space(8))
+        # a label in the middle of its field, on the line of its text (it sat 2 to 3 px above
+        # it: VIS10-08)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.part_note = None
         self.implements_note = None
         self.diagram_button = None
@@ -169,6 +173,7 @@ class Inspector(InspectorSections):
         self.refresh()
         for editor in self.editors.values():
             editor.installEventFilter(self._keys)
+            editor.installEventFilter(self._cut_tip)  # a cut value shows whole (VIS10-08)
         self._restore_focus(focus_key)
 
     def _renamed_in_place(self, cid: str) -> bool:

@@ -50,6 +50,7 @@ from hds.gui.inspector_widgets import (
     ElidedCombo,
     FitNote,
     _button_row,
+    section_head,
 )
 from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme, mark
@@ -73,10 +74,8 @@ class InspectorSections(InspectorBase):
     def _add_field(self, form: QFormLayout, spec: Field) -> None:
         """The row of one field, with the heading, notes and panels that go with it."""
         if spec.key == metadata.TEXT_KEYS[0]:
-            section = QLabel(S.METADATA_HEADING)
-            section.setWordWrap(True)
+            section = section_head(S.METADATA_HEADING)
             section.setToolTip(S.METADATA_TIP)
-            mark(section, "muted")
             form.addRow(section)
         editor = self._editor(spec)
         if spec.key in FIELD_TIPS:
@@ -125,7 +124,7 @@ class InspectorSections(InspectorBase):
         self.cable_button.setObjectName("inspector_edit_cable")
         self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
         self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
-        form.addRow("", self.cable_button)
+        form.addRow(self.cable_button)  # a row of its own, as the check hash (VIS10-08)
 
     def _add_harness_tables(self, form: QFormLayout) -> None:
         """The tables of authors and revisions of the harness, and their hint."""
@@ -166,14 +165,16 @@ class InspectorSections(InspectorBase):
         self.hash_button.setToolTip(S.COPY_CHECK_HASH_TIP)
         # the connector shown: a rename keeps the fields (LAG3-03)
         self.hash_button.clicked.connect(lambda: self.copy_check_hash(self._targets[0][1]))
-        form.addRow("", self.hash_button)
+        # a row of its own from the left edge: in the field column beside the labels it was cut
+        # at 150 % once the Inspector is 400 px wide (VIS10-08)
+        form.addRow(self.hash_button)
 
     def _add_pigtail_button(self, form: QFormLayout) -> None:
         self.pigtail_button = ElidedButton(S.APPLY_PIGTAIL)
         self.pigtail_button.setObjectName("inspector_apply_pigtail")
         self.pigtail_button.setToolTip(S.APPLY_PIGTAIL_TIP)
         self.pigtail_button.clicked.connect(lambda: self.apply_pigtail())
-        form.addRow("", self.pigtail_button)
+        form.addRow(self.pigtail_button)  # a row of its own, as the check hash (VIS10-08)
 
     def apply_pigtail(self) -> int:
         """Apply pigtail colours on each selected connector (R94): its wires take the colours of

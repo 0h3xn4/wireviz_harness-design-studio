@@ -75,6 +75,15 @@ def picture_filter(name: str) -> str:
 # A diagram of more links than this is drawn in the worker of the canvas when its project opens
 # (the window answers): its first drawing places every label and line, 0.3 s for 150 links and
 # 1.5 s for 400 in a Linux container, two to three times that on Windows (LAG2-01).
+def menu_name(name: str) -> str:
+    """The name of a block type as an entry of Diagram > Add, beside Unit and EGSE: its first
+    letter upper case ("on-board computer" -> "On-board computer"), unless the name mixes the
+    case of its first two letters on purpose ("xTCA crate" stays). VIS10-15."""
+    if len(name) > 1 and name[1].isupper():
+        return name
+    return name[:1].upper() + name[1:]
+
+
 FIRST_BESIDE = 100
 
 
@@ -168,7 +177,7 @@ class DiagramFileCommands(PortCommands):
         for t in self.types.offered_block_types():
             if t.key in shipped:
                 continue
-            act = QAction(S.BLK_ADD_TYPE.format(type=t.name), self)
+            act = QAction(S.BLK_ADD_TYPE.format(type=menu_name(t.name)), self)
             act.setObjectName(f"block_action_add_type_{t.key}")
             act.setIcon(type_icon(self.types, t))
             act.triggered.connect(lambda _c=False, k=t.key: self.add_block(k))

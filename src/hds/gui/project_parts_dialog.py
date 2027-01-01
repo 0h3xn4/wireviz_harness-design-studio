@@ -58,6 +58,7 @@ from hds.gui.dialogs import (
     parts_for,
     widen,
 )
+from hds.gui.theme import mark
 from hds.meta import Meta
 from hds.part_replace import (
     ReplaceError,
@@ -143,6 +144,7 @@ class ProjectPartsDialog(Dialog):
         self.details.setMinimumHeight(self.details.fontMetrics().lineSpacing() * DETAIL_LINES)
         self.details.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.box.addWidget(self.details)
+        self.show_part("")
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.replace_button = QPushButton(S.PPARTS_REPLACE)
@@ -244,8 +246,11 @@ class ProjectPartsDialog(Dialog):
 
     def show_part(self, text: str) -> None:
         pid = text.strip()
+        # the room of the details says what comes there, in muted text: an empty area of three
+        # lines looked like a gap (VIS10-17)
+        mark(self.details, "muted", not pid)
         if not pid:
-            self.details.setText("")
+            self.details.setText(S.PPARTS_DETAILS_NONE)
         elif pid in self.catalogue:
             self.details.setText(part_details(pid, self.catalogue[pid]))
         else:

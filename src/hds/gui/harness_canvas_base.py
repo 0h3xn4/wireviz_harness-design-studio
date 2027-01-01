@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QFont,
     QPainter,
     QPainterPath,
+    QPainterPathStroker,
 )
 from PySide6.QtWidgets import (
     QGraphicsItem,
@@ -69,6 +70,11 @@ from hds.gui.harness_canvas_items import (
 from hds.gui.lookup import FilterOption, filter_items
 from hds.gui.status_fields import selection_text
 from hds.yaml_writer import HarnessDoc
+
+TAG_WIRE_CLEAR = 6.0  # px: the width of a wire (its casing and a little) that a tag keeps off
+# the search for a place on no wire only up to this many drawn wires: the scene's index returns
+# every wire in a place, and at 20,000 wires opening took ten minutes (REQ-PERF-01)
+TAG_CLEAR_MOST = 400
 
 
 class CanvasBase(QGraphicsView):
@@ -600,7 +606,26 @@ class CanvasBase(QGraphicsView):
             )
             return middle - QPointF(box.width() / 2, box.height() / 2)
 
-        for step in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8):
+        stroker = QPainterPathStroker()
+        stroker.setWidth(TAG_WIRE_CLEAR)
+
+        def wires_at(rect: QRectF) -> bool:  # a wire drawn under the rect (its casing)
+            for item in self._scene.items(rect):
+                if isinstance(item, WireItem) and item.isVisible():
+                    if stroker.createStroke(item.path()).intersects(rect):
+                        return True
+            return False
+
+        steps = (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8)
+        # first a place along the cable on no wire: at the middle the tag sat on a wire where
+        # the wires cross (VIS10-12); else the first place off the blocks, as before
+        if len(self._items) <= TAG_CLEAR_MOST:
+            for step in steps:
+                place = at(0.5 + step * 0.05)
+                rect = box.translated(place)
+                if not blocks_at(rect) and not wires_at(rect):
+                    return place, span
+        for step in steps:
             place = at(0.5 + step * 0.05)
             if not blocks_at(box.translated(place)):
                 return place, span

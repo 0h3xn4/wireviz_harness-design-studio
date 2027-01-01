@@ -7,12 +7,24 @@ wrapped labels and button rows of its form (roadmap R132)."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex, QSize, Qt, QTimer
-from PySide6.QtGui import QPaintEvent, QResizeEvent
+from typing import cast
+
+from PySide6.QtCore import (
+    QAbstractItemModel,
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QSize,
+    Qt,
+    QTimer,
+)
+from PySide6.QtGui import QHelpEvent, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QSizePolicy,
     QStyle,
@@ -21,10 +33,12 @@ from PySide6.QtWidgets import (
     QStyleOptionComboBox,
     QStyleOptionViewItem,
     QStylePainter,
+    QToolTip,
     QWidget,
 )
 
 from hds.gui.cell_table import CellModel, editor_name
+from hds.gui.theme import current_theme
 
 
 class FitNote(QLabel):
@@ -183,6 +197,42 @@ class ChoiceDelegate(QStyledItemDelegate):
 
 
 LABEL_CHARS = 16  # a field label wraps at about this many characters
+
+
+def section_head(text: str) -> QLabel:
+    """The head of a section of the Inspector ("Own fields (in the .meta.yaml file)", "WireViz
+    metadata (in the .yml file)"): in the weight of the Face and Pins headings, with room
+    above it. Muted and small, it read as the help of a field (VIS10-08)."""
+    head = QLabel(text)
+    head.setWordWrap(True)
+    head.setFont(current_theme().font("base", weight=600))
+    head.setContentsMargins(0, current_theme().space(8), 0, 0)
+    return head
+
+
+class CutValueTip(QObject):
+    """The tooltip of a text field or choice of the Inspector that its value does not fit:
+    the whole value first, then the help of the field (VIS10-08: "W104 CAN bus: OBC to F" read
+    as a whole title). The tooltip property stays the help, so a screen reader says no more."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.ToolTip or not isinstance(event, QHelpEvent):
+            return False
+        if isinstance(watched, QLineEdit):
+            value = watched.text()
+        elif isinstance(watched, QComboBox):
+            value = watched.currentText()
+        else:
+            return False
+        widget = cast(QWidget, watched)
+        room = widget.contentsRect().width() - 2 * current_theme().space(8)
+        if isinstance(watched, QComboBox):
+            room -= current_theme().space(24)  # the drop-down button
+        if not value or widget.fontMetrics().horizontalAdvance(value) <= room:
+            return False  # it fits: the help alone
+        own = widget.toolTip()
+        QToolTip.showText(event.globalPos(), f"{value}\n\n{own}" if own else value, widget)
+        return True
 
 
 def _wrap_labels(form: QFormLayout) -> None:
