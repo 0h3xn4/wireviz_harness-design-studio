@@ -220,6 +220,10 @@ def _review(view: HarnessView, report: DrcReport, open_cells: list[tuple[str, st
         for w in report.ignored_waivers
     ]  # fmt: skip
     rows += [("not checked", "", n.rule_id, n.requirement, n.reason) for n in report.not_checked]
+    rows += [
+        ("note on the method", "", n.rule_id, n.requirement, n.text)
+        for n in getattr(report, "notes", ())
+    ]
     rows += _open_rows(open_cells)
     return rows + _sources(view)
 

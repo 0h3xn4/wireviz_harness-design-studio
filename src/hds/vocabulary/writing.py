@@ -225,7 +225,9 @@ def types_json_schema() -> dict[str, Any]:
                 "type": "object",
                 "description": "Pigtail colour codes (R94): the WireViz colour code of the lead "
                 "of each pin, pin 1 first; a connector names its code in the sidecar "
-                "(connectors.<c>.pigtail). The shipped MIL-STD-681 gives pins 1 to 100.",
+                "(connectors.<c>.pigtail). The shipped MIL-STD-681 (Table I in order) and "
+                "MIL-DTL-83513/3 (note 5: cavity number minus 1, repeating every 10) give pins "
+                "1 to 100.",
                 "propertyNames": {"pattern": NAME_PATTERN},
                 "additionalProperties": {
                     "type": "object",
