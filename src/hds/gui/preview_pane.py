@@ -75,6 +75,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds import dot_limit
+from hds.drawn_texts import explain
 from hds.gui import graphviz_check
 from hds.gui import strings as S
 from hds.gui.a11y import say_description
@@ -343,7 +344,8 @@ class _Job(QRunnable):
             self.relay.done.emit(self.generation, "", text, [])
             return
         except Exception as exc:  # WireViz raises plain Exception for every input problem
-            text = " ".join(str(exc).split()) or type(exc).__name__
+            # a text that Graphviz reads as markup is named in plain words (E2E-H-04)
+            text = explain(self.data) or " ".join(str(exc).split()) or type(exc).__name__
             self.relay.done.emit(self.generation, "", S.PREVIEW_FAILED.format(error=text), [])
             return
         # the bytes for Qt are made here too, not in the window thread (80 MB with pictures)

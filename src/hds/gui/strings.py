@@ -625,6 +625,28 @@ AUTOSAVE_TEXT: Final = (
 RESTORE: Final = "Restore"
 DELETE_COPY: Final = "Delete the copy"
 NOT_NOW: Final = "Not now"
+# E2E-H-01, -02, -03, -11 (the safety of unsaved harness work)
+AUTOSAVE_OLDER_TEXT: Final = (
+    "An autosave copy of {name} from {when} holds changes that were not saved. {name} changed "
+    "on disk after this copy was made (last written {newer}). Restore puts the copy in place of "
+    "those later changes; Save then asks before it writes over them. Restore it?"
+)
+RESTORED_OLDER: Final = (
+    "Restored the autosave copy of {name}. It is older than the file on disk: Save asks before "
+    "it writes over the later changes."
+)
+KEPT_AUTOSAVE: Final = "Kept the autosave copy of {name}. Opening {name} again offers it."
+CANNOT_RELOAD_KEPT: Final = (
+    "Cannot reload {name}. Your version stays open; Save asks before it writes over the file "
+    "on disk. The error: {error}"
+)
+RELOAD_SIDECAR_GONE_TEXT: Final = (
+    "{meta} was removed from the disk: the change register and other details of {name} are no "
+    "longer there. The wiring in {name} did not change. Reload {name} without them?{lose}"
+)
+TYPES_FOLLOWED_OPEN: Final = (
+    "{name}: the rename is in your unsaved work too; your edits and Undo stay. Save to keep it."
+)
 DELETE_PINS_TITLE: Final = "Delete pins"
 DELETE_PINS_TEXT: Final = "Pins {names} have {wires}. Delete the pins and their wires?"
 DELETE_PINS_AND_WIRES: Final = "Delete pins and wires"
@@ -841,6 +863,8 @@ WIRE_UPDATED: Final = "its values were changed"
 WIRE_UNCHANGED: Final = "nothing changed"
 END_NO_CONNECTOR: Final = "{end}: there is no connector {cid}."
 END_NO_PIN: Final = "{end}: {cid} has no pin {pin}."
+# E2E-H-17: a connector typed without a pin in From or To, whose pin is not clear
+END_NEEDS_PIN: Final = "{end}: write connector:pin, such as {cid}:{pin}."
 END_FROM: Final = "From"
 END_TO: Final = "To"
 WIRE_NEEDS_END: Final = "A wire needs at least one end on a pin."
@@ -2371,14 +2395,17 @@ UPDATE_MIXED: Final = (
 UPDATE_SHOW_ENTRY: Final = "Show the library entry"
 # R147: the sidecar has library_sections, so each line says which side changed it
 UPDATE_MARKED: Final = (
-    "\n\nEach line says which side changed it. Take library changes only takes the lines "
-    "marked 'library changed' and keeps the lines changed here or on both sides."
+    "\n\nEach line says which side changed it. 'Changed on both sides' names the part of the "
+    "connector that both changed (the part, the interface fields, the pin list or one pin): "
+    "the line itself may have changed on one side only. Take library changes only takes the "
+    "lines marked 'library changed' and keeps the others."
 )
 UPDATE_TAKE_CHANGES: Final = "Take library changes only"
 UPDATE_KEPT_OWN: Final = "Kept the lines changed in this harness: {n} in {cids}."
 MERGED_NOTHING: Final = (
-    "{cid} took no line from the entry {entry}: each library change is on a line that was "
-    "changed here too, so the connector keeps those lines. Compare them with the entry."
+    "{cid} took no line from the entry {entry}: each library change is in a part of the "
+    "connector that was changed here too (the part, the interface fields, the pin list or the "
+    "same pin), so the connector keeps those lines. Compare them with the entry."
 )
 UPDATE_COMPARE: Final = (
     "{cid} is unchanged. The entry {entry} is selected: compare its pins with the connector, "
@@ -2881,6 +2908,11 @@ REQS_UNDO_THERE: Final = "To take the rename back, press Ctrl+Z in the Requireme
 REQS_CARRY_WHY: Final = (
     "Else these harnesses and blocks name an ID that the list does not have, and Check shows "
     "req-unknown there."
+)
+# E2E-S-09: the block diagram changed in more than the renamed IDs and was read again
+REQS_SYSTEM_UNDO_CLEARED: Final = (
+    "The block diagram file changed in more than the IDs, so it was read again: Undo on the "
+    "System tab cannot take back the earlier drawing steps any more."
 )
 
 # ---- the Pin matrix tab, the pin table in the Inspector, File > Import ---------------------------
@@ -3866,6 +3898,11 @@ BLK_MANY_DONE_ONE: Final = (
 )
 BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
 BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
+# E2E-S-08: a harness of the folder cannot be read (the diagram itself has no error)
+BLK_MANY_UNREADABLE: Final = (
+    "No new harnesses: a harness of the folder cannot be read ({error}). Fix or move that file "
+    "first."
+)
 # Propose harnesses… (R222): which links go together into one harness, for ranked goals
 PROP_TITLE: Final = "Propose harnesses"
 PROP_HEADING: Final = "Propose harnesses for {folder}"  # the head of the panel (HF10-13)
@@ -4037,8 +4074,12 @@ PROP_DONE: Final = (
 PROP_DONE_ONE: Final = "Wrote the new harness {names} in {folder}. Double-click a link to open it."
 PROP_NOTHING: Final = "No harness made: no harness was ticked."
 PROP_ERRORS: Final = "No proposal: the diagram has errors. Fix them first (Check)."
+PROP_UNREADABLE: Final = (
+    "No proposal: a harness of the folder cannot be read ({error}). Fix or move that file first."
+)
 PROP_CHANGED: Final = (
-    "The diagram changed since the proposal: it is worked out again. Check it, then Create."
+    "The diagram or the library changed since the proposal: it is worked out again. Check it, "
+    "then Create."
 )
 PROP_CLOSED: Final = (
     "Propose harnesses closed. Diagram > Propose harnesses… opens it again, with the same goals."
@@ -4694,6 +4735,13 @@ SYS_OPENED_UNREADABLE: Final = (
 SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"
+# the file on disk cannot be read (a Git conflict, a typo): "Saved" would not be true (E2E-S-13)
+SYS_STATE_UNREADABLE: Final = "FILE ON DISK CANNOT BE READ"
+SYS_UNREADABLE_TIP: Final = (
+    "The file on disk cannot be read: {error}. Fix it in a text editor and come back to the "
+    "window, or go on here: the next change keeps that file as a copy beside it and writes the "
+    "diagram shown here."
+)
 # while the plans of a big project are read beside the window (LAG-04): not an empty place; the
 # head keeps one text (each new text of the head repaints the whole tab page, LAG-11), the
 # tooltip says how far it is
@@ -4744,6 +4792,10 @@ SYS_CANNOT_MAKE_WRITABLE: Final = (
     "The block diagram stays read-only: {error} Ask the owner of the file, or copy the project."
 )
 SYS_RELOADED: Final = "The block diagram changed on disk and was read again."
+SYS_RELOAD_UNREADABLE: Final = (
+    "Cannot read the block diagram again: {error}. The diagram shown here stays; the next "
+    "change keeps the file on disk as a copy beside it."
+)
 # R175 CHKF-11: a save onto a file that another program changed since it was read
 SYS_MERGED: Final = (
     "The block diagram was changed by another program: your change was put on it and saved. "
@@ -4752,6 +4804,21 @@ SYS_MERGED: Final = (
 SYS_NEWER_ON_DISK: Final = (
     "the block diagram was changed by another program, also at {item}; your change was not "
     "written over it. Come back to the window to read the file again"
+)
+# E2E-S-01: the next change is written over a file that cannot be read, never without a copy
+SYS_UNREADABLE_KEPT: Final = (
+    "{name} on disk could not be read ({error}). It was kept as {copy}, and the diagram shown "
+    "here was written in its place: take what you need from that copy."
+)
+SYS_UNREADABLE_NOT_KEPT: Final = (
+    "{name} on disk cannot be read ({error}), and no copy of it could be made ({why}); your "
+    "change was not written over it. Fix the file, or move it away"
+)
+# E2E-S-10: the merge with a change of another program would save a diagram with an error
+SYS_MERGE_BROKEN: Final = (
+    "the block diagram was changed by another program, and your change does not fit it: "
+    "{problem}. Your change was not written. Come back to the window to read the file again, "
+    "then make the change again"
 )
 SYS_DELETED: Final = "Deleted {n} items. Ctrl+Z (Undo) brings them back."
 SYS_DELETE_KEPT: Final = "Nothing deleted."

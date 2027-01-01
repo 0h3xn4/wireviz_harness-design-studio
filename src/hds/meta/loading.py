@@ -8,7 +8,7 @@ against the harness (`check_keys`)."""
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -372,9 +372,13 @@ def check_keys(
     path: Path | None = None,
     harness: str = "the harness",
     accessories: Mapping[str, int] | None = None,
+    misread: Callable[[str], str | None] | None = None,
 ) -> None:
     """Raise `MetaError` when a key of the sidecar names no object of the harness (see
-    `Meta.dangling`). With the sidecar `path`, the message gives its line and column."""
+    `Meta.dangling`). With the sidecar `path`, the message gives its line and column.
+    `misread` gives for a key path the advice when YAML read the key as something else than
+    it is written (`NO` is false, E2E-H-16), which then replaces the advice to remove the key:
+    the key holds real data."""
     found = meta.dangling(connectors, cables, accessories)
     if not found:
         _check_rows(meta, connectors, path, harness)
@@ -384,10 +388,10 @@ def check_keys(
     more = {0: "", 1: " 1 more key also names nothing."}.get(
         rest, f" {rest} more keys also name nothing."
     )
-    message = (
-        f"{key_path}: {why} in {harness}. Remove the key from the sidecar, or add the object "
-        f"to the .yml.{more}"
+    advice = (misread(key_path) if misread is not None else None) or (
+        "Remove the key from the sidecar, or add the object to the .yml."
     )
+    message = f"{key_path}: {why} in {harness}. {advice}{more}"
     if path is None:
         raise MetaError(f"sidecar: {message}")
     try:

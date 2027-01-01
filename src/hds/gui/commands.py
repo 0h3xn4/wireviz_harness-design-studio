@@ -22,11 +22,14 @@ the last open or save (to see a change on disk) and the sidecar as it was then (
 rows that another program added to the change register (`changes --add`) can be taken in under
 the person's edits (HF8-07), the autosave copies
 (`<file>.autosave`, `hds.files`) of work that is not saved yet, and whether the file is
-read-only (it cannot be written: a save needs a new name, and no autosave copy is written).
+read-only (it cannot be written: a save needs a new name, and no autosave copy is written next to
+it). An autosave copy that was offered and kept ("Not now") belongs to no session: nothing removes
+or overwrites it until the person restores or deletes it (E2E-H-01).
 """
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import hashlib
 import pickle
@@ -41,12 +44,14 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from hds.adapter import HarnessError, file_words
+from hds.drawn_texts import new_text_problems
 from hds.files import (
     PairError,
     autosave_paths,
     can_write,
     disk_message,
     disk_state,
+    read_autosave_base,
     remove_autosave,
     write_autosave,
     write_files,
@@ -54,6 +59,7 @@ from hds.files import (
 from hds.gui import strings as S
 from hds.meta import Change, HarnessMeta, Meta, MetaError, meta_from_text, meta_path_for
 from hds.pigtail import Applied, apply_pigtail, fill_wires
+from hds.project_rename import follow as follow_rename
 from hds.vocabulary import SHIPPED, Types
 from hds.yaml_words import MisreadWord, quote_conflicts, quoted
 from hds.yaml_writer import DocError, HarnessDoc, Wire
@@ -62,6 +68,16 @@ T = TypeVar("T")
 
 #: The errors an edit can raise. `apply` reports them and changes nothing.
 EDIT_ERRORS = (DocError, HarnessError, MetaError, ValueError, KeyError)
+
+
+def refuse_undrawable(before: dict[str, Any], after: dict[str, Any]) -> None:
+    """A `DocError` when an edit gives a connector or cable a text that Graphviz cannot draw
+    (`Smith & Sons`, E2E-H-04): neither upstream WireViz nor the Preview could draw the harness
+    any more. A text that the file held already (written by hand) does not stop the edit; the
+    rule text-not-drawable names it."""
+    problems = new_text_problems(before, after)
+    if problems:
+        raise DocError(problems[0].message() + ".")
 
 
 def conn_id(cid: str) -> str:
@@ -163,11 +179,13 @@ def change_joint_pins(store: DocStore, cid: str, side: str, add: bool) -> str | 
 
 
 def split_id(item: str) -> tuple[str, ...]:
-    """``"wire:W1:2"`` -> ``("wire", "W1", "2")``. Connector and cable ids hold no colon."""
+    """``"wire:W1:2"`` -> ``("wire", "W1", "2")``. Connector and cable ids hold no colon (a new
+    name cannot hold one); a pin name can (``"pin:X1:A:1"`` -> ``("pin", "X1", "A:1")``,
+    E2E-H-10)."""
     kind, _, rest = item.partition(":")
     if kind in ("conn", "cable"):
         return (kind, rest)
-    head, _, tail = rest.rpartition(":")
+    head, _, tail = rest.partition(":")
     return (kind, head, tail)
 
 
@@ -189,6 +207,30 @@ def collect_cycles_less_often() -> None:
         gc.set_threshold(young, middle, FULL_COLLECTION_AFTER)
 
 
+_GONE = object()  # a key that a mapping does not hold (`merged_values`)
+
+
+def merged_values(base: object, theirs: object, mine: object) -> Any:
+    """The three-way merge of sidecar values (E2E-H-03): `mine` with each value that `theirs`
+    changed from `base` where `mine` still holds the `base` value; where both changed a value,
+    `mine` stays. Mappings are merged key by key (a key removed in `theirs` and not changed in
+    `mine` goes; a key added in `theirs` comes); every other value (a text, a list) is one
+    value."""
+    maps = isinstance(theirs, dict) and isinstance(mine, dict)
+    if maps and (base is _GONE or isinstance(base, dict)):
+        assert isinstance(theirs, dict) and isinstance(mine, dict)
+        old = base if isinstance(base, dict) else {}
+        out = {}
+        for key in [*mine, *(k for k in theirs if k not in mine)]:
+            value = merged_values(old.get(key, _GONE), theirs.get(key, _GONE), mine.get(key, _GONE))
+            if value is not _GONE:
+                out[key] = value
+        return out
+    if theirs == base:
+        return mine
+    return theirs if mine == base else mine
+
+
 class Snapshot:
     """A document packed into bytes (pickle, then zlib). `doc()` gives a new document that is
     equal to the one packed, with all its values (the same as `copy.deepcopy`). The bytes are
@@ -205,6 +247,11 @@ class Snapshot:
     def __len__(self) -> int:
         return len(self._data)
 
+    def same(self, other: Snapshot) -> bool:
+        """True when both hold the same bytes: the same document, with its values in the same
+        order. (Equal documents can still pack differently; then this is False.)"""
+        return self._data == other._data
+
 
 class _Swap(QUndoCommand):
     """One undo step: the document before and after, as snapshots. The first redo (the push)
@@ -215,27 +262,43 @@ class _Swap(QUndoCommand):
     was selected when the step was undone. Both send `DocStore.restored` with it, so that the
     canvas can bring those items into view."""
 
-    def __init__(self, store: DocStore, text: str, before: Snapshot, after: HarnessDoc) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        text: str,
+        before: Snapshot,
+        after: HarnessDoc,
+        packed: Snapshot | None = None,
+    ) -> None:
         super().__init__(text)
         self._store = store
         self._before = before
         self._edited: HarnessDoc | None = after
-        self._after: Snapshot | None = None
+        self._after: Snapshot | None = packed  # `after` packed already (by `apply`)
         self._selection_before = store.selection
         self._selection_after: list[str] = []
+        # a connector rename (old, new) that the other sidecars of the folder follow (R43):
+        # Undo and Redo change the renames to carry at the next save with it (E2E-H-05)
+        self.carried: tuple[str, str] | None = None
 
     def redo(self) -> None:
         if self._edited is not None:
             doc, self._edited = self._edited, None
-            self._after = Snapshot(doc)
+            if self._after is None:
+                self._after = Snapshot(doc)
             self._store._set(doc)
         else:
             assert self._after is not None
+            if self.carried is not None:
+                self._store.carry = follow_rename(self._store.carry, *self.carried)
             self._store._set(self._after.doc())
             self._store._restore_selection(self._selection_after)
 
     def undo(self) -> None:
         self._selection_after = self._store.selection
+        if self.carried is not None:
+            old, new = self.carried
+            self._store.carry = follow_rename(self._store.carry, new, old)
         self._store._set(self._before.doc())
         self._store._restore_selection(self._selection_before)
 
@@ -266,6 +329,7 @@ class DocStore(QObject):
         super().__init__(parent)
         collect_cycles_less_often()
         self._doc = HarnessDoc()
+        self._canon: Snapshot | None = None  # `_doc` packed (`_packed`), None: not yet
         self._path: Path | None = None
         self._disk: tuple[str | None, ...] = ()
         # the sidecar as this store read or wrote it last (zlib), b"" for none (HF8-07)
@@ -297,6 +361,13 @@ class DocStore(QObject):
         # True while the files on disk are the ones this store read or wrote last: False after
         # `accept_disk` (Keep mine, a file gone from the disk), so that Save writes (UPG-02)
         self.as_read = False
+        # the autosave copy next to the file was offered and kept (Not now), or cannot be read:
+        # it is not the copy of this work, so nothing removes or overwrites it (E2E-H-01)
+        self._kept_copy = False
+        # the state of the files on disk that Save must ask about before it writes over them
+        # (`disk_unasked`): a restored copy that is older than the file (E2E-H-02), a reload
+        # that failed (E2E-H-11); None: none
+        self._unasked: tuple[str | None, ...] | None = None
 
     # ---- state ------------------------------------------------------------------------------
     @property
@@ -356,6 +427,7 @@ class DocStore(QObject):
 
     def _set(self, doc: HarnessDoc) -> None:
         self._doc = doc
+        self._canon = None
         self._wires = None
         self._prune_selection()
         self.changed.emit()
@@ -365,17 +437,30 @@ class DocStore(QObject):
         """Run `edit` on a copy of the document. On success push one undo step and return the
         result of `edit`; on error report it, change nothing and return None."""
         self.finish_pending()
-        before = Snapshot(self._doc)
+        before = self._packed()
         work = before.doc()  # the copy to change
         try:
             result = edit(work)
+            refuse_undrawable(self._doc.data, work.data)
         except EDIT_ERRORS as exc:
             message = S.EDIT_FAILED.format(what=text, error=exc)
             self.message.emit(message)
             self.failed.emit(message)
             return None
-        self.undo_stack.push(_Swap(self, text, before, work))
+        after = Snapshot(work)
+        if after.same(before):  # a value entered again as it was: no step, no "*" (E2E-H-12)
+            return result
+        self.undo_stack.push(_Swap(self, text, before, work, after))
+        self._canon = after  # the document now is `work`, packed as `after`
         return result
+
+    def _packed(self) -> Snapshot:
+        """The document packed so that the same document packs to the same bytes again: a
+        document read from a file packs differently the first time (the names of its values are
+        other objects than after a first unpack), so it is packed, unpacked and packed once."""
+        if self._canon is None:
+            self._canon = Snapshot(Snapshot(self._doc).doc())
+        return self._canon
 
     def apply_wiring(self, text: str, edit: Callable[[HarnessDoc], T]) -> T | None:
         """`apply` for an edit that adds wires: each new wire without a colour that ends on a pin
@@ -423,6 +508,8 @@ class DocStore(QObject):
         self._sidecar = b""
         self.replaced = None
         self._read_only = False
+        self._kept_copy = False
+        self._unasked = None
         self.carry = {}
         self.yaml_words = ()
         self.undo_stack.clear()
@@ -443,6 +530,8 @@ class DocStore(QObject):
         doc = HarnessDoc.load(p, checked=True)
         self.finish_pending()
         self.drop_autosave()
+        self._kept_copy = self._kept_copy and p == self._path  # a reload keeps it kept
+        self._unasked = None
         self._path = p
         self._note_disk()
         self.replaced = None
@@ -471,6 +560,8 @@ class DocStore(QObject):
         numbers = {f.name for f in self.types().harness_fields if f.number}
         self._doc.save(p, self._kept_words(p), numbers)
         self.drop_autosave()  # the copy of the old name (Save as)
+        self._kept_copy = self._kept_copy and p == self._path
+        self._unasked = None
         self._path = p
         self._note_disk()
         self.replaced = p if replaced else None
@@ -552,12 +643,25 @@ class DocStore(QObject):
             return False
         return disk_state(self._files(self._path)) != self._disk
 
-    def accept_disk(self) -> None:
+    def accept_disk(self, unread: bool = False) -> None:
         """Take the files on disk as seen: the next check compares with them. They are not
-        what the document holds (`as_read`), so the next Save writes them."""
+        what the document holds (`as_read`), so the next Save writes them. `unread`: they could
+        not be read (a reload failed), so the next Save still asks before it writes over them
+        (`disk_unasked`, E2E-H-11)."""
         if self._path is not None:
             self._note_disk()
             self.as_read = False
+            if unread:
+                self._unasked = self._disk
+
+    def disk_unasked(self) -> bool:
+        """True when Save must ask before it writes over the files on disk, although they are
+        the ones seen last: they could not be read (E2E-H-11), or a restored autosave copy is
+        older than them (E2E-H-02). False once the files changed again, or after a save or an
+        open."""
+        if self._unasked is None or self._path is None:
+            return False
+        return disk_state(self._files(self._path)) == self._unasked
 
     def _note_disk(self) -> None:
         """Note the files of the open harness as they are on disk now (see `disk_changed`)."""
@@ -619,29 +723,87 @@ class DocStore(QObject):
         self._sidecar = zlib.compress(raw)
         return rows[len(old) :]
 
+    def follow_sidecar(self) -> bool:
+        """E2E-H-03: when the only change on disk is the sidecar, which another window of this
+        Workbench wrote (a rename in Design > Types), take each value that it changed into the
+        document and into every state of the undo stack where that value is still as read
+        (`follow`, `merged_values`): the person's unsaved edits and Undo stay, a value that the
+        person changed too keeps the person's value, and the saved state is the file on disk.
+        Returns False, and changes nothing, when that cannot be done (the `.yml` changed too,
+        a sidecar that cannot be read): then the person is asked."""
+        path = self._path
+        if path is None:
+            return False
+        mp = self._files(path)[1]
+        if self.changed_on_disk() != [mp]:
+            return False
+        try:
+            raw = mp.read_bytes() if mp.is_file() else b""
+            disk = meta_from_text(mp, raw.decode("utf-8")).to_dict() if raw else {}
+            text = zlib.decompress(self._sidecar).decode("utf-8") if self._sidecar else ""
+            base = meta_from_text(mp, text).to_dict() if text else {}
+        except (OSError, UnicodeDecodeError, MetaError):
+            return False
+
+        def take(doc: HarnessDoc) -> None:
+            with contextlib.suppress(MetaError, ValueError, TypeError):
+                doc.meta = Meta.from_dict(merged_values(base, disk, doc.meta.to_dict()))
+
+        self.follow(take)
+        self._note_disk()
+        return True
+
     # ---- autosave ---------------------------------------------------------------------------
     def autosave_files(self) -> tuple[Path, Path] | None:
         """The autosave copies of the open file (they need not exist)."""
         return autosave_paths(*self._files(self._path)) if self._path is not None else None
 
-    def write_autosave(self) -> bool:
-        """Write the autosave copy of work that is not saved; remove it when all is saved.
-        Returns True when a copy was written. A file that has no name yet gets no copy."""
-        if self._path is None or self._read_only:
+    @property
+    def copy_next_to_file(self) -> bool:
+        """True when the autosave copy of this work can go next to the file: it has a name, it
+        can be written, and no kept copy of other work is there (E2E-H-01, E2E-H-07)."""
+        return self._path is not None and not self._read_only and not self._kept_copy
+
+    def write_autosave(self, report: bool = True) -> bool:
+        """Write the autosave copy of work that is not saved next to the file, with the record
+        of the file state that the work was read from (E2E-H-02); remove it when all is saved.
+        Returns True when a copy was written. A file that has no name yet, a read-only file and
+        a file whose kept copy waits (`copy_next_to_file`) get no copy here. `report`: an error
+        of the disk is said in the status line."""
+        if not self.copy_next_to_file:
             return False
+        assert self._path is not None
         if self.is_saved:
             self.drop_autosave()
             return False
         try:
-            write_autosave(*self._files(self._path), self._doc.to_yaml(), self._doc.to_meta())
+            write_autosave(
+                *self._files(self._path), self._doc.to_yaml(), self._doc.to_meta(), self._disk
+            )
         except OSError as exc:
-            self.message.emit(S.NO_AUTOSAVE.format(error=disk_message(exc, self._path)))
+            if report:
+                self.message.emit(S.NO_AUTOSAVE.format(error=disk_message(exc, self._path)))
             return False
         return True
 
     def drop_autosave(self) -> None:
-        if self._path is not None and not self._read_only:
+        """Remove the autosave copy of this work. A kept copy (`keep_autosave`) stays."""
+        if self.copy_next_to_file:
+            assert self._path is not None
             remove_autosave(*self._files(self._path))
+
+    def keep_autosave(self) -> None:
+        """The autosave copy next to the file was offered and the person keeps it for later (Not
+        now), or it cannot be read: it is not the copy of this work, so no save, open, close or
+        autosave of this work removes or overwrites it (E2E-H-01). The next open of the file
+        offers it again."""
+        if self._path is not None:
+            self._kept_copy = True
+
+    def delete_autosave(self) -> None:
+        """Remove the autosave copy next to the file, also a kept one (the person deletes it)."""
+        self._kept_copy = False
+        self.drop_autosave()
 
     def read_autosave(self) -> HarnessDoc | None:
         """The autosave copy of the open file, when there is one that differs from the file.
@@ -653,14 +815,46 @@ class DocStore(QObject):
         a_yml, a_meta = files
         doc = HarnessDoc.load(a_yml, a_meta, name=a_yml.name)
         if doc.to_yaml() == self._doc.to_yaml() and doc.to_meta() == self._doc.to_meta():
-            self.drop_autosave()
+            self.delete_autosave()
             return None
         return doc
 
-    def restore(self, doc: HarnessDoc, text: str = S.UNDO_RESTORE) -> None:
-        """Put `doc` in place of the document as one undo step (not saved)."""
+    def autosave_is_older(self) -> bool:
+        """True when the files on disk changed after the autosave copy was made from them
+        (E2E-H-02): the copy records the state it was made from. A copy without that record (of
+        HDS 6.43 or older) is older when the file was written after the copy."""
+        files = self.autosave_files()
+        if files is None or self._path is None:
+            return False
+        base = read_autosave_base(self._path)
+        if base is not None:
+            return tuple(self._disk) != base
+        try:
+            copy = files[0].stat().st_mtime
+            return any(f.stat().st_mtime > copy for f in self._files(self._path) if f.exists())
+        except OSError:
+            return False
+
+    def restore(self, doc: HarnessDoc, text: str = S.UNDO_RESTORE, older: bool = False) -> None:
+        """Put `doc` in place of the document as one undo step (not saved). The copy next to the
+        file is the copy of this work from now on. `older`: the copy was made from an older
+        state of the files on disk (`autosave_is_older`), so the next Save asks before it
+        writes over them (E2E-H-02)."""
         self.finish_pending()
+        self._kept_copy = False
         self.undo_stack.push(_Swap(self, text, Snapshot(self._doc), doc.copy()))
+        if older and self._path is not None:
+            self._unasked = self._disk
+            self.as_read = False
+
+    def mark_carried(self, old: str, new: str) -> None:
+        """The last undo step renamed connector `old` to `new`, and the other sidecars of the
+        folder follow it at the next save: Undo and Redo of that step change the renames to carry
+        with it, also after the save that carried it (E2E-H-05)."""
+        stack = self.undo_stack
+        step = stack.command(stack.index() - 1)
+        if isinstance(step, _Swap):
+            step.carried = (old, new)
 
     # ---- selection --------------------------------------------------------------------------
     @property

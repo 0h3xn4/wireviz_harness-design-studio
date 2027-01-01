@@ -545,7 +545,8 @@ def _pinout(view: HarnessView) -> Rows:
                 _given(m.role),
                 _given(m.termination),
                 _given(m.contact_part),
-                _crimp(parts, m.termination, m.contact_part, view.config.types),
+                # the writer names the crimp tool only for a pin with a wire (E2E-S-12)
+                _crimp(parts, m.termination, m.contact_part, view.config.types) if ids else "",
                 _given(m.function),
             )
             if not ids:  # a pin without a wire asks for nothing

@@ -191,14 +191,14 @@ Windows keeps the names CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to LPT9 for de
 
 Each save keeps each file that it rewrites as a backup first: `demo.yml.bak` and `demo.meta.yaml.bak`. A file that did not change is not written, so it gets no new backup. **Save** with no change since you opened or saved the harness writes nothing and says so (*Nothing to save: demo.yml has no change since it was opened or saved*), so a file written by hand keeps its comments and its layout, and Git shows no change. The first save after a change writes the whole `.yml` in the layout of the Workbench: one connection set per wire, block style, the comments at the top kept, the comments at the end of a line gone. A connector that the file places alone, with no wire (`- [J1]` under `connections`, as in a library device), stays so, and WireViz still draws it and lists it in the BOM. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.
 
-**Save as…** adds `.yml` to a name that you type without it. If a harness of that name is already there (you typed `W102` and `W102.yml` exists), the Workbench asks *W102.yml already exists. Replace it with a copy of this harness?* before it writes; the default is **Cancel**, and then nothing is written. It asks the same when only the sidecar of a removed harness is there. After you replace a harness, the status bar names the backup that keeps the replaced file (`W102.yml.bak`). **Save** without a change after that writes nothing, so that the backup stays until you save a change.
+**Save as…** refuses a name that Windows cannot hold, on Ubuntu too, so that the project still opens on a Windows PC: a name with one of `< > : " / \ | ? *`, or a name that ends in a dot or a space (`W101.yml.`). The error box says which character it is. **Save as…** adds `.yml` to a name that you type without it. If a harness of that name is already there (you typed `W102` and `W102.yml` exists), the Workbench asks *W102.yml already exists. Replace it with a copy of this harness?* before it writes; the default is **Cancel**, and then nothing is written. It asks the same when only the sidecar of a removed harness is there. After you replace a harness, the status bar names the backup that keeps the replaced file (`W102.yml.bak`). **Save** without a change after that writes nothing, so that the backup stays until you save a change.
 
 ### Files that the Workbench keeps next to the harness
 
 While `demo.yml` is open, the Workbench writes some small files into the same folder:
 
 - `.demo.yml.lock`: the lock. It tells another Workbench that the file is open. If you open the file a second time, the Workbench asks first. **Cancel** is the default button, so `Enter` opens nothing; select **Open anyway** only when you are sure that nobody works on the file. The question before **Save** writes over a file that changed on disk has **Cancel** as its default button too. When you close the file, the lock goes. A lock of a Workbench that stopped on this computer is removed automatically.
-- `demo.yml.autosave` and `demo.meta.yaml.autosave`: a copy of the work that you did not save. The Workbench writes it one minute after a change. A save removes it. A harness without a file name gets its copy in the settings folder of the Workbench (`unsaved/`) once you changed anything in it, a title alone too; when the Workbench stopped without a save, the start card of the next Workbench offers it (**Restore** or **Delete copy**).
+- `demo.yml.autosave` and `demo.meta.yaml.autosave`: a copy of the work that you did not save. The Workbench writes it one minute after a change. A save removes it. `demo.yml.base.autosave` records which state of `demo.yml` and its sidecar the copy was made from, so that the Workbench can tell when the file changed after the copy. A harness without a file name gets its copy in the settings folder of the Workbench (`unsaved/`) once you changed anything in it, a title alone too; when the Workbench stopped without a save, the start card of the next Workbench offers it (**Restore** or **Delete copy**).
 
 ### If the file changes on disk
 
@@ -207,6 +207,8 @@ Another program can change `demo.yml` while it is open. When you come back to th
 1. If they changed, the Workbench asks: *demo.yml changed on disk. Reload it?* The question names the file that changed: when only the sidecar changed, it reads *demo.meta.yaml changed on disk: another program changed the change register or other details of demo.yml.*
 2. Select **Reload** to read the files again. Your changes that are not saved go.
 3. Select **Keep mine** to keep your version. The next save writes it over the files on disk.
+
+When only the sidecar was removed, the question says so: *demo.meta.yaml was removed from the disk …*. If **Reload** cannot read the files (another program is still writing them, or left them broken), your version stays open, a box says why, and the next save asks before it writes over the files on disk.
 
 If you save and the file changed on disk, the Workbench asks before it writes over it.
 
@@ -225,6 +227,12 @@ A read-only file gets the note with **OK** only. When such a word makes WireViz 
 
 ![The note that the Workbench shows when it opens W301.yml, a relay lead whose pin labels NO and ON are written without quotes: a table of each word with its line and column and what YAML reads it as and what Quote them writes for it (K1 pinlabels: NO is read as false; Quote them writes 'NO', S1 pinlabels: ON is read as true; Quote them writes 'ON'), what Quote them does (each word written as its line says, in quotes or a number without its leading zeros) and what Not now does, and the buttons Quote them and Not now](images/yaml-words.png)
 
+### Texts with &, < or >
+
+WireViz puts the texts of a connector or cable (its name, type, manufacturer, part numbers, notes, pins, pin labels, wire labels and accessories) into the drawing as Graphviz markup. An `&`, `<` or `>` there (`Smith & Sons`, `D-sub <9>`, `keep > 5 mm`) stops the drawing, in upstream WireViz as in HDS. The Workbench therefore refuses such a text when you type it, and says what to type instead: *and* for `&`, words or brackets for `<` and `>` (`Smith and Sons`, `D-sub (9)`). A file written by hand that holds such a text still opens and can be edited; **Check** lists each such text as a `text-not-drawable` error with its connector or cable and field, and the Preview and the export name the text instead of the Graphviz error. A link `<a href=...>Molex</a>`, the Graphviz text tags (`<b>`, `<i>`, `<br/>`) and a character reference such as `&amp;` still draw.
+
+A hand-written file that WireViz cannot read at all gets a message with the connector or cable and the line: a connector with nothing under its name, a key that WireViz does not know (*did you mean pincolors?*), `pins: 3` where a list is meant (write `pincount: 3`), or a connection set that uses a wire number that the cable does not have. A sidecar key that YAML reads as something else (`NO:` is false) is named with its line and how to write it in quotes: keep the key, it holds the pin data.
+
 ### If the Workbench stopped
 
 The Workbench always starts with an empty harness. It does not restore anything at the start. To get your work back:
@@ -232,8 +240,10 @@ The Workbench always starts with an empty harness. It does not restore anything 
 1. Open `demo.yml` with **File > Open…** (or click its row on the start card: the row says *unsaved changes kept*).
 2. If an autosave copy holds changes that are not saved, the Workbench asks: *An autosave copy of demo.yml from (time) holds changes that were not saved. Restore it?*
 3. Select **Restore** to load the copy. The harness then shows as not saved. **Undo** goes back to the file on disk.
-4. Select **Delete the copy** to remove it. Select **Not now** to keep it for later.
+4. Select **Delete the copy** to remove it. Select **Not now** to keep it for later: it stays until you open the file again and restore or delete it. Opening another harness, **New**, **Close**, a save or closing the Workbench does not remove it. While it waits, the copy of new unsaved work on that file goes into the folder `unsaved` of the settings folder (see below), so the kept copy is not written over.
 5. Save the harness to keep the restored work.
+
+If `demo.yml` changed on disk after the copy was made (a colleague saved it, or `harness-design-studio changes --add` wrote the sidecar), the question says so and names the time: *demo.yml changed on disk after this copy was made (last written …). Restore puts the copy in place of those later changes; Save then asks before it writes over them.* Its default button is then **Not now**. After **Restore**, the status bar says that the copy is older, and the next save asks *demo.yml changed on disk since you opened it. Save your version over it?* (the default is **Cancel**). A copy that an older Workbench (6.43 or before) wrote has no record of its file state: the Workbench then calls it older when the file was written after the copy.
 
 A harness that has no file name yet is not lost either. Its copy is in the folder `unsaved` of the settings folder of the Workbench. When the next Workbench starts, the start card offers it: click **Restore** to load it, or **Delete copy** to remove it. The Workbench still starts with an empty harness.
 
@@ -282,7 +292,7 @@ When the bench reports a change of a delivered harness (another colour, a new le
 
 1. Select the wire: click it on the canvas, or its row on the **Wires** tab. **Edit > Find…** finds it by its name, for example `W1:3`, by its colour (`BK`), or by the signal that the bench names, for example `RTN_SA`: the name of the pins at its ends. Find then lists those pins first (`Pin SAS_OUT:4  RTN_SA`) and the wire below them, with the signal and its two ends (`Wire W1:3  RTN_SA  SAS_OUT:4 - PCDU_J7:3`). Select the row of the wire, not a pin: a pin has no **Colour**.
 2. In the Inspector, type the new value: **Colour** (for example `BU`), or **Gauge (cable W1)** and **Length (cable W2)** with the unit (`150 mm`, `0.75 mm2`). The gauge and the length belong to the whole cable.
-3. Push Enter or click the canvas. Each change is one step of **Undo**.
+3. Push Enter or click the canvas. Each change is one step of **Undo**. To move an end to another connector on the **Wires** tab, type `connector:pin` in **From** or **To** (`J2:3`); a connector alone (`J2`) keeps the pin number of the old end, and the status line names the pin.
 4. Save the harness (`Ctrl+S`), then **Check** it (see [Check the rules](#check-the-rules)) and record the change for the cable maker (see [Record what changed](#record-what-changed)).
 
 ### Edit pins, cables and shields
@@ -528,7 +538,7 @@ When a batch of a connector fails incoming inspection, or a part is no longer ma
 
 ### Read-only files
 
-If the Workbench cannot write a file (a read-only file or folder), it opens the file read-only. The title shows *(read-only)*, and the status bar says so. **File > Save** then asks for a new name, as **Save as…** does. The Workbench writes no lock file and no autosave copy next to a read-only file. It never replaces a write-protected file: a save or a rename that would change one stops before it writes anything and names the file, so you can make it writable (its file properties, or `chmod u+w`) or choose another file. A sidecar (`.meta.yaml`) whose data did not change is not written again, so its comments, layout and date stay.
+If the Workbench cannot write a file (a read-only file or folder), it opens the file read-only. The title shows *(read-only)*, and the status bar says so. **File > Save** then asks for a new name, as **Save as…** does. The Workbench writes no lock file and no autosave copy next to a read-only file; the copy of your unsaved work goes into the folder `unsaved` of the settings folder instead, and the start card offers it after a crash. It never replaces a write-protected file: a save or a rename that would change one stops before it writes anything and names the file, so you can make it writable (its file properties, or `chmod u+w`) or choose another file. A sidecar (`.meta.yaml`) whose data did not change is not written again, so its comments, layout and date stay.
 
 ### Check the rules
 
@@ -611,6 +621,7 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 - **File > Open…** uses the folder `config` next to the harness file when it exists. Else the harness has no config folder. The Workbench never keeps the config folder of the harness that was open before. The status bar names the folder after the open.
 - **File > New…** starts with no config folder.
 - **File > Save as…** into another folder uses the folder `config` there, but only when no config folder is set. A folder that you chose stays.
+- The first save of a new or imported harness uses the folder `config` next to the new file, or none, as a later **File > Open…** of that file does; the status bar says so when that changes the config folder.
 - **File > Open example…** uses the config folder of the copied example.
 - The files of the harness kind (`config/kinds/<KIND>/`) replace the base files, as on the command line. When you change the harness kind, the Workbench reads the files of the new kind.
 - The **Check** and **Export** windows show the folder and the kind in one line at the top. **Design > Config and parts…** shows the folder in use each time it opens.
@@ -767,7 +778,7 @@ The warning is now in the part `Waived`, with its reason, the name and the date.
 
 ### List the requirements of the project
 
-Select **Design > Requirements…**. The table holds the requirement IDs that the project knows and their titles, as your requirement tool lists them (`config/requirements.csv`). Type in the empty last row to add one, clear the ID to remove one, or copy the ID and title columns from a spreadsheet and press Ctrl+V. Each change is saved at once, and Ctrl+Z takes it back (Ctrl+Shift+Z does it again). When you remove an ID that a harness or a block still names, the window names them. When you change an ID that the project names, the Workbench lists the harnesses and blocks and offers to change them too, as for a renamed block. The harness open in the Workbench gets the new ID too, under your unsaved changes: Ctrl+Z in the main window takes back only your own edits, and Ctrl+Z in the Requirements window takes back the rename everywhere. A file that was changed since the rename is left as it is by that Ctrl+Z, and a message box names it and the ID it still names. The rule `req-unknown` then names an ID in a harness or in the block diagram that is not in the list, and the trace matrix lists each requirement. See [requirements.csv](META_FORMAT.md#requirementscsv).
+Select **Design > Requirements…**. The table holds the requirement IDs that the project knows and their titles, as your requirement tool lists them (`config/requirements.csv`). Type in the empty last row to add one, clear the ID to remove one, or copy the ID and title columns from a spreadsheet and press Ctrl+V. Each change is saved at once, and Ctrl+Z takes it back (Ctrl+Shift+Z does it again). When you remove an ID that a harness or a block still names, the window names them. When you change an ID that the project names, the Workbench lists the harnesses and blocks and offers to change them too, as for a renamed block. The harness open in the Workbench gets the new ID too, under your unsaved changes: Ctrl+Z in the main window takes back only your own edits, and Ctrl+Z in the Requirements window takes back the rename everywhere. The System tab keeps its undo steps too: they take the new ID, so Ctrl+Z there still takes back your last drawing step (only when the diagram file changed in more than the ID is it read again, and the status bar says that its Undo starts again). A file that was changed since the rename is left as it is by that Ctrl+Z, and a message box names it and the ID it still names. The rule `req-unknown` then names an ID in a harness or in the block diagram that is not in the list, and the trace matrix lists each requirement. See [requirements.csv](META_FORMAT.md#requirementscsv).
 
 ### Make a config folder
 
@@ -1314,7 +1325,7 @@ To mark an interface type as power or signal, also by keyboard:
 
 ### Rename or remove a type later
 
-Select the name in **Design > Types of the project…** and click **Rename…** or **Remove…**. The window first lists every file that will change, and asks. A rename goes through the whole project folder: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and pin `termination` values of each sidecar, and the kind folder `config/kinds/<KIND>/`. The harness `.yml` files never change. A name that a file still uses is removed only with a name that takes its place. Save the open harness and the block diagram first.
+Select the name in **Design > Types of the project…** and click **Rename…** or **Remove…**. The window first lists every file that will change, and asks. A rename goes through the whole project folder: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and pin `termination` values of each sidecar, and the kind folder `config/kinds/<KIND>/`. The harness `.yml` files never change. A name that a file still uses is removed only with a name that takes its place. The open harness gets the new name too: when it holds changes that are not saved, the new name goes in under them, so your changes and **Undo** stay, and the status bar says so (*W101.yml: the rename is in your unsaved work too; your edits and Undo stay. Save to keep it.*). A value that you changed yourself keeps your value. Save the block diagram first.
 
 ```
 harness-design-studio types rename models FM PFM --dry-run
@@ -1395,7 +1406,7 @@ When a config folder fits your team (its rule values, parts, types, kind folders
 
 1. Select **Design > Team standards…**. The window shows the standards folder. Click **Change folder…** to choose the folder of your team, for example on a shared drive or in a Git working copy.
 2. Click **Save this config as standard…**. Type a **Name**, a **Version** (for example `2026-12`) and a **Description**. The window saves the standard and names the files it wrote (*Saved the standard Flight harness in …: library.json, proposal.json, …*). It asks first only when the folder has a standard of that name, which it would replace.
-3. In a new project, choose its config folder in **Design > Config and parts…**, then open **Design > Team standards…**, select the standard and click **Apply to this config…**. New files are added. A file that the project has and that differs stays, unless you tick **Replace the files that differ too** (each replaced file keeps its `.bak`).
+3. In a new project, choose its config folder in **Design > Config and parts…**, then open **Design > Team standards…**, select the standard and click **Apply to this config…**. New files are added. A file that the project has and that differs stays, unless you tick **Replace the files that differ too** (each replaced file keeps its `.bak`). When the standard's `types.json` lacks a harness kind, a termination or a type that the project still uses, the list names it with where it is used, before you replace the file.
 
 ![The window Team standards: the standards folder, one standard Flight harness (EXAMPLE) with its version, date and description, and the buttons Change folder, Save this config as standard, Apply to this config and Close](images/team-standards.png)
 

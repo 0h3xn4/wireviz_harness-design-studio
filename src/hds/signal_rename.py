@@ -24,9 +24,11 @@ and the signal search (R169), the mate sheets and the bench see two signals.
 - what else names the signal and is not changed (`also`): the config files of the project
   (`emc.json` `shielded_signals`, `naming.json` `signal_map`, and the patterns of
   `colours.json` `signal_colours`, `naming.json` `role_map` and `plan.json`
-  `label_not_connected` that match one name and not the other), a library entry that gives a pin
-  the old label (the rule library-drift then warns), and a sidecar pin `function` that holds the
-  old name. A config file is often a team standard, so a person changes it there (D1).
+  `label_not_connected` that match one name and not the other; the `lines` of an interface type
+  of `types.json` that the old name carries and the new one does not, E2E-S-07), a library entry
+  that gives a pin the old label (the rule library-drift then warns), and a sidecar pin
+  `function` that holds the old name. A config file is often a team standard, so a person
+  changes it there (D1).
 
 `write_rename(plan)` writes every harness that changes as one step (`hds.files.write_files`:
 all files or none, the old ones kept as `.bak`). Only the `.yml` changes; its sidecar stays as it
@@ -57,11 +59,13 @@ import yaml
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.adapter import HarnessError
-from hds.config import ConfigError, library_folder, load_config
+from hds.config import Config, ConfigError, library_folder, load_config
 from hds.files import can_write, write_files
 from hds.library import Library, LibraryError, load_library
 from hds.library_users import harness_files
 from hds.meta import MetaError, meta_path_for, read_utf8
+from hds.signal_names import carries_line, naming_of
+from hds.vocabulary import TYPES_LABEL
 from hds.yaml_words import harness_words, written_again
 from hds.yaml_writer import DocError, HarnessDoc, same_data_text
 
@@ -283,7 +287,28 @@ def _config_lines(folder: Path, kinds: Collection[str | None], old: str, new: st
                 continue
             for line in _config_hits(f.values().get(key), how, old, new):
                 out[f"{f.label} {key} {line}"] = None
+        for line in _types_lines(config, old, new):
+            out[line] = None
     return list(out)
+
+
+def _types_lines(config: Config, old: str, new: str) -> list[str]:
+    """The interface types of `config/types.json` with a line (`lines`, R71) that the wires
+    named `old` carry and the wires named `new` do not (E2E-S-07: after the rename,
+    link-line-missing appeared on the links of that type without a word). A line is matched as
+    the link check matches it (`hds.signal_names.carries_line`, with the naming of the project)."""
+    f = config.file("naming")
+    naming = naming_of(f.values() if f.usable else None)
+    out = []
+    for t in config.types.interface_types:
+        for line in t.lines:
+            if carries_line(line, old, naming) and not carries_line(line, new, naming):
+                which = "" if line == old else f", which {old} carries and {new} does not"
+                out.append(
+                    f"{TYPES_LABEL} interface type {t.key} lines name {line}{which}: change it "
+                    "there too, or the links of that type warn link-line-missing"
+                )
+    return out
 
 
 def _config_hits(value: object, how: str, old: str, new: str) -> list[str]:

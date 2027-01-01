@@ -731,7 +731,7 @@ class LibraryWindow(Dialog):
             if len(lines) > 3:
                 what += S.AND_N_MORE.format(n=len(lines) - 3)
             text = S.UPDATED_FROM_ENTRY.format(cid=cid, entry=plan[0][1].name, what=what)
-            if not lines:  # a merge where each library change is on a line changed here too
+            if not lines:  # a merge where each library change is in a section changed here too
                 text = S.MERGED_NOTHING.format(cid=cid, entry=plan[0][1].name)
             self.store.message.emit(S.UPDATED_FROM_LIBRARY.format(cid=cid))
             result = lines
