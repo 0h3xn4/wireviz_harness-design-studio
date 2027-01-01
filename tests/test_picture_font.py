@@ -5,9 +5,10 @@ PDF) draw every letter of a name, not an empty box (R217, PATHS-03 of the real-p
 
 Before the fix they drew with Pillow's own font, which holds ASCII only: `Prüfgerät`, `ß`, `µA`,
 `–`, `Č`, `Ω` came out as boxes on paper while the Workbench showed them. They draw with Inter now
-(`PICTURE_FONT`, package data of hds, SIL OFL 1.1). The invisible text layer of those PDFs stays
-Helvetica (WinAnsi); a line with a letter that Helvetica does not hold carries its whole text as
-ActualText, so that search and copy find `Č Ω`, not `? ?`.
+(`PICTURE_FONT`, package data of hds, SIL OFL 1.1). The invisible text layer of those PDFs is
+Inter too, embedded (VAL2-04; Helvetica before), so search and copy find `Č Ω`; a line with a
+character that Inter does not hold carries its whole text as ActualText, so that search and copy
+find it, not `?`.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from hds.block_outputs import PICTURE_FONT, pdf, png
+from hds.block_outputs import PICTURE_FONT, pdf, pdf_string, png
 from hds.block_outputs.base import _font
 from hds.blocks import FILE_NAME, load_blocks
 
@@ -73,21 +74,21 @@ def _utf16(text: str) -> bytes:
     return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
 
 
-def test_a_line_with_a_letter_beyond_helvetica_carries_its_text_as_actualtext() -> None:
-    diagram = replace(load_blocks(FLATSAT / FILE_NAME), title="Kabel Č Ω")
-    content = _contents(pdf(diagram, heading="Project Prüfstand"))
-    # umlauts are in WinAnsi: written as they are, with no ActualText
-    assert b"(Project Pr\xfcfstand" in content
+def test_a_line_with_a_character_beyond_inter_carries_its_text_as_actualtext() -> None:
+    diagram = replace(load_blocks(FLATSAT / FILE_NAME), title="Kabel Č Ω 中")
+    content = _contents(pdf(diagram, heading="Project Prüfstand Č Ω"))
+    # umlauts, Č and Ω are in the embedded font: written as they are, with no ActualText
+    assert pdf_string("Project Prüfstand Č Ω")[:-1] in content  # the start of the title line
     assert content.count(b"/ActualText") == 1
-    assert b"/Span << /ActualText " + _utf16("Kabel Č Ω") + b" >> BDC " in content
-    assert b"(Kabel ? ?) Tj EMC" in content
+    assert b"/Span << /ActualText " + _utf16("Kabel Č Ω 中") + b" >> BDC " in content
+    assert pdf_string("Kabel Č Ω ?") + b" Tj EMC" in content
     # a page of ASCII names has no marked content: its bytes are as before
     plain = _contents(pdf(load_blocks(FLATSAT / FILE_NAME), heading="Project flatsat"))
     assert b"BDC" not in plain and b"/ActualText" not in plain
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="poppler (pdftotext) is missing")
-def test_pdftotext_finds_the_letters_beyond_helvetica(tmp_path: Path) -> None:
+def test_pdftotext_finds_the_letters_beyond_windows_1252(tmp_path: Path) -> None:
     diagram = replace(load_blocks(FLATSAT / FILE_NAME), title="Prüfgerät Kabel Č Ω")
     path = tmp_path / "blocks.pdf"
     path.write_bytes(pdf(diagram, heading="Project Prüfstand Kabelbäume Č Ω"))

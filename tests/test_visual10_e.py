@@ -144,8 +144,10 @@ def _pdf_words(tmp_path: Path, data: bytes) -> str:
     for m in head.finditer(data):
         raw = data[m.end() : m.end() + int(m.group(1))]
         content = zlib.decompress(raw).decode("latin-1")
-        texts += re.findall(r"\(((?:[^()\\]|\\.)*)\) Tj", content)
-    return " ".join(t.replace("\\(", "(").replace("\\)", ")") for t in texts)
+        texts += [
+            bytes.fromhex(t).decode("utf-16-be") for t in re.findall(r"<([0-9A-F]*)> Tj", content)
+        ]
+    return " ".join(texts)
 
 
 # ---- VIS10-25 (D5) ----------------------------------------------------------------------------

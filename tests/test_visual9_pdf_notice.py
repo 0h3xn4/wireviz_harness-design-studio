@@ -18,7 +18,7 @@ import pytest
 from PIL import Image
 
 from hds import OUTPUT_NOTICE
-from hds.block_outputs import PDF_DPI, TEXT_LAYER, pdf_page
+from hds.block_outputs import PDF_DPI, TEXT_LAYER, pdf_page, pdf_string
 from hds.blocks import FILE_NAME, load_blocks
 from hds.harness_pdf import sheet_pdf
 from hds.print_sheet import MARGIN_MM, TitleFrame, pt
@@ -67,7 +67,7 @@ def _frame(**kw: object) -> TitleFrame:
 
 def _notice_y(pdf: Pdf, page: int) -> float:
     found = re.search(
-        rb"([\d.]+) Tf ([\d.]+) ([\d.]+) Td \(" + re.escape(OUTPUT_NOTICE.encode()) + rb"\) Tj",
+        rb"([\d.]+) Tf ([\d.]+) ([\d.]+) Td " + re.escape(pdf_string(OUTPUT_NOTICE)) + rb" Tj",
         pdf.content(page),
     )
     assert found is not None
