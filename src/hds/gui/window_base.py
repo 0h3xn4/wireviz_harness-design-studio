@@ -306,6 +306,11 @@ class Tabs(QTabWidget):
             fits = room >= box.width_for(True)
             if box.label.isVisibleTo(box) != fits:
                 box.label.setVisible(fits)
+                for w in (box, corner):  # the corner takes the new width of the box at once
+                    layout = w.layout()
+                    if layout is not None:
+                        layout.invalidate()
+                        layout.activate()
             if corner.isVisible() and corner.width() != corner.sizeHint().width():
                 # the tabs place the box again at its new width (the Inspector came back
                 # beside the start card and made the tabs narrower; the tools of the System

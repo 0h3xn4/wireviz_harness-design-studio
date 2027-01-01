@@ -289,11 +289,11 @@ class BlockCanvasView(BlockCanvasBase):
     def fit(self) -> None:
         """Show the diagram as it opens: its blocks, links and frames with the title above them
         (the title was cut at the top: VIS-04), not more than 100 % and, when they do not fit,
-        not less than `OPEN_FLOOR`, centred on them, with the scroll bars (VIS10-03: the whole
-        drawing opened at 53 % on a laptop, with 5 to 6 px names). The legend below the drawing
-        is left out: the Fit of the person shows it too (`fit_all`). A fit while the canvas is
-        hidden is done again when it shows, and as its size settles, until the person zooms,
-        clicks, scrolls or types on it (VIS3-10: it showed at 24 %)."""
+        not less than `OPEN_FLOOR`, from their top left corner, with the scroll bars (VIS10-03:
+        the whole drawing opened at 53 % on a laptop, with 5 to 6 px names). The legend below
+        the drawing is left out: the Fit of the person shows it too (`fit_all`). A fit while the
+        canvas is hidden is done again when it shows, and as its size settles, until the person
+        zooms, clicks, scrolls or types on it (VIS3-10: it showed at 24 %)."""
         self._fit_floor = True
         if not self.isVisible():
             self._fit_on_show = True
@@ -343,7 +343,20 @@ class BlockCanvasView(BlockCanvasBase):
             self.resetTransform()
             if zoom < 1.0:
                 self.scale(OPEN_FLOOR, OPEN_FLOOR)
-            self.centerOn(rect.center())
+            self.centerOn(self._start_point(rect))
+
+    def _start_point(self, rect: QRectF) -> QPointF:
+        """The centre of the view on `rect` at the zoom now: its centre where it fits, else
+        its top and left edge in view, so that the title shows and the reading starts where the
+        drawing starts (VIS-04: a cut title)."""
+        seen = self.mapToScene(self.viewport().rect()).boundingRect()
+        margin = 20.0
+        x, y = rect.center().x(), rect.center().y()
+        if rect.width() + 2 * margin > seen.width():
+            x = rect.left() - margin + seen.width() / 2
+        if rect.height() + 2 * margin > seen.height():
+            y = rect.top() - margin + seen.height() / 2
+        return QPointF(x, y)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

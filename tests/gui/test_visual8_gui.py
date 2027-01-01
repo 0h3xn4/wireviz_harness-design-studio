@@ -108,8 +108,8 @@ def test_the_state_line_keeps_the_failed_tests_and_the_problems_at_the_start_wid
     label = editor.counts
     shown = label.shown_text()
     assert "…" not in shown, shown
-    assert re.search(r"Tests: [1-9]\d* failed, \d+ passed", shown), shown
-    assert re.search(r"\d+ errors?, \d+ warnings?", shown), shown
+    assert re.search(r"tests failed [1-9]\d*, passed \d+ of \d+", shown), shown
+    assert re.search(r"\d+ errors? · \d+ warnings?", shown), shown
     assert shown.startswith(S.SYS_STATE_SAVED), shown
     assert editor.highlight_text() in label.text()  # gives way first, but stays in the text
     assert label.text() in label.toolTip()

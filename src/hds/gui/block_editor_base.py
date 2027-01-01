@@ -662,10 +662,7 @@ class EditorBase(QWidget):
             self.title.setToolTip(str(self.folder))
             head.set_head_line(self, head.head_parts(self))
             self._mark_highlight()
-            more = S.SYS_STATE_TIP.format(path=self.path)
-            status = head.status_whole(self)  # open, started, with a problem (VIS10-19)
-            if status:
-                more += "\n" + S.SYS_STATUS_TIP.format(status=status)
+            more = S.SYS_STATE_TIP.format(path=self.path) + head.status_tip(self)
             if self.tests_line:  # whole, with the plans that are not counted (VIS8-01)
                 more += "\n" + self.tests_line + "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():

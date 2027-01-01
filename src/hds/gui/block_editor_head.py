@@ -264,6 +264,13 @@ def status_whole(e: EditorBase) -> str | None:
     return S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
 
 
+def status_tip(e: EditorBase) -> str:
+    """The line of the tooltip of the head with the whole status (`status_whole`: open,
+    started, with a problem, VIS10-19), after a line break; "" without a status."""
+    status = status_whole(e)
+    return "\n" + S.SYS_STATUS_TIP.format(status=status) if status else ""
+
+
 def _status_counts(e: EditorBase) -> tuple[int, int, int, int] | None:
     """(done, open, started, with a problem) of the links that Show shows; None as
     `status_text`."""
