@@ -39,7 +39,9 @@ def plan(tmp_path: Path) -> Path:
 
 def test_the_flatsat_team_ranks_apart_one_type_plugs_fewest() -> None:
     team = read_team_goals(FLATSAT / "config")
-    assert team == TeamGoals(("apart", "one-type", "plugs", "fewest"), 4)
+    assert team is not None
+    assert (team.goals, team.max_plugs) == (("apart", "one-type", "plugs", "fewest"), 4)
+    assert dict(team.sources).keys() == {"goals", "max_plugs"}  # REC-22: the example holds them
     assert read_team_goals(None) is None
 
 

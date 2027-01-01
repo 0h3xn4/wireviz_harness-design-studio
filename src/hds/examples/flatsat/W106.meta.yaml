@@ -83,9 +83,9 @@ pins:
     '5': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20P, function: Signal ground}
 wires:
   C1:
-    '1': {part_id: FS-STP24, label: W106-C1-1, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
-    '2': {part_id: FS-STP24, label: W106-C1-2, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
-    '3': {part_id: FS-STP24, label: W106-C1-3, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}
-    '4': {part_id: FS-STP24, label: W106-C1-4, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}
-    '5': {part_id: FS-STP24, label: W106-C1-5, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0}
+    '1': {part_id: FS-STP24, label: W106-C1-1, emc_class: DATA, strip_a_mm: 4, strip_b_mm: 4, twisted_group: TP1}
+    '2': {part_id: FS-STP24, label: W106-C1-2, emc_class: DATA, strip_a_mm: 4, strip_b_mm: 4, twisted_group: TP1}
+    '3': {part_id: FS-STP24, label: W106-C1-3, emc_class: DATA, strip_a_mm: 4, strip_b_mm: 4, twisted_group: TP2}
+    '4': {part_id: FS-STP24, label: W106-C1-4, emc_class: DATA, strip_a_mm: 4, strip_b_mm: 4, twisted_group: TP2}
+    '5': {part_id: FS-STP24, label: W106-C1-5, emc_class: DATA, strip_a_mm: 4, strip_b_mm: 4}
     s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360}

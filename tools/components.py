@@ -740,6 +740,10 @@ IO: dict[str, tuple[str, str]] = {
         "The document, an ICD wire list or a KiCad netlist",
         "The differences in the window",
     ),
+    "hds.gui.compare_dialog": (
+        "The document, another file of the harness and its sidecar",
+        "The differences in the window (File > Compare with file…)",
+    ),
     "hds.gui.export_dialog": ("The document, the output folder", "Exported files"),
     "hds.gui.pdf_option": (
         "The remembered choice (QSettings)",
@@ -772,6 +776,18 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.config_dialog": (
         "The config folder, a parts list",
         "Config files, the merged parts list",
+    ),
+    "hds.gui.config_parts_view": (
+        "The result of a parts import, parts.json, the connectors that no family matches",
+        "The import summary, the parts library line, the Add MPNs to families window",
+    ),
+    "hds.gui.config_value_editor": (
+        "The value of a key of the config files and its JSON Schema",
+        "The value as rows or as JSON, given back to the Config window to set",
+    ),
+    "hds.gui.part_list_dialog": (
+        "parts.json of the config folder",
+        "One part added, changed or removed in parts.json, with its source",
     ),
     "hds.gui.edit_dialogs": (
         "The document, the selection, the examples",
@@ -949,6 +965,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.harness_arrange": (
         "The document in the editor, the size of each block",
         "The place of each block of the Harness tab: near end left, joints middle, far end right",
+    ),
+    "hds.gui.empty_cables": (
+        "The cables that moved wires left, the document",
+        "The question whether to remove a cable left without wires; its removal in one undo step",
     ),
     "hds.gui.icons": ("The theme", "Icons"),
     "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),

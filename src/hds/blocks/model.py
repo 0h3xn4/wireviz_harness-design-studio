@@ -5,11 +5,13 @@ diagram, and the check."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import replace
 
 from hds.blocks.base import (
     FORMAT,
+    ID_PATTERN,
     LINE_STYLES,
     SEVERITIES,
     STRAIGHT,
@@ -185,6 +187,38 @@ class Diagram(_Structure):
             raise BlocksError(f"{interface.id}: the diagram has no interface of that id.")
         ifs = tuple(interface if i.id == interface.id else i for i in self.interfaces)
         return replace(self, interfaces=ifs)
+
+    def set_interface_id(self, old: str, new: str) -> Diagram:
+        """The diagram with the interface `old` under the id `new` (REC-09: the ids of an ICD
+        kept after a redraw, a typo corrected); the redundant pairs that name it follow. `new`
+        is checked as the file checks an id and is refused when another interface has it (or a
+        block or a subsystem has it as its name: a removal by id would not know which)."""
+        me = self.interface(old)
+        if me is None:
+            raise BlocksError(f"{old}: the diagram has no interface of that id.")
+        iid = new.strip()
+        if iid == old:
+            return self
+        if not re.fullmatch(ID_PATTERN, iid):
+            raise BlocksError(
+                f"{iid or '(empty)'}: give an id of letters, digits, '-', '_', '.' and ':', such "
+                "as IF-1."
+            )
+        other = self.interface(iid)
+        if other is not None:
+            raise BlocksError(
+                f"{iid} is the id of the link {other.from_block} - {other.to_block}; give "
+                "another id."
+            )
+        if iid in self.names():
+            raise BlocksError(f"{iid} is the name of a block or a subsystem; give another id.")
+
+        def moved(i: Interface) -> Interface:
+            if i.id == old:
+                i = replace(i, id=iid)
+            return replace(i, redundant_with=iid) if i.redundant_with == old else i
+
+        return replace(self, interfaces=tuple(moved(i) for i in self.interfaces))
 
     def rename(self, old: str, new: str) -> Diagram:
         """Rename a block or a subsystem; its interfaces and what it holds follow."""

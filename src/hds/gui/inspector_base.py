@@ -25,23 +25,35 @@ from PySide6.QtWidgets import (
 )
 
 from hds.blocks import Diagram
-from hds.gui import metadata
+from hds.gui import empty_cables, metadata
 from hds.gui import strings as S
 from hds.gui.a11y import text_changed
 from hds.gui.cell_table import CellTable
-from hds.gui.commands import DocStore, cable_field_message, conn_id, length_text, split_id, wire_id
+from hds.gui.commands import (
+    DocStore,
+    cable_field_message,
+    cable_id,
+    conn_id,
+    length_text,
+    split_id,
+    wire_id,
+)
 from hds.gui.dialogs import part_details
 from hds.gui.harness_fields import HarnessFieldRows
 from hds.gui.icons import icon
 from hds.gui.inspector_fields import (
     _EDITS,
+    ADD_TYPE,
+    BODY_KEYS,
     CABLE_KEYS,
+    CABLE_TEXT_KEYS,
     FIELD_TIPS,
     HARNESS_KEYS,
     METADATA_KEYS,
     MIXED,
     PART_KEYS,
     TRUE_WORDS,
+    TYPE_SECTIONS,
     Field,
     _text,
     became_list,
@@ -56,7 +68,7 @@ from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme
 from hds.meta import FieldValue, MetaError, field_value, interface_value, with_field_value
 from hds.vocabulary import SHIPPED, Types
-from hds.yaml_writer import ACCESSORY_KEYS, DocError, HarnessDoc
+from hds.yaml_writer import ACCESSORY_KEYS, BOM_ITEM_KEYS, DocError, HarnessDoc
 
 if TYPE_CHECKING:
     from hds.gui.pin_table import PinTablePanel
@@ -139,6 +151,9 @@ class InspectorBase(QWidget):
     diagram_requested = Signal(list)  # Show in block diagram: the interface ids to select
     connector_renamed = Signal(str, str)  # a connector got a new name: old, new (R43)
     canvas_requested = Signal()  # Esc in a field: back to the canvas (R109)
+    # "Add… (Types of the project)" in Termination or Harness kind: the section of the Types
+    # window to open (REC-17)
+    types_requested = Signal(str)
     # a field began or stopped holding a refused text: the window title marks it unsaved (R158)
     refusals_changed = Signal()
     # True while a connector is renamed: the document first drops the old name from the
@@ -173,8 +188,10 @@ class InspectorBase(QWidget):
         self.logo_note: QLabel | None = None  # the logo file beside the buttons (VIS6-16)
         self.hash_button: QPushButton | None = None
         self.pigtail_button: QPushButton | None = None  # Apply pigtail colours (R94)
-        self._part_list: dict[str, dict[str, Any]] = {}
-        self.part_note: QLabel | None = None
+        # the parts that each part picker lists (field key -> parts: Part, Shield part), and the
+        # note under each picker that says what the chosen part is
+        self._part_lists: dict[str, dict[str, dict[str, Any]]] = {}
+        self.part_notes: dict[str, QLabel] = {}
         self.cable_button: QPushButton | None = None
         self.pin_button: QPushButton | None = None
         # Add input and Add output of a solder joint (R96)
@@ -186,6 +203,7 @@ class InspectorBase(QWidget):
         self.harness_rows: HarnessFieldRows | None = None  # the own fields of the harness (R74)
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
         self.accessories: CellTable | None = None  # of the selected connector or cable
+        self.bom_items: CellTable | None = None  # the parts list lines of the harness (REC-12)
         self._accessory_target: tuple[str, str] = ("", "")  # (part, name)
         self.editors: dict[str, QLineEdit | QComboBox | QCheckBox] = {}
         self._fields: dict[str, Field] = {}
@@ -225,6 +243,11 @@ class InspectorBase(QWidget):
         bar = self.scroll_area.verticalScrollBar().sizeHint().width()
         need = host.minimumSizeHint().width() + m.left() + m.right() + bar
         return QSize(max(hint.width(), need + 2 * self.scroll_area.frameWidth()), hint.height())
+
+    @property
+    def part_note(self) -> QLabel | None:
+        """The note under the Part field: what the chosen part of parts.json is."""
+        return self.part_notes.get("part_id")
 
     # ---- what is selected -------------------------------------------------------------------
     def _read_selection(self) -> tuple[str, list[tuple[str, ...]]]:
@@ -345,6 +368,13 @@ class InspectorBase(QWidget):
         self.accessories.cells.set_rows([*rows, []])
         self.accessories.updateGeometry()
 
+    def _show_bom_items(self) -> None:
+        if self.bom_items is None:
+            return
+        rows = [[_text(a.get(k)) for k in BOM_ITEM_KEYS] for a in self.store.doc.bom_items()]
+        self.bom_items.cells.set_rows([*rows, []])
+        self.bom_items.updateGeometry()
+
     def _show_tables(self) -> None:
         for item, table in self.tables.items():
             table.cells.set_rows([*metadata.table_rows(self.store.doc, item), []])
@@ -405,6 +435,7 @@ class InspectorBase(QWidget):
                             "subtype": c.get("subtype"),
                             "connector_notes": c.get("notes"),
                         }
+                        | {k: c.get(w) for k, w in BODY_KEYS.items()}
                         | {k: c.get(w) for k, w in PART_KEYS.items()}
                         | doc.meta.connector(t[1]).to_dict()
                         | splice
@@ -419,10 +450,17 @@ class InspectorBase(QWidget):
                     out.append({"cable": t[1]} | values)
                 elif t[0] == "cable":
                     c = doc.cables[t[1]]
+                    shield = doc.meta.wire(t[1], "s")
                     out.append(
-                        {"cable_type": c.get("type"), "shield": S.YES if c.get("shield") else S.NO}
-                        | {k: c.get(w) for k, w in PART_KEYS.items()}
-                        | doc.meta.wire(t[1], "s").to_dict()
+                        {
+                            "cable_id": t[1],
+                            "cable_type": c.get("type"),
+                            "shield": S.YES if c.get("shield") else S.NO,
+                            "shield_part_id": shield.part_id,
+                        }
+                        | {k: c.get(w) for k, w in (PART_KEYS | BODY_KEYS).items()}
+                        | {k: c.get(w) for k, w in CABLE_TEXT_KEYS.items()}
+                        | {k: v for k, v in shield.to_dict().items() if k != "part_id"}
                     )
                 elif t[0] == "harness":
                     values = doc.meta.harness.to_dict()
@@ -457,11 +495,7 @@ class InspectorBase(QWidget):
                     editor.setEditText(text)
                 editor.setToolTip(MIXED if mixed else "")
             elif isinstance(editor, QComboBox):
-                index = editor.findData(text)
-                if index < 0 and text and not mixed:  # a value of the file that is not a choice
-                    editor.addItem(text, text)
-                    index = editor.count() - 1
-                editor.setCurrentIndex(max(index, 0))
+                _show_choice(editor, text, mixed)
                 editor.setToolTip(MIXED if mixed else FIELD_TIPS.get(key, ""))
             elif key in self.refused:  # the refused text stays in its field (HF8-30)
                 kept = self.refused[key][0]
@@ -482,6 +516,7 @@ class InspectorBase(QWidget):
         if self.logo_note is not None:
             self.logo_note.setText(metadata.logo_note(self.store.doc))
         self._show_tables()
+        self._show_bom_items()
         self._show_accessories()
         self._show_harness_fields()
         if self.face_panel is not None:
@@ -545,12 +580,12 @@ class InspectorBase(QWidget):
             line.setToolTip(S.AUTO_ROLE_TIP if role else FIELD_TIPS.get("role", ""))
 
     def _show_part(self, values: list[dict[str, Any]]) -> None:
-        if self.part_note is None:
-            return
-        ids = {str(v.get("part_id") or "") for v in values}
-        pid = next(iter(ids)) if len(ids) == 1 else ""
-        self.part_note.setText(part_details(pid, self._part_list.get(pid)) if pid else "")
-        self.part_note.setVisible(bool(pid))
+        for key, note in self.part_notes.items():
+            ids = {str(v.get(key) or "") for v in values}
+            pid = next(iter(ids)) if len(ids) == 1 else ""
+            listed = self._part_lists.get(key, {})
+            note.setText(part_details(pid, listed.get(pid)) if pid else "")
+            note.setVisible(bool(pid))
 
     # ---- refused values (HF8-30) -------------------------------------------------------------
     def _keep_refusals(self) -> None:
@@ -651,6 +686,12 @@ class InspectorBase(QWidget):
 
     def _commit_choice(self, key: str) -> None:
         editor = self.editors.get(key)
+        if isinstance(editor, QComboBox) and editor.currentData() == ADD_TYPE:
+            self.refresh()  # no value: the field shows its value again (REC-17)
+            section = TYPE_SECTIONS[key]
+            self.store.message.emit(S.ADD_TYPE_OPENED.format(what=S.ADD_TYPE_WHAT[section]))
+            self.types_requested.emit(section)
+            return
         if isinstance(editor, QComboBox):  # the first entry is "not given" (or an auto value)
             value = editor.currentData()
             self.set_value(key, "" if editor.currentIndex() <= 0 else str(value or ""))
@@ -716,7 +757,8 @@ class InspectorBase(QWidget):
         cables = sorted({t[1] for t in targets}) if kind == "wire" else []
         names_before = self._names_before(kind, key)
         renaming = kind == "conn" and key == "id"
-        self._renaming = renaming
+        # a cable rename selects the cable under its new name next (REC-11)
+        self._renaming = renaming or (kind == "cable" and key == "cable_id")
         # the pin table follows the new name at once: it shows the same rows, and the fields of
         # the new name show it again (R232: made again, 0.1 s for a connector of 1,244 pins)
         pins = self.pin_panel if renaming else None
@@ -733,24 +775,38 @@ class InspectorBase(QWidget):
                 pins.cid = targets[0][1]  # refused: the old name stays
                 pins.refresh()
         ok = result is not None  # refused: `_apply_value` said why and showed the values again
-        if ok and renaming and not self._renamed_in_place(text.strip()):
-            new_id = conn_id(text.strip())
-            if self.store.selection == [new_id]:
-                self.rebuild()  # the selection did not change: show the new values
-            else:
-                self.store.select([new_id])
-        elif ok and kind == "wire" and key == "cable" and isinstance(result, list):
-            self.store.select(result)
-        elif ok and kind == "wire" and key in CABLE_KEYS:  # say that the other wires changed too
-            notes = [cable_field_message(self.store.doc, c, key) for c in cables]
-            if any(notes):
-                self.store.message.emit(" ".join(n for n in notes if n))
+        if ok:
+            self._after_value(kind, key, text, result, cables)
         if ok and self._focused_key() != focus_key:
             self._restore_focus(focus_key)
         self._report_rename(ok, kind, key, targets, text)
         if ok:
             self._say_split(names_before, text)
         return ok
+
+    def _after_value(
+        self, kind: str, key: str, text: str, result: object, cables: list[str]
+    ) -> None:
+        """What follows a value that was taken: a renamed connector or cable is selected under
+        its new name, moved wires are selected (and a cable they left empty is offered for
+        removal, REC-11), and a gauge or length of a cable says which other wires changed."""
+        if kind == "conn" and key == "id" and not self._renamed_in_place(text.strip()):
+            self._select_renamed(conn_id(text.strip()))
+        elif kind == "cable" and key == "cable_id":
+            self._select_renamed(cable_id(text.strip()))
+        elif kind == "wire" and key == "cable" and isinstance(result, list):
+            self.store.select(result)
+            empty_cables.offer_removal(self.store, self, cables)
+        elif kind == "wire" and key in CABLE_KEYS:  # say that the other wires changed too
+            notes = [cable_field_message(self.store.doc, c, key) for c in cables]
+            if any(notes):
+                self.store.message.emit(" ".join(n for n in notes if n))
+
+    def _select_renamed(self, new_id: str) -> None:
+        if self.store.selection == [new_id]:
+            self.rebuild()  # the selection did not change: show the new values
+        else:
+            self.store.select([new_id])
 
     def _names_before(self, kind: str, key: str) -> list[Any]:
         """The interface names of the connectors before an edit of their Interface field."""
@@ -819,6 +875,17 @@ class InspectorBase(QWidget):
             self.connector_renamed.emit(targets[0][1], text.strip())
 
 
+def _show_choice(box: QComboBox, text: str, mixed: bool) -> None:
+    """Show the value `text` in the choice box `box` (the first entry when mixed or empty). A
+    value of the file that is not a choice is added, before "Add…", which stays last (REC-17)."""
+    index = box.findData(text)
+    if index < 0 and text and not mixed:
+        at = box.findData(ADD_TYPE)
+        index = at if at >= 0 else box.count()
+        box.insertItem(index, text, text)
+    box.setCurrentIndex(max(index, 0))
+
+
 #: the fields whose choices come from config/types.json (UPG-09)
 TYPE_CHOICE_KEYS = frozenset({"harness_kind", "termination", "splice_termination", "pigtail"})
 
@@ -826,7 +893,7 @@ TYPE_CHOICE_KEYS = frozenset({"harness_kind", "termination", "splice_termination
 def _undo_text(kind: str, key: str, targets: list[tuple[str, ...]], text: str) -> str:
     """The text of the undo step that sets field `key` of `targets` (of kind `kind`)."""
     cables = sorted({t[1] for t in targets}) if kind == "wire" else []
-    if kind == "conn" and key == "id":
+    if kind in ("conn", "cable") and key in ("id", "cable_id"):
         return S.UNDO_RENAME.format(old=targets[0][1], new=text.strip())
     if kind == "wire" and key in CABLE_KEYS and len(cables) == 1:
         return S.UNDO_SET_CABLE_FIELD.format(field=label_of(key).lower(), cable=cables[0])

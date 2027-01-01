@@ -208,6 +208,10 @@ class Properties(QWidget):
         page, form = self._page()
         self.if_name = QLineEdit()
         form.addRow(S.BLK_NAME, self.if_name)
+        self.if_id = QLineEdit()  # the id can be given and corrected (REC-09)
+        self.if_id.setObjectName("block_link_id")
+        self.if_id.setToolTip(S.BLK_LINK_ID_TIP)
+        form.addRow(S.BLK_LINK_ID, self.if_id)
         self.if_type = TypeBox()
         self.if_type.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.if_type.setToolTip(S.BLK_TYPE_TIP)
@@ -278,6 +282,7 @@ class Properties(QWidget):
         self.sub_notes.editingFinished.connect(self._subsystem)
         self.sub_folded.toggled.connect(self._fold)
         self.if_name.editingFinished.connect(self._interface)
+        self.if_id.editingFinished.connect(self._link_id)
         self.if_type.activated.connect(lambda _i: self._interface())
         self.if_redundant.activated.connect(lambda _i: self._redundant())
         self.if_reqs.editingFinished.connect(self._interface)
@@ -415,6 +420,7 @@ class Properties(QWidget):
         elif kind == "interface" and iface is not None:
             self.ends.setText(S.BLK_FROM_TO_TEXT.format(a=iface.from_block, b=iface.to_block))
             self.if_name.setText(iface.name or "")
+            self.if_id.setText(iface.id)
             self._set_choices(
                 self.if_type,
                 [(type_text(t), t.key) for t in d.types.offered_interface_types([iface.type])],
@@ -681,6 +687,17 @@ class Properties(QWidget):
                 old, typ = types.interface_type(iface.type), types.interface_type(new.type)
                 self._say_type(iface.id, type_text(old), type_text(typ))
             self._note_unknown(iface.reqs, reqs, iface.id)
+
+    def _link_id(self) -> None:
+        """The ID of the link changed (REC-09): the diagram and, when the person says so, the
+        sidecars that name the old id (`BlockEditor.set_link_id`)."""
+        key = self.key()
+        iface = None if key is None else self.diagram.interface(name_of(key))
+        if key is None or iface is None or self._filling:
+            return
+        new = self.if_id.text().strip()
+        if new != iface.id:
+            self.editor.set_link_id(iface.id, new)
 
     def _redundant(self) -> None:
         """Redundant with changed (R72): the link is paired with the chosen link only (its other

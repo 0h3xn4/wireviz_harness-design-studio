@@ -55,7 +55,8 @@ START_EXAMPLE_TIP: Final = (
 START_HELP: Final = "User manual"
 START_HIDE_LEARN: Final = "Hide"
 START_HIDE_LEARN_TIP: Final = (
-    "Hide this row. Open example… stays in the File menu, User manual in the Help menu."
+    "Hide this row. Open example… stays in the File menu, User manual in the Help menu; Help > "
+    "Example and manual on the start card shows the row again."
 )
 START_BLOCKS_TIP: Final = (
     "Choose a project folder: its block diagram (devices, subsystems and their links) shows on "
@@ -258,6 +259,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "What changed in the project since a Git tag: harnesses, sidecars, the block diagram "
         "and the change register rows added",
     ),
+    "compare_file": (
+        "Compare with file…",
+        "Compare the open harness with another file of it, such as a copy that came back from "
+        "the cable maker: what was added, removed or changed; changes nothing",
+    ),
     "project_report": (
         "Project report…",
         "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
@@ -305,7 +311,8 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "group_cable": ("Group into one cable", "Move the selected wires into one new cable"),
     "group_bundle": (
         "Group into a bundle",
-        "Move the selected wires into one new bundle (WireViz category: bundle)",
+        "Move the selected wires into one new bundle (WireViz category: bundle); one wire that "
+        "is a cable of its own becomes a one-wire bundle",
     ),
     "ungroup_cable": ("Ungroup cable", "Give each wire of the selected cable a cable of its own"),
     "find": ("Find…", "Find a connector, pin, cable or wire"),
@@ -366,6 +373,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Open the user manual at the part about the tab or window you are in (F1 in any window)",
     ),
     "about": ("About", ""),
+    "learn_row": (
+        "Example and manual on the start card",
+        "Show the row Open example… and User manual on the start card, or hide it (Hide there)",
+    ),
     "import_tool": (
         "Harness from the tool format…",
         "Import a harness file of the tool format (pinlevel, pinfunction, templates) as a new "
@@ -980,7 +991,13 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "bom_pn": "BOM part number",
     "bom_manufacturer": "BOM manufacturer",
     "bom_mpn": "BOM manufacturer part number",
+    "bom_supplier": "BOM supplier",
+    "bom_spn": "BOM supplier part number",
+    "body_colour": "Colour",
+    "cable_id": "Name",
     "cable_type": "Type",
+    "cable_notes": "Notes",
+    "shield_part_id": "Shield part",
     "template_name": "Template",
     "template_sheetsize": "Sheet size",
     "harness_kind": "Harness kind",
@@ -1090,8 +1107,8 @@ LOGO_NOT_PICTURE: Final = "{name} is no picture file ({kinds})."
 LOGO_TAKEN: Final = "{src} is another picture already. Rename the file first."
 BOM_PART_TIP: Final = (
     "The part data that WireViz prints in the drawing and the BOM (WireViz pn, manufacturer, "
-    "mpn). For a bundle, give one value for each wire with a comma between them. The Part "
-    "field is the part of config/parts.json that the rules read."
+    "mpn, supplier, spn). For a bundle, give one value for each wire with a comma between them. "
+    "The Part field is the part of config/parts.json that the rules read."
 )
 CABLE_TYPE_TIP: Final = "The type of the cable that WireViz prints, such as Shielded twisted pair"
 NOT_SET: Final = "not set"  # the empty choice of the harness kind and of a splice termination
@@ -1551,6 +1568,32 @@ SELECT_A_FINDING: Final = (
 TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
 
 # Check against ICD (Design menu, `hds.verify_icd`: the logic of `verify --against`)
+# File > Compare with file… (REC-19, `hds.diff`: the logic of `diff OLD NEW`)
+COMPARE_TITLE: Final = "Compare with file"
+COMPARE_CHOOSE: Final = "Choose the harness file to compare with"
+COMPARE_FILTER: Final = "WireViz harness (*.yml *.yaml)"
+COMPARE_COLUMNS: Final = ("Kind", "Name", "Change", "Fields")
+COMPARE_DIFFERENCES: Final = "Differences"
+COMPARE_FILE: Final = "Compared with: {path}"
+COMPARE_NO_FILE: Final = 'Compared with: nothing yet. Click "Choose file…".'
+COMPARE_CHOOSE_BUTTON: Final = "Choose file…"
+COMPARE_AGAIN: Final = "Compare again"
+COMPARE_COPY_TIP: Final = "Copy the report as text, as the command diff prints it"
+COMPARE_SHOW_TIP: Final = "Select the connector, pin, cable or wire of the row on the canvas"
+COMPARE_STORES_NOTHING: Final = (
+    "The open harness, with its unsaved changes, against the other file and its sidecar. "
+    "Added: only in the other file; removed: only in the open harness. Nothing is written."
+)
+COMPARE_EQUAL: Final = "{name} and the other file are the same: no difference."
+COMPARE_DIFFERENT: Final = (
+    "{name} against the other file: {added} added, {removed} removed, {changed} changed."
+)
+COMPARE_CHANGE: Final = {"added": "added", "removed": "removed", "changed": "changed"}
+COMPARE_CANNOT_RUN: Final = "The comparison cannot run: {error}"
+COMPARE_SELECT: Final = 'Select a row and click "Show" to see it on the canvas.'
+COMPARE_NOTHING_TO_SHOW: Final = (
+    "It is not in the open harness or not on the canvas, so there is nothing to show."
+)
 ICD_TITLE: Final = "Check against ICD"
 ICD_CHOOSE: Final = "Choose the ICD wire list or KiCad netlist"
 ICD_FILTER: Final = (
@@ -1846,9 +1889,70 @@ CONFIG_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the folde
 )
 CONFIG_FOLDER: Final = "Config folder"
 CONFIG_FOLDER_HELP: Final = (
-    "The tool does not invent values: a rule without them is not checked. To give one harness "
-    "kind its own files, choose the folder kinds/<KIND> in the config folder."
+    "The tool does not invent values: a rule without them is not checked. The config folder is "
+    "the folder config next to the harnesses; to give one harness kind its own values, choose "
+    "the kind under For harness kind."
 )
+# REC-01/02: the kind whose own files a value goes into (config/kinds/<KIND>/), chosen from the
+# kinds of the project, not typed as a folder
+CONFIG_KIND: Final = "For harness kind"
+CONFIG_KIND_ALL: Final = "All harnesses"
+CONFIG_KIND_OWN: Final = "{kind} (has its own files)"
+CONFIG_KIND_HELP: Final = (
+    "All harnesses: the values go into the config folder. A kind: they go into kinds/<KIND> of "
+    "the config folder and apply only to the harnesses of that kind, in place of the file of the "
+    "same name. A new kind is made in Design > Types of the project… first."
+)
+CONFIG_KIND_CHOSEN: Final = (
+    "{folder} is the folder of the harness kind {kind}: the window shows the config folder and "
+    "the kind {kind} instead."
+)
+CONFIG_KIND_LIBRARY: Final = (
+    "library.json is not a file of a kind: choose All harnesses for the library keys."
+)
+CONFIG_KIND_REMOVED: Final = "Removes {file}: no value is left in it."
+# REC-03: the first config folder of a project
+CONFIG_PROPOSED: Final = (
+    "No config folder is in use: the window proposes {folder}, the folder config next to the "
+    "harnesses. It is made with the first value you set, and the rules use it at once."
+)
+CONFIG_PLACE_TITLE: Final = "Write the config here?"
+CONFIG_PLACE_TEXT: Final = (
+    "The Workbench finds a config folder by itself only when it is named config and lies next "
+    "to the harnesses. {folder} is the project folder itself, so its values are not read when "
+    "a harness opens again."
+)
+CONFIG_PLACE_HARNESSES: Final = (
+    "The Workbench finds a config folder by itself only when it is named config and lies next "
+    "to the harnesses. {folder} holds harness files itself, so its values are not read when a "
+    "harness opens again, and the config files mix with the harnesses."
+)
+CONFIG_PLACE_PROPOSE: Final = "Use {folder}"
+CONFIG_PLACE_HERE: Final = "Write here anyway"
+# REC-08: a structured value edited in a table, not typed as one line of JSON
+VALUE_EDIT: Final = "Edit…"
+VALUE_EDIT_TIP: Final = (
+    "Edit this value in a table (a list, pairs or a mapping) or as JSON on several lines, then Set"
+)
+VALUE_EDIT_TITLE: Final = "Edit {key}"
+VALUE_EDIT_TEXT: Final = "One row for each entry. {what}"
+VALUE_EDIT_JSON_TEXT: Final = "The value as JSON, on as many lines as you like. {what}"
+VALUE_EDIT_ADD: Final = "Add row"
+VALUE_EDIT_REMOVE: Final = "Remove row"
+VALUE_EDIT_SET: Final = "Set…"
+VALUE_EDIT_TABLE: Final = "Entries of {key}"
+VALUE_EDIT_COLUMNS: Final = {
+    "list": ("Entry",),
+    "pairs": ("First", "Second"),
+    "map": ("Name", "Value"),
+    "map_list": ("Name", "Values, separated by commas"),
+}
+VALUE_EDIT_JSON: Final = "Value as JSON"
+VALUE_EDIT_JSON_ERROR: Final = "Not JSON yet: {error}, line {line}, column {column}."
+VALUE_EDIT_NUMBER: Final = "Row {row}: {text!r} is not a number."
+VALUE_EDIT_HALF: Final = "Row {row}: give both cells, or remove the row."
+VALUE_EDIT_EMPTY: Final = "Add at least one row, or use Unset to remove the key."
+VALUE_EDIT_TWICE: Final = "Row {row}: {name!r} is in the table twice."
 USE_FOLDER: Final = "Use folder"
 WRITE_PROFILE: Final = "Write profile"
 WRITE_PROFILE_TIP: Final = (
@@ -1861,6 +1965,69 @@ PROFILE_TIP: Final = (
     "workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
+# REC-06: one part of parts.json added, changed or removed in the Workbench (Parts list…)
+PARTS_LIST: Final = "Parts list…"
+PARTS_LIST_TIP: Final = (
+    "Add, change or remove one part of parts.json here, without a list made in another program"
+)
+PARTLIST_TITLE: Final = "Parts list"
+PARTLIST_TEXT: Final = "The parts of parts.json: choose a row to change it, or New part."
+PARTLIST_HOW: Final = (
+    "Save part… writes the part of the form, Remove part… removes it; each asks first and names "
+    "the file. An empty field is left out: nothing is filled in. Import parts… of the Config "
+    "window still reads a whole list."
+)
+PARTLIST_FILE: Final = "{file}: {n} part(s)."
+PARTLIST_UNREADABLE: Final = "parts.json cannot be read: {error}"
+PARTLIST_TABLE: Final = "Parts of parts.json"
+PARTLIST_COLUMNS: Final = (
+    "Part ID", "Category", "Part number", "Manufacturer", "Description", "Approval",
+)  # fmt: skip
+PARTLIST_ID: Final = "Part ID"
+PARTLIST_ID_PLACEHOLDER: Final = "The team's own number, for example EX-CON-01"
+PARTLIST_FIELDS: Final = {
+    "category": "Category",
+    "manufacturer": "Manufacturer",
+    "part_number": "Part number",
+    "description": "Description",
+    "specification": "Specification",
+    "approval": "Approval",
+    "mates_with": "Mates with",
+    "link": "Link",
+    "crimp_tool": "Crimp tool",
+    "mass_g": "Mass (g per piece)",
+    "mass_g_per_m": "Mass (g per metre)",
+    "plan_no": "Plan No. (cable type number of the plan)",
+    "unverified": "Unverified (example data, not checked against the data sheet)",
+    "generic": "Generic (a default of the materials list, to be replaced)",
+}
+PARTLIST_APPROVAL_HELP: Final = (
+    "The approval status as your approved parts list states it; only approved counts as "
+    "approved for the rules. The tool never fills it in."
+)
+PARTLIST_RATING: Final = "Rating: {rating}"
+PARTLIST_RATING_HELP: Final = "The rating {key} of the data sheet, a number; empty: not given."
+PARTLIST_NEW: Final = "New part"
+PARTLIST_SAVE: Final = "Save part…"
+PARTLIST_REMOVE: Final = "Remove part…"
+PARTLIST_NO_ID: Final = "Give the part ID first."
+PARTLIST_NO_CHANGE: Final = "Part {pid} is already so; nothing written."
+PARTLIST_NOT_NUMBER: Final = "{field}: {text!r} is not a number of 0 or more."
+PARTLIST_NOT_WHOLE: Final = "{field}: {text!r} is not a whole number of 1 or more."
+PARTLIST_CONFIRM_TITLE: Final = "Change the parts list?"
+PARTLIST_CONFIRM: Final = (
+    "{changes}.\n\nFile: {file}\n\nThe parts list is shared by every harness that uses this "
+    "config folder."
+)
+PARTLIST_REMOVE_NOTE: Final = (
+    "Harnesses that use the part keep its part ID; the rules then name it as a part that is "
+    "not in the parts list."
+)
+PARTLIST_DONE: Final = "Parts list: {changes} ({file})."
+PARTLIST_PLACEHOLDER: Final = (
+    "parts.json is a placeholder: the rules and the part pickers do not use it until a person "
+    "reviews it and sets parts.placeholder false (Key parts.placeholder, Value false, Set)."
+)
 # connectors with a pigtail or a family-like type that no family of parts.json matches (R104
 # TPL-28): the person adds their MPNs to a family, or not
 FAMILY_GAPS_BUTTON: Final = "Add MPNs to families…"
@@ -2561,7 +2728,7 @@ DEVICE_NAME_PLACEHOLDER: Final = "for example OBC"
 NEW_CONNECTOR_COLUMNS: Final = (
     "Connector", "Interface", "Type", "Subtype", "Box connector type", "Box connector gender",
     "Part number", "Manufacturer", "MPN", "Part ID", "ICD document", "ICD version", "ICD link",
-    "Depth (mm)", "Length measured to", "Max mating cycles", "Pin rows",
+    "Depth (mm)", "Length measured to", "Max mating cycles", "Pin rows", "Pigtail code",
 )  # fmt: skip
 #: the tooltips of the headers of the connector table (by column)
 NEW_CONNECTOR_TIPS: Final[dict[int, str]] = {
@@ -2582,6 +2749,9 @@ NEW_CONNECTOR_TIPS: Final[dict[int, str]] = {
     14: "The point a length is measured to: front or rear",
     15: "The number of matings the connector is made for",
     16: 'The rows of pins on the face, such as "1:5 / 6:9"',
+    # the Pigtail column of a library device (REC-16)
+    17: "The pigtail colour code of a connector with flying leads, such as MIL-STD-681 (a code "
+    "of the project's types); each harness that adds the device takes it",
 }
 NEW_PIN_COLUMNS: Final = (
     "Pin", "Signal", "Function", "Direction", "Level", "Role", "Current (A)", "Description",
@@ -3411,6 +3581,21 @@ BLK_EXPORT_ICON_TEXT: Final = "Export"
 BLK_LINK_TYPE: Final = "Type of a new link"
 BLK_PANEL: Final = "Properties"
 BLK_NAME: Final = "Name"
+# the id of a link in its Properties (REC-09)
+BLK_LINK_ID: Final = "ID"
+BLK_LINK_ID_TIP: Final = (
+    "The id of the link, as the lists, the ICD and the harness sidecars (harness.implements)"
+    " name it. A new link gets the next free IF-n; type another id to keep the ids of an ICD"
+    " after a redraw or to correct one. The harnesses that name the old id change with it when"
+    " you say so."
+)
+BLK_LINK_ID_DONE: Final = "{old} is now {new}."
+# the new id is one that harnesses name although the diagram had no such link (HF5-11)
+BLK_LINK_ID_TIED: Final = (
+    "{harnesses} name {new} in harness.implements: they build this link now (Check shows"
+    " whether they join its blocks)."
+)
+BLK_LINK_ID_CANCELLED: Final = "Cancelled: the link keeps the id {old}; nothing was written."
 BLK_TYPE: Final = "Type"
 BLK_TYPE_TIP: Final = (
     "The shipped types and those of the project (config/types.json). Add, rename or remove a "
@@ -3630,6 +3815,11 @@ BLK_LINK_HINT: Final = (
 )
 BLK_LINKED: Final = "Added {id} between {a} and {b}: give it a name and a type."
 BLK_UNDO_ADD: Final = "Add {name}"
+# a new empty frame landed inside the frame under the middle of the view (REC-13)
+BLK_FRAME_INSIDE: Final = (
+    "Added {name} inside {parent} (the frame in the middle of the view). For a frame at the top"
+    " of the diagram, choose " + BLK_TOP + " under " + BLK_PARENT + " in the Properties."
+)
 BLK_UNDO_ADD_LINKED: Final = "Add {name} linked to {block}"
 BLK_ADDED_LINKED: Final = "Added {name} and its link {id} to {block} (Ctrl+Z to undo): name it."
 BLK_UNDO_LINK: Final = "Add interface {id}"
@@ -4010,6 +4200,14 @@ PROP_SAVE_TEAM_TIP: Final = (
     "window and blocks propose start from them, for everyone who uses this config folder or a "
     "team standard made from it"
 )
+#: where the goals of the team come from, written with Save for team (REC-22)
+PROP_TEAM_SOURCE: Final = "Source of the team goals"
+PROP_TEAM_SOURCE_HOLDER: Final = "optional, such as team meeting 2026-11"
+PROP_TEAM_SOURCE_TIP: Final = (
+    "Where the goals of the team come from (a team meeting, a requirement). Save for team "
+    "writes it in config/proposal.json as the source of the goals and the most plugs; empty, "
+    "the sources in the file stay as they are"
+)
 PROP_TEAM_FROM: Final = "These are the goals of the team (config/proposal.json)."
 PROP_TEAM_DIFFERS: Final = (
     "Not the goals of the team (config/proposal.json: {goals}); Save for team replaces them."
@@ -4263,7 +4461,8 @@ TYPES_BORDER_PLACEHOLDER: Final = "#rrggbb (empty: the border it has)"
 TYPES_WIDTH: Final = "Line width"
 TYPES_WIDTH_PLACEHOLDER: Final = "a number above 0, at most 12 (empty: the width it has)"
 TYPES_DASHES: Final = "Dashes"
-TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a solid line)"
+TYPES_DASHES_PLACEHOLDER: Final = "such as 6 3, or solid; empty: automatic"
+TYPES_DASHES_SOLID: Final = "solid"  # the word of the Dashes field for a solid line (REC-18)
 TYPES_PREVIEW: Final = "Line"  # the line of an interface type as the diagram draws it (A11Y-18)
 TYPES_LOOK_ALIKE: Final = (
     "For a red-green colour blind reader this line looks like {types}: same dashes and nearly "
@@ -5031,6 +5230,10 @@ CARRY_WHY_INTERFACE: Final = (
     "If they keep the old name, the System tab shows the link as not built (its harnesses give "
     "another interface name). The connector library is not changed."
 )
+CARRY_WHY_LINK_ID: Final = (
+    "If they keep the old id, they name a link that the diagram no longer has: the System tab"
+    " shows the link as not built and Check reports those harnesses (interface-tie)."
+)
 CARRY_IF_SHARED: Final = (
     "{files} still give {old}: each is tied to another link of that name too. Change its "
     "connectors by hand if the rename is meant for it."
@@ -5350,3 +5553,81 @@ HEAD_HELP: Final = "How this works (F1)"
 # the tooltip and description of How this works when the window gives no text of its own
 HEAD_HELP_TIP: Final = "Opens the part of the user manual about this window."
 ABOUT_HEAD: Final = "Version {version}  ·  WireViz {wireviz}  ·  GPL-3.0-only"
+
+# ---- REC-10/11/12/15/17: cable and part fields made from a blank project (R-REC-10..17) ----------
+CABLE_ID_TIP: Final = (
+    "The name of the cable, as the drawing, the wire labels and the cable maker know it (W1). "
+    "A new name is carried into the sidecar and the waivers."
+)
+NAME_THE_CABLE: Final = "Give the cable a name."
+SHIELD_PART_TIP: Final = (
+    "The part of the shield itself (the braid or foil) in config/parts.json: the mass budget "
+    "counts it on the shield line of the cable. The part of each wire is the wire field Part."
+)
+BODY_COLOUR_TIP: Final = (
+    "The colour that WireViz draws beside the name, such as BK or GNYE (WireViz color): the "
+    "colour of the connector body or of the cable jacket."
+)
+CABLE_NOTES_TIP: Final = "The WireViz notes of the cable, drawn below it."
+# the parts list lines of the harness (WireViz additional_bom_items)
+BOM_ITEMS: Final = "Parts list lines"
+BOM_ITEMS_TIP: Final = (
+    "Parts of the whole harness that belong to no connector or cable, such as labels, lacing "
+    "cord or heat shrink (WireViz additional_bom_items). WireViz adds each line to the BOM as "
+    "it is written."
+)
+BOM_ITEMS_NAME: Final = "Parts list lines of the harness"
+BOM_ITEM_COLUMNS: Final = (
+    "Description",
+    "Qty",
+    "Unit",
+    "Designators",
+    "BOM part number",
+    "Manufacturer",
+    "Manufacturer part number",
+    "Supplier",
+    "Supplier part number",
+)
+BOM_ITEMS_HINT: Final = (
+    "Type a description in the empty last row to add a line; clear its description to remove "
+    "it. Designators: the parts it goes with, such as J1, J2."
+)
+BOM_ITEMS_DESIGNATORS_TIP: Final = (
+    "The names of the connectors or cables that the line goes with, with a comma between them "
+    "(J1, J2); the BOM lists them in its Designators column."
+)
+UNDO_ADD_BOM_ITEM: Final = "Add the parts list line {description}"
+UNDO_REMOVE_BOM_ITEM: Final = "Remove the parts list line {description}"
+UNDO_SET_BOM_ITEM: Final = "Set the {column} of a parts list line"
+UNDO_PASTE_BOM_ITEMS: Final = "Paste parts list lines"
+# a cable that moved wires left with none (REC-11)
+EMPTY_CABLES_TITLE: Final = "Cable without wires"
+EMPTY_CABLE_TEXT: Final = (
+    "{cable} has no wires left. An empty cable stays in the file, the BOM and the plan. "
+    "Remove {cable}? Edit > Undo brings it back."
+)
+EMPTY_CABLES_TEXT: Final = (
+    "{cables} have no wires left. An empty cable stays in the file, the BOM and the plan. "
+    "Remove them? Edit > Undo brings them back."
+)
+EMPTY_CABLES_REMOVE: Final = "Remove"
+EMPTY_CABLES_KEEP: Final = "Keep"
+UNDO_REMOVE_EMPTY_CABLES: Final = "Remove the empty cable {cables}"
+EMPTY_CABLES_REMOVED: Final = "Removed the empty cable {cables}."
+EMPTY_CABLES_KEPT: Final = "Kept {cables} without wires. Select a cable and Delete removes it."
+# Group into a bundle takes one wire (REC-15)
+SELECT_WIRES_BUNDLE: Final = "Select one or more wires, then group them into a bundle."
+UNDO_BUNDLE_ONE: Final = "Make wire {wire} a bundle"
+BUNDLED_ONE: Final = "{cable} is a one-wire bundle now."
+BUNDLE_ALREADY: Final = "{cable} is a one-wire bundle already."
+# Add… at the end of Termination and Harness kind: to the Types window (REC-17)
+ADD_TYPE_ITEM: Final = "Add… (Types of the project)"
+ADD_TYPE_TIP: Final = (
+    "Open Design > Types of the project… at this list, to add a value of your own. The list "
+    "here shows it afterwards."
+)
+ADD_TYPE_OPENED: Final = (
+    "Types of the project: add the {what} there with Add…; the list in the Inspector shows it "
+    "afterwards."
+)
+ADD_TYPE_WHAT: Final = {"terminations": "termination", "harness_kinds": "harness kind"}

@@ -77,6 +77,7 @@ def test_the_look_alike_note_shows_whole_and_the_buttons_stay_in_their_box(
         qtbot.addWidget(entry)
         entry.show()
         _pump()
+        entry.dashes_field.setText("solid")  # empty is the automatic pattern (REC-18)
         entry.colour.setText("#d03a2b")  # nearly the colour of power, solid like it
         _pump()
         note = entry.look_alike

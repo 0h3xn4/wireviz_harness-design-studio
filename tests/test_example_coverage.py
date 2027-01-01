@@ -9,13 +9,22 @@ command (`cli:library import-kicad`) or an entry of a menu (`menu:add_splice`,
 `system:copies`: tests/gui/test_example_coverage_gui.py) or a value that a key takes and that
 the schema does not list as a key: a field or a named format of a connector label
 (`label:{mpn}`, `label:mpn_harness_device_connector`, R100), or an option of a command that
-makes an output of its own (`option:export --overview-pdf`, R102). These tests fail when:
+makes an output of its own (`option:export --overview-pdf`, R102). Each option of each command
+has a row (`option:<command> <option>`, or `option:<option>` for every command that has it) with
+its Workbench way or the words `command line only:` and the reason (REC-21), and each setting that
+the Workbench keeps (QSettings) has a `setting:` row with the place where it is set and changed.
+These tests fail when:
 - a key that the sidecar, the config files, the types or the block diagram may hold (their JSON
   Schemas, `hds.schema`) is not in the flatsat example, the complete one;
 - an example holds a key that the list does not name with a way to make it in the Workbench
   (each element of each example must be one that a person makes in the tool);
 - a command has no row, or a row names a file that is not there or an element that is gone;
-- a `label:` row names no field or format of `hds.config`, or its example file does not hold it."""
+- a `label:` row names no field or format of `hds.config`, or its example file does not hold it;
+- an option of a command or a kept setting has no row;
+- an example is not in the form the Workbench writes (REC-18).
+
+tests/gui/test_rebuild_from_blank_gui.py follows the Workbench ways: it rebuilds the flatsat from
+a blank folder with the widgets and compares the elements."""
 
 from __future__ import annotations
 
@@ -46,10 +55,15 @@ FILES = {
         n: f"hds-config-{n}.schema.json"
         for n in (
             *("derating", "emc", "segregation", "parts", "plan"),
-            *("naming", "colours", "library", "types", "workmanship"),
+            *("naming", "colours", "library", "types", "workmanship", "proposal"),
         )
     },
 }
+# The elements that a file may hold but that the Workbench cannot make yet, each with its
+# finding: no example may hold them (a person could not make them again from a blank project),
+# and the list only gets shorter.
+NOT_MADE_YET: dict[str, str] = {}
+CLI_ONLY = "command line only:"  # the Workbench column of an option that has no Workbench way
 # WireViz: the names of connectors, cables, authors and revisions are the person's own.
 WV_NAMES = {("connectors",), ("cables",), ("metadata", "authors"), ("metadata", "revisions")}
 
@@ -201,7 +215,8 @@ def test_the_list_is_well_formed() -> None:
     for r in listed:
         assert r["workbench"].strip(), r["element"]
         if r["example"] == NONE:
-            assert r["element"].split(":")[0] in ("cli", "menu", "system"), r["element"]
+            kinds = ("cli", "menu", "system", "option", "setting")
+            assert r["element"].split(":")[0] in kinds, r["element"]
             continue
         assert (EXAMPLES / r["example"]).exists(), r["example"]
         if not r["element"].startswith(("cli:", "option:", "menu:", "system:", "label:")):
@@ -220,7 +235,9 @@ def test_the_complete_example_shows_every_key_of_the_files() -> None:
     listed = {r["element"]: r for r in rows()}
     of_file: dict[str, set[str]] = {}
     missing = []
-    for element in sorted(schema_elements() | {e for p in example_files() for e in elements_of(p)}):
+    shown = {e for p in example_files() for e in elements_of(p)}
+    assert sorted(shown & set(NOT_MADE_YET)) == [], "an example holds what no person can make"
+    for element in sorted((schema_elements() | shown) - set(NOT_MADE_YET)):
         row = covering(element, listed)
         if row is None:
             missing.append(f"{element}: no row")
@@ -242,7 +259,7 @@ def test_each_command_has_a_row_and_no_row_names_a_gone_element() -> None:
     gone = [
         e
         for e in listed
-        if not e.startswith(("menu:", "system:", "label:", "option:"))
+        if not e.startswith(("menu:", "system:", "label:", "option:", "setting:"))
         and e not in names
         and e not in kinds
         and not any(f == e or f.startswith(e + ".") for f in files)
@@ -274,12 +291,136 @@ def options(command: str) -> set[str]:
     return {s for a in parser._actions for s in a.option_strings}
 
 
+def all_options() -> dict[str, set[str]]:
+    """The long options of each command (`--help` left out)."""
+    out = {}
+    for c in commands():
+        command = c.removeprefix("cli:")
+        out[command] = {o for o in options(command) if o.startswith("--") and o != "--help"}
+    return out
+
+
 def test_each_option_row_names_an_option_of_its_command() -> None:
-    """An `option:` row (`option:export --overview-pdf`) names an option that its command has,
-    and its example and its command use it (R102)."""
+    """An `option:` row names an option that its command has (`option:export --overview-pdf`),
+    or, without a command, an option that at least one command has (`option:--config`). A row
+    with an example: its example and its command use it (R102)."""
     found = [r for r in rows() if r["element"].startswith("option:")]
     assert found
+    every = all_options()
     for r in found:
         command, _, option = r["element"].removeprefix("option:").rpartition(" ")
+        if not command:
+            assert any(option in o for o in every.values()), r["element"]
+            continue
         assert option in options(command), r["element"]
-        assert option in r["command"] and r["example"].startswith(COMPLETE), r
+        if r["example"] != NONE:
+            assert option in r["command"] and r["example"].startswith(COMPLETE), r
+
+
+def test_each_option_of_each_command_has_a_row() -> None:
+    """REC-21: each option of each command has its Workbench way, or says why it is for the
+    command line only (JSON for scripts, a sidecar path that the Workbench never asks for)."""
+    listed = {r["element"]: r for r in rows()}
+    missing = []
+    for command, opts in all_options().items():
+        for option in sorted(opts):
+            row = listed.get(f"option:{command} {option}") or listed.get(f"option:{option}")
+            if row is None:
+                missing.append(f"{command} {option}")
+                continue
+            way = row["workbench"]
+            assert way.strip() and way != NONE, row["element"]
+            if way.startswith(CLI_ONLY):
+                assert len(way) > len(CLI_ONLY) + 10, f"{row['element']}: say why"
+    assert missing == [], f"add option: rows to {LIST.name}"
+
+
+def kept_settings() -> dict[str, str]:
+    """The keys that the Workbench keeps in its settings (QSettings): each text constant whose
+    name ends in KEY of a module of `hds.gui` that opens the settings (`settings()`), by key."""
+    import ast
+
+    gui = ROOT / "src" / "hds" / "gui"
+    out: dict[str, str] = {}
+    for path in sorted(gui.glob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        if "settings()" not in text and "QSettings(" not in text:
+            continue
+        for node in ast.parse(text).body:
+            if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Constant):
+                continue
+            if not isinstance(node.value.value, str):
+                continue
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id.endswith("KEY"):
+                    out[node.value.value] = f"{path.name}:{target.id}"
+    return out
+
+
+def test_each_kept_setting_has_a_row() -> None:
+    """REC-21: each setting that the Workbench keeps between sessions (the export ticks and
+    papers, the recent and pinned files, the standards folder, ...) has a `setting:` row that
+    names where a person sets it and changes it back, and no row names a key that is gone."""
+    kept = kept_settings()
+    assert {"export/pdf", "recent_files", "start_card/learn_hidden"} <= set(kept)
+    listed = {
+        r["element"].removeprefix("setting:") for r in rows() if r["element"].startswith("setting:")
+    }
+    assert sorted(set(kept) - listed) == [], [kept[k] for k in sorted(set(kept) - listed)]
+    assert sorted(listed - set(kept)) == []
+
+
+def _numbers(data: Any, where: str) -> Iterator[str]:
+    if isinstance(data, float) and data.is_integer():
+        yield where
+    elif isinstance(data, dict):
+        for k, v in data.items():
+            yield from _numbers(v, f"{where}.{k}")
+    elif isinstance(data, list):
+        for n, v in enumerate(data):
+            yield from _numbers(v, f"{where}[{n}]")
+
+
+def test_the_examples_are_in_the_form_the_workbench_writes() -> None:
+    """REC-18: a person who rebuilds an example gets the same values in the same form: places
+    and bend points of the flatsat diagram on the grid of the canvas, whole numbers without .0,
+    one value (no list of one) for the part of a one-wire bundle, the waivers as Waive… records
+    them, and no dash pattern of a line type that its automatic pattern gives (an empty Dashes
+    field). `examples/system.blocks.yaml` has no places on purpose: it shows the automatic
+    layout of a diagram written in a text editor."""
+    from hds.block_edit.base import GRID
+    from hds.vocabulary import automatic_dashes
+
+    wrong: list[str] = []
+    for path in example_files():
+        name = str(path.relative_to(EXAMPLES))
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".csv":
+            continue
+        data = json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
+        if path.name != "parts.json":  # parts.json: as Import parts… writes it
+            wrong += [f"{name}{w}: a whole number with .0" for w in _numbers(data, "")]
+        if path.name == "system.blocks.yaml":
+            for kind in ("subsystems", "blocks"):
+                for item, spec in (data.get(kind) or {}).items():
+                    for k in ("x", "y", "width", "height"):
+                        if k in spec and spec[k] % GRID:
+                            wrong.append(f"{name}: {item}.{k} {spec[k]} is off the grid")
+            for i in data.get("interfaces") or []:
+                for x, y in i.get("route", []):
+                    if x % GRID or y % GRID:
+                        wrong.append(f"{name}: a bend of {i['id']} at {x}, {y} is off the grid")
+        if kind_of(path) == "wireviz":
+            for cable, c in (data.get("cables") or {}).items():
+                for k in ("pn", "manufacturer", "mpn"):
+                    if c.get("wirecount") == 1 and isinstance(c.get(k), list):
+                        wrong.append(f"{name}: {cable}.{k} is a list of one")
+        if kind_of(path) == "meta":
+            for w in data.get("waivers") or []:
+                if not {"finding", "waived_by", "waived_on"} <= set(w):
+                    wrong.append(f"{name}: the waiver {w['rule_id']} lacks what Waive… records")
+        if path.name == "types.json":
+            for key, t in (data.get("interface_types") or {}).items():
+                if "dashes" in t and tuple(t["dashes"]) == automatic_dashes(key):
+                    wrong.append(f"{name}: {key}.dashes is its automatic pattern")
+    assert wrong == []

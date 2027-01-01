@@ -89,6 +89,7 @@ def test_a_whole_device_typed_and_pasted(devices: DeviceWindow, lib: Path) -> No
         "length_to": "rear",
         "max_mating_cycles": "500",
         "rows": "1:5 / 6:9",
+        "pigtail": "MIL-STD-681",  # REC-16: the column Pigtail code
     }
     assert new.paste_connectors(0, 0, [[values[k] for k in CONNECTOR_KEYS]])
     new.select_connector(0)
@@ -104,6 +105,7 @@ def test_a_whole_device_typed_and_pasted(devices: DeviceWindow, lib: Path) -> No
     assert j1["box_type"] == "D-sub 9" and j1["icd_doc"] == "ICD-PSU (EXAMPLE)"
     assert j1["depth_mm"] == 9.5 and j1["max_mating_cycles"] == 500
     assert j1["manufacturer"] == "EXAMPLE" and j1["rows"] == "1:5 / 6:9"
+    assert j1["pigtail"] == "MIL-STD-681"
     assert side["pins"]["J1"]["1"] == {
         "direction": "out",
         "level": "28V",

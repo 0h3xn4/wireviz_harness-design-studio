@@ -26,6 +26,8 @@ the same picture from there, is a `DocError` and nothing is written."""
 from __future__ import annotations
 
 import copy
+from collections.abc import Sequence
+from typing import Any
 
 from hds.yaml_writer.connectors import ConnectorEdits
 from hds.yaml_writer.document import (
@@ -38,11 +40,13 @@ from hds.yaml_writer.values import (
     ACCESSORY_COLUMN_KEYS,
     ACCESSORY_KEYS,
     ACCESSORY_PART,
+    BOM_ITEM_KEYS,
     JOINT_INPUTS,
     JOINT_MIN_PINS,
     JOINT_OUTPUTS,
     QTY_MULTIPLIERS,
     SHIELD_FIELDS,
+    SHIELD_PART,
     DocError,
     GroupedPart,
     PinUse,
@@ -50,6 +54,8 @@ from hds.yaml_writer.values import (
     Wire,
     _designator,
     alone_set,
+    bom_item_order,
+    bom_item_value,
     cable_length,
     cable_length_unit,
     check_colour,
@@ -81,6 +87,8 @@ __all__ = [
     "PinUse",
     "QTY_MULTIPLIERS",
     "SHIELD_FIELDS",
+    "SHIELD_PART",
+    "BOM_ITEM_KEYS",
     "UngroupedPart",
     "Wire",
     "_designator",
@@ -116,7 +124,8 @@ class HarnessDoc(ConnectorEdits):
         WireEdits       hds.yaml_writer.wires       wires, cables, shields, grouping
         ConnectorEdits  hds.yaml_writer.connectors  connectors, pins, splices, joints,
                                                     accessories, paste
-        HarnessDoc      hds.yaml_writer             the whole document
+        HarnessDoc      hds.yaml_writer             the whole document, the parts list
+                                                    lines of the harness
 
     The values that the layers and the callers share (`DocError`, `Wire`, `normalise`, the
     checks) are in `hds.yaml_writer.values`; import them from `hds.yaml_writer`."""
@@ -129,3 +138,60 @@ class HarnessDoc(ConnectorEdits):
         )
         doc.header_yml, doc.header_meta = self.header_yml, self.header_meta
         return doc
+
+    # ---- the parts list lines of the harness (WireViz `additional_bom_items`, REC-12) -------
+    def bom_items(self) -> list[dict[str, Any]]:
+        """The parts list lines of the harness (WireViz `additional_bom_items`: parts of no
+        connector or cable, which WireViz adds to the BOM as written), as the file has them.
+        Read them, do not change them."""
+        items = self.data.get("additional_bom_items")
+        return [a for a in items if isinstance(a, dict)] if isinstance(items, list) else []
+
+    def set_bom_item(self, row: int, key: str, value: object) -> None:
+        """Set field `key` (`BOM_ITEM_KEYS`) of parts list line `row`. Row `len(bom_items)` is a
+        new line: give its description first. An empty description removes the line, an empty
+        other field its key. `qty` is a number above 0; `designators` the names of the parts it
+        goes with ("J1, J2"). Other keys of a line stay as the file has them."""
+        items = [dict(a) for a in self.bom_items()]
+        if key not in BOM_ITEM_KEYS:
+            raise DocError(f"A parts list line has no field '{key}'.")
+        if not 0 <= row <= len(items):
+            raise DocError(f"The harness has no parts list line {row + 1}.")
+        text = "" if value is None else str(value).strip()
+        if row == len(items):  # the new row
+            if key != "description":
+                raise DocError("Give the description of a new parts list line first.")
+            if not text:
+                return
+            items.append({})
+        if key == "description" and not text:
+            del items[row]
+        else:
+            new = bom_item_value(key, text) if text else None
+            if new is None:
+                items[row].pop(key, None)
+            else:
+                items[row][key] = new
+        if items:
+            self.data["additional_bom_items"] = [bom_item_order(a) for a in items]
+        else:
+            self.data.pop("additional_bom_items", None)
+
+    def set_bom_item_cells(self, row: int, column: int, cells: Sequence[Sequence[str]]) -> None:
+        """Set a block of cells (a paste from a spreadsheet) of the parts list lines from cell
+        (`row`, `column`); the columns are `BOM_ITEM_KEYS`. A row past the last one is a new
+        line: the block must hold its description, which may not be empty. Every cell is set
+        or, on an error, none (`DocError`)."""
+        width = len(BOM_ITEM_KEYS)
+        if any(column + len(line) > width for line in cells) or column < 0:
+            raise DocError(f"The cells reach past the last column ({width}).")
+
+        def edit() -> None:
+            for r, line in enumerate(cells):
+                for c, text in enumerate(line):
+                    key = BOM_ITEM_KEYS[column + c]
+                    if key == "description" and not text.strip():
+                        raise DocError(f"Row {row + r + 1}: a parts list line needs a description.")
+                    self.set_bom_item(row + r, key, text)
+
+        self._all_or_nothing("paste", edit)

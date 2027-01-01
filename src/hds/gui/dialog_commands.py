@@ -101,6 +101,27 @@ class DialogCommands(EditCommands):
         dialog.run(Path(path))
         return dialog
 
+    def compare_file(self, path: str | Path | None = None) -> Dialog | None:
+        """File > Compare with file… (REC-19): ask for the other harness file (`path` skips the
+        question) and compare the open harness with it, as `diff` does. None on Cancel."""
+        from hds.gui.compare_dialog import CompareDialog, ask_compare_file
+
+        self.commit_edits()  # compare what the person sees
+        if path is None:
+            path = ask_compare_file(self, self.store.path.parent if self.store.path else None)
+            if path is None:
+                return None
+
+        def make() -> CompareDialog:
+            d = CompareDialog(self.store, lambda: self.config_dir, self)
+            d.show_items.connect(self.show_items)
+            return d
+
+        dialog = self._dialog("compare_file", make)
+        assert isinstance(dialog, CompareDialog)
+        dialog.run(Path(path))
+        return dialog
+
     def show_find(self) -> FindDialog:
         """Edit > Find (Ctrl+F): one window that follows the shown tab. It finds in the harness,
         or in the block diagram while the System tab shows (roadmap R44)."""
@@ -428,7 +449,12 @@ class DialogCommands(EditCommands):
 
     def show_config(self) -> ConfigDialog:
         def make() -> ConfigDialog:
-            d = ConfigDialog(self.config_dir, self, current=lambda: self.config_dir)
+            d = ConfigDialog(
+                self.config_dir,
+                self,
+                current=lambda: self.config_dir,
+                project=self.library_project,  # config/ of it, proposed (REC-03)
+            )
             d.folder_changed.connect(self.set_config_dir)
             d.config_written.connect(self._config_written)
             return d
@@ -461,7 +487,7 @@ class DialogCommands(EditCommands):
 
         def make() -> Dialog:
             d = TypesDialog(Path(folder), config, self)
-            d.changed.connect(self.types_written)
+            d.changed.connect(lambda: self.types_written(config))
             return d
 
         dialog = self._dialog("types", make)
@@ -489,9 +515,17 @@ class DialogCommands(EditCommands):
         self.set_config_dir(config)
         self.types_written()
 
-    def types_written(self) -> None:
+    def types_written(self, config: object = None) -> None:
         """The types of the project changed (`config/types.json`, maybe sidecars, the diagram):
-        read the types, the open harness and the block diagram of the System tab again."""
+        read the types, the open harness and the block diagram of the System tab again.
+        `config`: the config folder that was written; with no config folder in use, the rules
+        use it from now on (REC-04: the open harness kept the shipped types, its joints were
+        named S1 and not SJ1, until the next open)."""
+        if config is None and self.config_dir is None:  # Types… of the System tab
+            project = self.project_folder()
+            config = self.config_next_to(project / S.DEFAULT_FILE_NAME) if project else None
+        if config is not None and self.config_dir is None and Path(str(config)).is_dir():
+            self.config_dir = Path(str(config))  # load_parts below reads it
         path = self.store.path
         if path is not None and self.store.disk_changed():
             # the rename wrote the sidecar: its values go into the open work, under the unsaved
@@ -522,8 +556,15 @@ class DialogCommands(EditCommands):
             check.config_changed()
 
     def _config_written(self, folder: object) -> None:
-        """The Config window wrote files of `folder`: read them again when the rules use it."""
-        if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
+        """The Config window wrote files of the config folder `folder`: read them again when the
+        rules use it. With no config folder in use, the rules use this one at once (REC-03: the
+        first values of a blank project were not used until Use folder, and Team standards
+        refused to save)."""
+        written = Path(str(folder))
+        if self.config_dir is None and written.is_dir():
+            self.set_config_dir(written)
+            self._check_again()
+        elif self.config_dir is not None and written.resolve() == self.config_dir.resolve():
             self.load_parts()
             self._check_again()
         self.update_setup()  # the setup lines of the start card

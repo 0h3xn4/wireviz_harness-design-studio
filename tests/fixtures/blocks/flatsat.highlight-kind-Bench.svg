@@ -13,24 +13,24 @@
 <text x="936" y="423" font-size="12" fill="#848995" text-anchor="start" dominant-baseline="central" font-weight="bold">Payload</text>
 <rect x="24" y="680" width="1240" height="170" rx="8" fill="#f6f7f9" stroke="#8a94a6" stroke-width="1"/>
 <text x="36" y="693" font-size="12" fill="#4a5263" text-anchor="start" dominant-baseline="central" font-weight="bold">EGSE bench</text>
-<polyline points="219,365 799,365 799,470" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
-<polyline points="759,470 759,388 219,388" fill="none" stroke="#a4cbef" stroke-width="2" stroke-dasharray="5 3"/>
-<polyline points="219,490 354,490" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
-<polyline points="324,148 137,148 137,200" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
-<polyline points="324,162 151,162 151,200" fill="none" stroke="#a4cbef" stroke-width="2" stroke-dasharray="5 3"/>
-<polyline points="219,340 1084,340 1084,470" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
+<polyline points="214,360 804,360 804,470" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
+<polyline points="754,470 754,390 214,390" fill="none" stroke="#a4cbef" stroke-width="2" stroke-dasharray="5 3"/>
+<polyline points="214,490 354,490" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
+<polyline points="324,148 132,148 132,200" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
+<polyline points="324,162 146,162 146,200" fill="none" stroke="#a4cbef" stroke-width="2" stroke-dasharray="5 3"/>
+<polyline points="214,340 1084,340 1084,470" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>
 <polyline points="704,505 504,505" fill="none" stroke="#a5bfe5" stroke-width="2"/>
-<polyline points="1009,505 854,505" fill="none" stroke="#c6b6f6" stroke-width="2" stroke-dasharray="4 2 4 6"/>
-<polyline points="429,540 429,640 609,640 609,740" fill="none" stroke="#b34700" stroke-width="2" stroke-dasharray="9 3 2 3"/>
+<polyline points="1014,505 854,505" fill="none" stroke="#c6b6f6" stroke-width="2" stroke-dasharray="4 2 4 6"/>
+<polyline points="434,540 434,640 614,640 614,740" fill="none" stroke="#b34700" stroke-width="2" stroke-dasharray="9 3 2 3"/>
 <polyline points="114,740 114,540" fill="none" stroke="#c0392b" stroke-width="3.5"/>
-<polyline points="369,775 354,775" fill="none" stroke="#c0392b" stroke-width="3.5"/>
-<polyline points="279,740 279,640 194,640 194,540" fill="none" stroke="#c0392b" stroke-width="3.5"/>
+<polyline points="374,775 354,775" fill="none" stroke="#c0392b" stroke-width="3.5"/>
+<polyline points="284,740 284,640 194,640 194,540" fill="none" stroke="#c0392b" stroke-width="3.5"/>
 <polyline points="779,540 779,740" fill="none" stroke="#495057" stroke-width="3" stroke-dasharray="8 3"/>
-<polyline points="959,740 959,655 824,655 824,540" fill="none" stroke="#868e96" stroke-width="1" stroke-dasharray="3 3"/>
-<rect x="69" y="200" width="150" height="340" rx="6" fill="#dbe8f7" stroke="#2f5d8a" stroke-width="1.5"/>
-<path d="M80.1,370 L84.9,370 M84.9,363.1 L84.9,376.9 M84.9,363.1 L93.8,363.1 M93.8,361.3 L97.4,361.3 L97.4,364.9 L93.8,364.9 L93.8,361.3 M84.9,370 L93.8,370 M93.8,368.2 L97.4,368.2 L97.4,371.8 L93.8,371.8 L93.8,368.2 M84.9,376.9 L93.8,376.9 M93.8,375.1 L97.4,375.1 L97.4,378.7 L93.8,378.7 L93.8,375.1" fill="none" stroke="#2f5d8a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="158" y="362" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">PCDU</text>
-<text x="158" y="381" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">Flatsat</text>
+<polyline points="964,740 964,660 824,660 824,540" fill="none" stroke="#868e96" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="64" y="200" width="150" height="340" rx="6" fill="#dbe8f7" stroke="#2f5d8a" stroke-width="1.5"/>
+<path d="M75.1,370 L79.9,370 M79.9,363.1 L79.9,376.9 M79.9,363.1 L88.8,363.1 M88.8,361.3 L92.4,361.3 L92.4,364.9 L88.8,364.9 L88.8,361.3 M79.9,370 L88.8,370 M88.8,368.2 L92.4,368.2 L92.4,371.8 L88.8,371.8 L88.8,368.2 M79.9,376.9 L88.8,376.9 M88.8,375.1 L92.4,375.1 L92.4,378.7 L88.8,378.7 L88.8,375.1" fill="none" stroke="#2f5d8a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="153" y="362" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">PCDU</text>
+<text x="153" y="381" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">Flatsat</text>
 <rect x="354" y="470" width="150" height="70" rx="6" fill="#dbe8f7" stroke="#2f5d8a" stroke-width="1.5"/>
 <path d="M368.1,506.4 L379.9,506.4 L380.3,506.4 L380.7,506.6 L381.1,506.9 L381.3,507.2 L381.5,507.6 L381.6,508 L381.6,512.3 L381.5,512.7 L381.3,513.1 L381.1,513.5 L380.7,513.7 L380.3,513.9 L379.9,513.9 L368.1,513.9 L367.7,513.9 L367.3,513.7 L366.9,513.5 L366.7,513.1 L366.5,512.7 L366.4,512.3 L366.4,508 L366.5,507.6 L366.7,507.2 L366.9,506.9 L367.3,506.6 L367.7,506.4 L368.1,506.4 L368.1,506.4 M374,506.4 L374,503.1 M375.4,501.7 L375.3,501.3 L375.2,501 L375,500.7 L374.7,500.5 L374.4,500.4 L374,500.3 L373.6,500.4 L373.3,500.5 L373,500.7 L372.8,501 L372.7,501.3 L372.6,501.7 L372.7,502.1 L372.8,502.4 L373,502.7 L373.3,502.9 L373.6,503 L374,503.1 L374.4,503 L374.7,502.9 L375,502.7 L375.2,502.4 L375.3,502.1 L375.4,501.7 M377.3,499.4 L376.6,498.7 L375.8,498.2 L374.9,497.8 L374,497.7 L373.1,497.8 L372.2,498.2 L371.4,498.7 L370.7,499.4 M379.6,497.8 L378.5,496.5 L377.2,495.6 L375.6,495 L374,494.8 L372.4,495 L370.8,495.6 L369.5,496.5 L368.4,497.8" fill="none" stroke="#2f5d8a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="443" y="497" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">TRX</text>
@@ -39,10 +39,10 @@
 <path d="M719.5,498.8 L728.5,498.8 L729,498.9 L729.4,499 L729.7,499.3 L730,499.6 L730.1,500 L730.2,500.5 L730.2,509.5 L730.1,510 L730,510.4 L729.7,510.7 L729.4,511 L729,511.1 L728.5,511.2 L719.5,511.2 L719,511.1 L718.6,511 L718.3,510.7 L718,510.4 L717.9,510 L717.8,509.5 L717.8,500.5 L717.9,500 L718,499.6 L718.3,499.3 L718.6,499 L719,498.9 L719.5,498.8 L719.5,498.8 M721.2,496.1 L721.2,498.8 M721.2,511.2 L721.2,513.9 M715.1,502.2 L717.8,502.2 M730.2,502.2 L732.9,502.2 M724,496.1 L724,498.8 M724,511.2 L724,513.9 M715.1,505 L717.8,505 M730.2,505 L732.9,505 M726.8,496.1 L726.8,498.8 M726.8,511.2 L726.8,513.9 M715.1,507.8 L717.8,507.8 M730.2,507.8 L732.9,507.8" fill="none" stroke="#2f5d8a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="793" y="497" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">OBC</text>
 <text x="793" y="516" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">Flatsat</text>
-<rect x="1009" y="470" width="150" height="70" rx="6" fill="#f1f6fc" stroke="#acbed0" stroke-width="1.5"/>
-<path d="M1022.1,500.2 L1035.9,500.2 L1036.4,500.3 L1036.9,500.5 L1037.3,500.8 L1037.7,501.2 L1037.9,501.7 L1037.9,502.2 L1037.9,510.5 L1037.9,511 L1037.7,511.5 L1037.3,512 L1036.9,512.3 L1036.4,512.5 L1035.9,512.6 L1022.1,512.6 L1021.6,512.5 L1021.1,512.3 L1020.7,512 L1020.3,511.5 L1020.1,511 L1020.1,510.5 L1020.1,502.2 L1020.1,501.7 L1020.3,501.2 L1020.7,500.8 L1021.1,500.5 L1021.6,500.3 L1022.1,500.2 L1022.1,500.2 M1033.1,506.4 L1033,505.3 L1032.6,504.3 L1031.9,503.5 L1031.1,502.8 L1030.1,502.4 L1029,502.2 L1027.9,502.4 L1026.9,502.8 L1026.1,503.5 L1025.4,504.3 L1025,505.3 L1024.9,506.4 L1025,507.4 L1025.4,508.4 L1026.1,509.3 L1026.9,509.9 L1027.9,510.4 L1029,510.5 L1030.1,510.4 L1031.1,509.9 L1031.9,509.3 L1032.6,508.4 L1033,507.4 L1033.1,506.4 M1032.4,497.4 L1036.6,497.4 L1036.6,500.2 L1032.4,500.2 L1032.4,497.4" fill="none" stroke="#acbed0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="1098" y="497" font-size="13" fill="#868990" text-anchor="middle" dominant-baseline="central" font-weight="bold">CAMERA</text>
-<text x="1098" y="516" font-size="10" fill="#848995" text-anchor="middle" dominant-baseline="central">Flatsat</text>
+<rect x="1014" y="470" width="150" height="70" rx="6" fill="#f1f6fc" stroke="#acbed0" stroke-width="1.5"/>
+<path d="M1027.1,500.2 L1040.9,500.2 L1041.4,500.3 L1041.9,500.5 L1042.3,500.8 L1042.7,501.2 L1042.9,501.7 L1042.9,502.2 L1042.9,510.5 L1042.9,511 L1042.7,511.5 L1042.3,512 L1041.9,512.3 L1041.4,512.5 L1040.9,512.6 L1027.1,512.6 L1026.6,512.5 L1026.1,512.3 L1025.7,512 L1025.3,511.5 L1025.1,511 L1025.1,510.5 L1025.1,502.2 L1025.1,501.7 L1025.3,501.2 L1025.7,500.8 L1026.1,500.5 L1026.6,500.3 L1027.1,500.2 L1027.1,500.2 M1038.1,506.4 L1038,505.3 L1037.6,504.3 L1036.9,503.5 L1036.1,502.8 L1035.1,502.4 L1034,502.2 L1032.9,502.4 L1031.9,502.8 L1031.1,503.5 L1030.4,504.3 L1030,505.3 L1029.9,506.4 L1030,507.4 L1030.4,508.4 L1031.1,509.3 L1031.9,509.9 L1032.9,510.4 L1034,510.5 L1035.1,510.4 L1036.1,509.9 L1036.9,509.3 L1037.6,508.4 L1038,507.4 L1038.1,506.4 M1037.4,497.4 L1041.6,497.4 L1041.6,500.2 L1037.4,500.2 L1037.4,497.4" fill="none" stroke="#acbed0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1103" y="497" font-size="13" fill="#868990" text-anchor="middle" dominant-baseline="central" font-weight="bold">CAMERA</text>
+<text x="1103" y="516" font-size="10" fill="#848995" text-anchor="middle" dominant-baseline="central">Flatsat</text>
 <rect x="44" y="740" width="150" height="70" rx="6" fill="#fff4d6" stroke="#a86b00" stroke-width="1.5"/>
 <path d="M56.7,768.1 L71.3,768.1 L71.7,768.2 L72.1,768.4 L72.5,768.6 L72.7,769 L72.9,769.4 L72.9,769.8 L72.9,780.2 L72.9,780.6 L72.7,781 L72.5,781.4 L72.1,781.6 L71.7,781.8 L71.3,781.9 L56.7,781.9 L56.3,781.8 L55.9,781.6 L55.5,781.4 L55.3,781 L55.1,780.6 L55.1,780.2 L55.1,769.8 L55.1,769.4 L55.3,769 L55.5,768.6 L55.9,768.4 L56.3,768.2 L56.7,768.1 L56.7,768.1 M57.8,770.9 L65.4,770.9 L65.4,775.7 L57.8,775.7 L57.8,770.9 M70.6,773.1 L70.5,772.6 L70.4,772.2 L70.1,771.9 L69.8,771.6 L69.4,771.5 L69,771.4 L68.5,771.5 L68.1,771.6 L67.8,771.9 L67.5,772.2 L67.4,772.6 L67.3,773.1 L67.4,773.5 L67.5,773.9 L67.8,774.2 L68.1,774.5 L68.5,774.7 L69,774.7 L69.4,774.7 L69.8,774.5 L70.1,774.2 L70.4,773.9 L70.5,773.5 L70.6,773.1 M70.6,778.6 L70.5,778.1 L70.4,777.8 L70.1,777.4 L69.8,777.1 L69.4,777 L69,776.9 L68.5,777 L68.1,777.1 L67.8,777.4 L67.5,777.8 L67.4,778.1 L67.3,778.6 L67.4,779 L67.5,779.4 L67.8,779.7 L68.1,780 L68.5,780.2 L69,780.2 L69.4,780.2 L69.8,780 L70.1,779.7 L70.4,779.4 L70.5,779 L70.6,778.6 M57.8,778.9 L65.4,778.9" fill="none" stroke="#a86b00" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="133" y="767" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">SAS</text>
@@ -51,10 +51,10 @@
 <path d="M216.7,768.8 L231.3,768.8 L231.7,768.9 L232.1,769 L232.4,769.3 L232.7,769.6 L232.9,770 L232.9,770.5 L232.9,779.5 L232.9,780 L232.7,780.4 L232.4,780.7 L232.1,781 L231.7,781.1 L231.3,781.2 L216.7,781.2 L216.3,781.1 L215.9,781 L215.6,780.7 L215.3,780.4 L215.1,780 L215.1,779.5 L215.1,770.5 L215.1,770 L215.3,769.6 L215.6,769.3 L215.9,769 L216.3,768.9 L216.7,768.8 L216.7,768.8 M221.5,773.6 L221.5,773.2 L221.3,772.8 L221,772.5 L220.7,772.2 L220.3,772 L219.9,772 L219.4,772 L219.1,772.2 L218.7,772.5 L218.4,772.8 L218.3,773.2 L218.2,773.6 L218.3,774 L218.4,774.5 L218.7,774.8 L219.1,775 L219.4,775.2 L219.9,775.3 L220.3,775.2 L220.7,775 L221,774.8 L221.3,774.5 L221.5,774 L221.5,773.6 M225.7,773.6 L225.6,773.2 L225.4,772.8 L225.2,772.5 L224.8,772.2 L224.4,772 L224,772 L223.6,772 L223.2,772.2 L222.8,772.5 L222.6,772.8 L222.4,773.2 L222.3,773.6 L222.4,774 L222.6,774.5 L222.8,774.8 L223.2,775 L223.6,775.2 L224,775.3 L224.4,775.2 L224.8,775 L225.2,774.8 L225.4,774.5 L225.6,774 L225.7,773.6 M229.8,773.6 L229.7,773.2 L229.6,772.8 L229.3,772.5 L228.9,772.2 L228.6,772 L228.1,772 L227.7,772 L227.3,772.2 L227,772.5 L226.7,772.8 L226.5,773.2 L226.5,773.6 L226.5,774 L226.7,774.5 L227,774.8 L227.3,775 L227.7,775.2 L228.1,775.3 L228.6,775.2 L228.9,775 L229.3,774.8 L229.6,774.5 L229.7,774 L229.8,773.6 M218.5,778.4 L229.5,778.4 M213.7,775 L215.1,775 M232.9,775 L234.3,775" fill="none" stroke="#4f7a28" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="293" y="767" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">BOB</text>
 <text x="293" y="786" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">breakout box</text>
-<rect x="369" y="740" width="150" height="70" rx="6" fill="#fff4d6" stroke="#a86b00" stroke-width="1.5"/>
-<path d="M381.7,768.1 L396.3,768.1 L396.7,768.2 L397.1,768.4 L397.4,768.6 L397.7,769 L397.9,769.4 L397.9,769.8 L397.9,780.2 L397.9,780.6 L397.7,781 L397.4,781.4 L397.1,781.6 L396.7,781.8 L396.3,781.9 L381.7,781.9 L381.3,781.8 L380.9,781.6 L380.6,781.4 L380.3,781 L380.1,780.6 L380.1,780.2 L380.1,769.8 L380.1,769.4 L380.3,769 L380.6,768.6 L380.9,768.4 L381.3,768.2 L381.7,768.1 L381.7,768.1 M382.8,770.9 L390.4,770.9 L390.4,775.7 L382.8,775.7 L382.8,770.9 M395.6,773.1 L395.5,772.6 L395.4,772.2 L395.1,771.9 L394.8,771.6 L394.4,771.5 L393.9,771.4 L393.5,771.5 L393.1,771.6 L392.8,771.9 L392.5,772.2 L392.4,772.6 L392.3,773.1 L392.4,773.5 L392.5,773.9 L392.8,774.2 L393.1,774.5 L393.5,774.7 L393.9,774.7 L394.4,774.7 L394.8,774.5 L395.1,774.2 L395.4,773.9 L395.5,773.5 L395.6,773.1 M395.6,778.6 L395.5,778.1 L395.4,777.8 L395.1,777.4 L394.8,777.1 L394.4,777 L393.9,776.9 L393.5,777 L393.1,777.1 L392.8,777.4 L392.5,777.8 L392.4,778.1 L392.3,778.6 L392.4,779 L392.5,779.4 L392.8,779.7 L393.1,780 L393.5,780.2 L393.9,780.2 L394.4,780.2 L394.8,780 L395.1,779.7 L395.4,779.4 L395.5,779 L395.6,778.6 M382.8,778.9 L390.4,778.9" fill="none" stroke="#a86b00" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="458" y="767" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">BATSIM</text>
-<text x="458" y="786" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">power simulator</text>
+<rect x="374" y="740" width="150" height="70" rx="6" fill="#fff4d6" stroke="#a86b00" stroke-width="1.5"/>
+<path d="M386.7,768.1 L401.3,768.1 L401.7,768.2 L402.1,768.4 L402.4,768.6 L402.7,769 L402.9,769.4 L402.9,769.8 L402.9,780.2 L402.9,780.6 L402.7,781 L402.4,781.4 L402.1,781.6 L401.7,781.8 L401.3,781.9 L386.7,781.9 L386.3,781.8 L385.9,781.6 L385.6,781.4 L385.3,781 L385.1,780.6 L385.1,780.2 L385.1,769.8 L385.1,769.4 L385.3,769 L385.6,768.6 L385.9,768.4 L386.3,768.2 L386.7,768.1 L386.7,768.1 M387.8,770.9 L395.4,770.9 L395.4,775.7 L387.8,775.7 L387.8,770.9 M400.6,773.1 L400.5,772.6 L400.4,772.2 L400.1,771.9 L399.8,771.6 L399.4,771.5 L398.9,771.4 L398.5,771.5 L398.1,771.6 L397.8,771.9 L397.5,772.2 L397.4,772.6 L397.3,773.1 L397.4,773.5 L397.5,773.9 L397.8,774.2 L398.1,774.5 L398.5,774.7 L398.9,774.7 L399.4,774.7 L399.8,774.5 L400.1,774.2 L400.4,773.9 L400.5,773.5 L400.6,773.1 M400.6,778.6 L400.5,778.1 L400.4,777.8 L400.1,777.4 L399.8,777.1 L399.4,777 L398.9,776.9 L398.5,777 L398.1,777.1 L397.8,777.4 L397.5,777.8 L397.4,778.1 L397.3,778.6 L397.4,779 L397.5,779.4 L397.8,779.7 L398.1,780 L398.5,780.2 L398.9,780.2 L399.4,780.2 L399.8,780 L400.1,779.7 L400.4,779.4 L400.5,779 L400.6,778.6 M387.8,778.9 L395.4,778.9" fill="none" stroke="#a86b00" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="463" y="767" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">BATSIM</text>
+<text x="463" y="786" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">power simulator</text>
 <rect x="534" y="740" width="150" height="70" rx="6" fill="#fde7c8" stroke="#9a5600" stroke-width="1.5"/>
 <path d="M548.5,766.1 L559.5,766.1 L559.9,766.1 L560.2,766.2 L560.5,766.5 L560.7,766.8 L560.8,767.1 L560.9,767.4 L560.9,782.6 L560.8,782.9 L560.7,783.2 L560.5,783.5 L560.2,783.8 L559.9,783.9 L559.5,783.9 L548.5,783.9 L548.1,783.9 L547.8,783.8 L547.5,783.5 L547.3,783.2 L547.2,782.9 L547.1,782.6 L547.1,767.4 L547.2,767.1 L547.3,766.8 L547.5,766.5 L547.8,766.2 L548.1,766.1 L548.5,766.1 L548.5,766.1 M547.1,771.6 L560.9,771.6 M547.1,777.1 L560.9,777.1 M549.9,768.8 L554.7,768.8 M559.1,768.8 L559.1,768.6 L559,768.3 L558.8,768.1 L558.6,768 L558.4,767.9 L558.1,767.9 L557.9,767.9 L557.6,768 L557.5,768.1 L557.3,768.3 L557.2,768.6 L557.2,768.8 L557.2,769.1 L557.3,769.3 L557.5,769.5 L557.6,769.6 L557.9,769.7 L558.1,769.8 L558.4,769.7 L558.6,769.6 L558.8,769.5 L559,769.3 L559.1,769.1 L559.1,768.8 M549.9,774.3 L554.7,774.3 M559.1,774.3 L559.1,774.1 L559,773.8 L558.8,773.6 L558.6,773.5 L558.4,773.4 L558.1,773.4 L557.9,773.4 L557.6,773.5 L557.5,773.6 L557.3,773.8 L557.2,774.1 L557.2,774.3 L557.2,774.6 L557.3,774.8 L557.5,775 L557.6,775.1 L557.9,775.2 L558.1,775.3 L558.4,775.2 L558.6,775.1 L558.8,775 L559,774.8 L559.1,774.6 L559.1,774.3 M549.9,780.2 L554.7,780.2 M559.1,780.2 L559.1,780 L559,779.7 L558.8,779.5 L558.6,779.4 L558.4,779.3 L558.1,779.3 L557.9,779.3 L557.6,779.4 L557.5,779.5 L557.3,779.7 L557.2,780 L557.2,780.2 L557.2,780.5 L557.3,780.7 L557.5,780.9 L557.6,781.1 L557.9,781.2 L558.1,781.2 L558.4,781.2 L558.6,781.1 L558.8,780.9 L559,780.7 L559.1,780.5 L559.1,780.2" fill="none" stroke="#9a5600" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="623" y="767" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">RF-TESTER</text>
@@ -71,35 +71,35 @@
 <rect x="324" y="120" width="150" height="70" rx="8" fill="#fbfcfd" stroke="#d0d4db" stroke-width="1.5"/>
 <text x="399" y="147" font-size="13" fill="#868990" text-anchor="middle" dominant-baseline="central" font-weight="bold">AOCS</text>
 <text x="399" y="166" font-size="10" fill="#848995" text-anchor="middle" dominant-baseline="central">2 blocks inside</text>
-<rect x="519.2" y="357.5" width="84.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="561.5" y="365" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power OBC</text>
-<rect x="506.2" y="380.5" width="47.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="530" y="388" font-size="10" fill="#378ddb" text-anchor="middle" dominant-baseline="central">CAN bus</text>
-<rect x="245.1" y="482.5" width="82.9" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="286.5" y="490" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power TRX</text>
-<rect x="206.3" y="140.5" width="76" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="244.3" y="148" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">power (2 links)</text>
-<rect x="152.5" y="154.5" width="47.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="176.3" y="162" font-size="10" fill="#378ddb" text-anchor="middle" dominant-baseline="central">CAN bus</text>
-<rect x="667.2" y="332.5" width="98.5" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="716.5" y="340" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power camera</text>
+<rect x="521.7" y="352.5" width="84.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="564" y="360" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power OBC</text>
+<rect x="500.2" y="382.5" width="47.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="524" y="390" font-size="10" fill="#378ddb" text-anchor="middle" dominant-baseline="central">CAN bus</text>
+<rect x="242.6" y="482.5" width="82.9" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="284" y="490" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power TRX</text>
+<rect x="204.6" y="140.5" width="76" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="242.7" y="148" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">power (2 links)</text>
+<rect x="156.2" y="154.5" width="47.7" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="180" y="162" font-size="10" fill="#378ddb" text-anchor="middle" dominant-baseline="central">CAN bus</text>
+<rect x="664.7" y="332.5" width="98.5" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="714" y="340" font-size="10" fill="#d06c61" text-anchor="middle" dominant-baseline="central">28 V power camera</text>
 <rect x="567.6" y="497.5" width="72.9" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="604" y="505" font-size="10" fill="#5b8ad0" text-anchor="middle" dominant-baseline="central">RS422 TM/TC</text>
-<rect x="903" y="497.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="931.5" y="505" font-size="10" fill="#9374ee" text-anchor="middle" dominant-baseline="central">SpaceWire</text>
-<rect x="491" y="632.5" width="56" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="519" y="640" font-size="10" fill="#b34700" text-anchor="middle" dominant-baseline="central">S-band RF</text>
+<rect x="905.5" y="497.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="934" y="505" font-size="10" fill="#9374ee" text-anchor="middle" dominant-baseline="central">SpaceWire</text>
+<rect x="496" y="632.5" width="56" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="524" y="640" font-size="10" fill="#b34700" text-anchor="middle" dominant-baseline="central">S-band RF</text>
 <rect x="72.1" y="632.5" width="83.9" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="114" y="640" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Solar array input</text>
-<polyline points="361.5,775 361.5,730" fill="none" stroke="#c0392b" stroke-width="0.8"/>
-<rect x="331.8" y="715" width="59.4" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="361.5" y="722.5" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Battery line</text>
-<rect x="206.8" y="632.5" width="59.4" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="236.5" y="640" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Battery line</text>
+<polyline points="364,775 364,730" fill="none" stroke="#c0392b" stroke-width="0.8"/>
+<rect x="334.3" y="715" width="59.4" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="364" y="722.5" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Battery line</text>
+<rect x="209.3" y="632.5" width="59.4" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="239" y="640" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Battery line</text>
 <rect x="754.3" y="632.5" width="49.4" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="779" y="640" font-size="10" fill="#495057" text-anchor="middle" dominant-baseline="central">Umbilical</text>
-<rect x="844.4" y="647.5" width="64.3" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="876.5" y="655" font-size="10" fill="#868e96" text-anchor="middle" dominant-baseline="central">JTAG debug</text>
+<rect x="841.9" y="652.5" width="64.3" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="874" y="660" font-size="10" fill="#868e96" text-anchor="middle" dominant-baseline="central">JTAG debug</text>
 <rect x="24" y="60" width="13" height="10" rx="2" fill="#4a5263" stroke="#1d2330" stroke-width="1.5"/>
 <rect x="41" y="60" width="13" height="10" rx="2" fill="#b7bac1" stroke="#a5a7ac" stroke-width="1.5"/>
 <text x="62" y="65" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">Highlight: harness kind Bench, 6 of 16 links  ·  faint: not in the highlight (nothing is removed)</text>

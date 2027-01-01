@@ -36,6 +36,24 @@ CABLE_SHAPE_KEYS = (
 
 # The sidecar fields of the shield of a cable (`wires.<cable>.s`).
 SHIELD_FIELDS = ("shield_end_a", "shield_end_b", "shield_pin_a", "shield_pin_b")
+# The sidecar part of the shield itself (`wires.<cable>.s.part_id`: the braid or foil in
+# config/parts.json; the mass budget counts it on the shield line, REC-10).
+SHIELD_PART = "part_id"
+
+#: The fields of a parts list line of the harness (WireViz `additional_bom_items`: a part that
+#: belongs to no connector or cable, such as labels or heat shrink for the whole harness) in the
+#: column order of its table (REC-12). WireViz puts each line into the BOM as it is written.
+BOM_ITEM_KEYS = (
+    "description",
+    "qty",
+    "unit",
+    "designators",
+    "pn",
+    "manufacturer",
+    "mpn",
+    "supplier",
+    "spn",
+)
 
 #: The fields of an accessory (WireViz `additional_components`) that the Inspector edits, in its
 #: column order. Its `bgcolor` stays as the file has it.
@@ -390,6 +408,29 @@ def _accessory_value(part: str, key: str, text: str) -> Any:
         words = ", ".join(QTY_MULTIPLIERS[part])
         raise DocError(f"The multiplier of a {part} accessory is one of {words}, not '{text}'.")
     return text
+
+
+def bom_item_value(key: str, text: str) -> Any:
+    """The value of field `key` of a parts list line as WireViz reads it: `qty` a number above
+    0, `designators` a list of names ("J1, J2"), the others text."""
+    if key == "qty":
+        try:
+            number = Decimal(text)
+        except ArithmeticError:
+            number = Decimal(0)
+        if not number.is_finite() or number <= 0:
+            raise DocError(f"The quantity must be a number above 0, not '{text}'.")
+        return length_number(number)
+    if key == "designators":
+        names = [t.strip() for t in text.replace(";", ",").split(",") if t.strip()]
+        return names or None
+    return text
+
+
+def bom_item_order(item: Mapping[str, Any]) -> dict[str, Any]:
+    """`item` with its keys in the order of `BOM_ITEM_KEYS`, then the others."""
+    known = {k: item[k] for k in BOM_ITEM_KEYS if k in item}
+    return known | {k: v for k, v in item.items() if k not in known}
 
 
 def _accessory_order(item: Mapping[str, Any]) -> dict[str, Any]:

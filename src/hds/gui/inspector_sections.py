@@ -37,9 +37,11 @@ from hds.gui.inspector_base import InspectorBase
 from hds.gui.inspector_fields import (
     ACCESSORY_COLUMNS,
     ACCESSORY_ROWS,
+    ADD_TYPE,
     CABLE_KEYS,
     FIELD_TIPS,
     PIN_ROWS,
+    TYPE_SECTIONS,
     Field,
     _text,
     label_of,
@@ -57,6 +59,7 @@ from hds.gui.theme import current_theme, mark
 from hds.yaml_writer import (
     ACCESSORY_COLUMN_KEYS,
     ACCESSORY_PART,
+    BOM_ITEM_KEYS,
     QTY_MULTIPLIERS,
     DocError,
     HarnessDoc,
@@ -91,11 +94,12 @@ class InspectorSections(InspectorBase):
             form.addRow(label, editor)
         else:
             form.addRow(self._label(spec.key), editor)
-        if spec.key == "part_id" and self._part_list:
-            self.part_note = FitNote()
-            self.part_note.setObjectName("inspector_part_note")
-            mark(self.part_note, "muted")
-            form.addRow("", self.part_note)
+        if self._part_lists.get(spec.key):  # what the chosen part is
+            note = FitNote()
+            note.setObjectName(f"inspector_{spec.key.removesuffix('_id')}_note")
+            mark(note, "muted")
+            form.addRow("", note)
+            self.part_notes[spec.key] = note
         if spec.key == "harness_implements":  # what each interface is, and the diagram
             self._add_implements(form)
         if spec.key == "harness_reqs":  # the own fields of the harness (R74)
@@ -136,6 +140,68 @@ class InspectorSections(InspectorBase):
         hint.setWordWrap(True)
         mark(hint, "muted")
         form.addRow(hint)
+        self._add_bom_items(form)
+
+    def _add_bom_items(self, form: QFormLayout) -> None:
+        """The parts list lines of the harness (WireViz `additional_bom_items`, REC-12): a table
+        as wide as the panel (it scrolls inside), with its heading and a hint."""
+        heading = QLabel(S.BOM_ITEMS)
+        heading.setFont(current_theme().font("base", weight=600))
+        heading.setToolTip(S.BOM_ITEMS_TIP)
+        form.addRow(heading)
+        model = CellModel(S.BOM_ITEM_COLUMNS, self, on_edit=self.set_bom_item_cell)
+        model.tips[BOM_ITEM_KEYS.index("designators")] = S.BOM_ITEMS_DESIGNATORS_TIP
+        table = CellTable(
+            model, S.BOM_ITEMS_NAME, on_paste=self.paste_bom_items, fit_rows=ACCESSORY_ROWS
+        )
+        table.setObjectName("inspector_bom_items")
+        table.setToolTip(S.BOM_ITEMS_TIP)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        policy = table.sizePolicy()
+        policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)  # ACCESSORY_ROWS rows, then it scrolls
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # never wider than the panel
+        table.setSizePolicy(policy)
+        form.addRow(table)
+        hint = QLabel(S.BOM_ITEMS_HINT)
+        hint.setWordWrap(True)
+        mark(hint, "muted")
+        form.addRow(hint)
+        self.bom_items = table
+
+    def set_bom_item_cell(self, row: int, column: int, text: str) -> bool:
+        """Set one cell of the parts list lines (one undo step). True when the document
+        changed."""
+        key = BOM_ITEM_KEYS[column]
+        items = self.store.doc.bom_items()
+        if row >= len(items) and key == "description":
+            what = S.UNDO_ADD_BOM_ITEM.format(description=text.strip())
+        elif key == "description" and not text.strip():
+            old = _text(items[row].get("description")) if row < len(items) else ""
+            what = S.UNDO_REMOVE_BOM_ITEM.format(description=old)
+        else:
+            what = S.UNDO_SET_BOM_ITEM.format(column=S.BOM_ITEM_COLUMNS[column].lower())
+
+        def edit(doc: HarnessDoc) -> bool:
+            doc.set_bom_item(row, key, text)
+            return True
+
+        if self.store.apply(what, edit) is None:
+            self._show_bom_items()
+            return False
+        return True
+
+    def paste_bom_items(self, row: int, column: int, cells: list[list[str]]) -> bool:
+        """Paste a block of cells into the parts list lines from cell (`row`, `column`) (one
+        undo step). True when the document changed."""
+
+        def edit(doc: HarnessDoc) -> bool:
+            doc.set_bom_item_cells(max(row, 0), max(column, 0), cells)
+            return True
+
+        if not cells or self.store.apply(S.UNDO_PASTE_BOM_ITEMS, edit) is None:
+            self._show_bom_items()
+            return False
+        return True
 
     def _add_logo(self, form: QFormLayout) -> None:
         self.logo_button = QPushButton(S.LOGO)
@@ -506,6 +572,9 @@ class InspectorSections(InspectorBase):
                     QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
                 )
                 box.setMinimumContentsLength(3)
+            if spec.key in TYPE_SECTIONS:  # a way to the list of the project (REC-17)
+                box.addItem(S.ADD_TYPE_ITEM, ADD_TYPE)
+                box.setItemData(box.count() - 1, S.ADD_TYPE_TIP, Qt.ItemDataRole.ToolTipRole)
             box.setObjectName(f"inspector_{spec.key}")
             box.activated.connect(lambda _i, k=spec.key: self._commit_choice(k))
             return box
@@ -531,7 +600,7 @@ class InspectorSections(InspectorBase):
                 line.editingFinished.connect(lambda k=spec.key: self._commit_part(k))
             box.activated.connect(lambda _i, k=spec.key: self._commit_part(k))
             return box
-        if spec.key == "part_id" and self._part_list:
+        if self._part_lists.get(spec.key):
             box = QComboBox()
             box.setEditable(True)
             box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -541,7 +610,7 @@ class InspectorSections(InspectorBase):
             box.setMinimumContentsLength(8)
             box.setObjectName(f"inspector_{spec.key}")
             box.addItem("")
-            for pid, rec in self._part_list.items():
+            for pid, rec in self._part_lists[spec.key].items():
                 box.addItem(pid)
                 tip = part_details(pid, rec)
                 box.setItemData(box.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)

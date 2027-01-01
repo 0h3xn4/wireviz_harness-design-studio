@@ -6,6 +6,7 @@ one key (`plan_edits`, `config --set` and the Config window) and the JSON schema
 from __future__ import annotations
 
 import copy
+import difflib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -15,9 +16,11 @@ from typing import Any
 from hds.config.base import (
     CONFIG_FILES,
     IMPORT_FIELDS,
+    KINDS_DIR,
     OPTIONAL_FILES,
     PROFILE_SETTINGS,
     PROFILES,
+    RATING_KEYS,
     SCHEMA_DIALECT,
     SOURCES_KEY,
     ConfigError,
@@ -35,6 +38,7 @@ from hds.config.value_checks import (
     TEXT,
     ValueCheck,
     file_keys,
+    project_kinds,
     settable,
 )
 from hds.files import atomic_write
@@ -254,14 +258,45 @@ class ConfigPlan:
         return out
 
     def write(self) -> list[Path]:
-        """Write each changed file (through a temporary file); returns the files written."""
+        """Write each changed file (through a temporary file); returns the files written.
+
+        In a kind folder (`kinds/<KIND>/`), an unset that leaves a file with no value removes
+        the file, and then the folders that it left empty (REC-01): a kind file replaces the
+        base file of the same name for the harnesses of the kind, so an empty one would hide
+        the base values, and a folder that only Unset left behind stays out of the way."""
         written: list[Path] = []
         for name in dict.fromkeys(e.file for e in self.edits if e.changed):
             path = self.directory / f"{name}.json"
+            if self._emptied_kind_file(name):
+                path.unlink(missing_ok=True)
+                continue
             self.directory.mkdir(parents=True, exist_ok=True)
             write_json(path, self.data[name])
             written.append(path)
+        self._remove_empty_kind_folder()
         return written
+
+    def removed(self) -> list[Path]:
+        """The kind files that `write` removes (see there), for the question before it."""
+        return [
+            self.directory / f"{name}.json"
+            for name in dict.fromkeys(e.file for e in self.edits if e.changed)
+            if self._emptied_kind_file(name)
+        ]
+
+    def _emptied_kind_file(self, name: str) -> bool:
+        if not is_kind_folder(self.directory) or _carries_values(self.data[name]):
+            return False
+        return all(e.new is None for e in self.edits if e.file == name and e.changed)
+
+    def _remove_empty_kind_folder(self) -> None:
+        if not is_kind_folder(self.directory):
+            return
+        for folder in (self.directory, self.directory.parent):
+            try:
+                folder.rmdir()  # only an empty folder goes
+            except OSError:
+                return
 
 
 def split_target(target: str) -> tuple[str, str, ValueCheck]:
@@ -318,7 +353,10 @@ def source_target(target: str) -> str | None:
     name, _dot, key = target.partition(".")
     if name == "workmanship" and _reference_key(key):
         return f"{name}.{SOURCES_KEY}.{key}"
-    if name in ("library", "parts") or key == "placeholder" or "." in key or not key:
+    # the keys of parts.json have a source too (REC-05): families and
+    # generic_without_part_number; a part record has its own (`parts._sources.<part ID>`,
+    # written by the part editor and `config --set`)
+    if name == "library" or key == "placeholder" or "." in key or not key:
         return None
     return f"{name}.{SOURCES_KEY}.{key}"
 
@@ -343,16 +381,134 @@ def parse_value(text: str, check: ValueCheck) -> Any:
         return text
 
 
+def is_kind_folder(directory: Path) -> bool:
+    """True when `directory` is a folder `<config>/kinds/<KIND>`."""
+    return Path(directory).parent.name == KINDS_DIR
+
+
+def kind_of_folder(directory: Path) -> tuple[Path, str] | None:
+    """(the config folder, the kind) of a kind folder `<config>/kinds/<KIND>`, else None."""
+    directory = Path(directory)
+    return (directory.parent.parent, directory.name) if is_kind_folder(directory) else None
+
+
+def matching_kind(config_dir: Path, name: str) -> str | None:
+    """The kind of the project whose name is `name`, or differs from it only in case (a case
+    slip: `flatsat` for Flatsat); None for no kind of the project."""
+    try:
+        kinds = project_kinds(Path(config_dir))
+    except ConfigError:
+        return None
+    if name in kinds:
+        return name
+    same = [k for k in kinds if k.casefold() == name.casefold()]
+    return same[0] if len(same) == 1 else None
+
+
+def kind_folder_problem(directory: Path) -> str:
+    """Why nothing may be written into the kind folder `directory` ("" when it may, or when it
+    is no kind folder): `kinds/<X>` of a config folder holds only the folders of the kinds of
+    the project, and any other folder there stops the config of the whole project from loading
+    (REC-01). A new kind is made in Types of the project… first."""
+    found = kind_of_folder(directory)
+    if found is None:
+        return ""
+    config_dir, name = found
+    try:
+        kinds = project_kinds(config_dir)
+    except ConfigError as exc:
+        return f"{KINDS_DIR}/{name}: the kinds of the project cannot be read ({exc})."
+    if name in kinds:
+        return ""
+    same = matching_kind(config_dir, name)
+    hint = f" Did you mean {KINDS_DIR}/{same}?" if same else ""
+    return (
+        f"{KINDS_DIR}/{name}: {name} is no harness kind of the project, and a folder of another "
+        f"name in {KINDS_DIR} stops the config of every harness from loading.{hint} The kinds "
+        f"are {', '.join(kinds)}; a new kind is made in Design > Types of the project… (or "
+        "types add-kind) first."
+    )
+
+
+def json_problem(text: str, check: ValueCheck) -> str:
+    """` (JSON: what, line L, column C)` when `text` was meant as JSON and cannot be read as
+    JSON, so that a slip in a long value shows where it is (REC-08); "" otherwise."""
+    stripped = text.strip()
+    if not stripped:
+        return ""
+    meant = stripped[0] in '[{"' or check.schema.get("type") in ("object", "array")
+    if not meant:
+        return ""
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as exc:
+        return f" (JSON: {exc.msg}, line {exc.lineno}, column {exc.colno})"
+    except (ValueError, RecursionError):
+        return ""
+    return ""
+
+
+def _own_ratings(directory: Path, families: object) -> list[str]:
+    """The rating names that a value of `families` may use besides `RATING_KEYS`: the
+    `contact_rating_key` of `derating.json` of the config folder (of the base folder for a kind
+    folder too), and each name that the families of the file use already."""
+    out: list[str] = []
+    found = kind_of_folder(directory)
+    for folder in (directory, found[0] if found else None):
+        if folder is None:
+            continue
+        try:
+            key = _read_json(Path(folder) / "derating.json").get("contact_rating_key")
+        except (ConfigError, OSError):
+            key = None
+        if isinstance(key, str) and key.strip():
+            out.append(key)
+    if isinstance(families, dict):
+        for rec in families.values():
+            ratings = rec.get("ratings") if isinstance(rec, dict) else None
+            if isinstance(ratings, dict):
+                out += [str(k) for k in ratings]
+    return out
+
+
+def _check_rating_names(families: object, known: Sequence[str]) -> None:
+    """Refuse a rating of a family that no tool reads (REC-08: `contact_current` for
+    `contact_current_a` was stored and the rule stayed "not checked" without a word), with the
+    nearest known name."""
+    if not isinstance(families, dict):
+        return
+    for fname, rec in families.items():
+        ratings = rec.get("ratings") if isinstance(rec, dict) else None
+        for rating in ratings if isinstance(ratings, dict) else ():
+            if rating in known:
+                continue
+            near = difflib.get_close_matches(str(rating), list(dict.fromkeys(known)), n=1)
+            hint = f" Did you mean {near[0]}?" if near else ""
+            raise ConfigError(
+                f"parts.families: {fname}.ratings.{rating}: unknown rating; the ratings are "
+                f"{', '.join(dict.fromkeys(known))} (a rating of your own: name it in "
+                f"derating.contact_rating_key first).{hint}"
+            )
+
+
 def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> ConfigPlan:
     """Plan the edits `(FILE.KEY, value text)` of the config folder `directory`; a value of None
     removes the key. All or nothing: each target, each value and each file as it will be gets
     the checks of the loader, and the first problem raises `ConfigError`. A file that does not
     exist starts as `{"placeholder": true}`: a value typed here does not make a file reviewed."""
     directory = Path(directory)
+    problem = kind_folder_problem(directory)
+    if problem:
+        raise ConfigError(problem)
     data: dict[str, dict[str, Any]] = {}
     edits: list[ConfigEdit] = []
     for target, text in changes:
         name, key, check = split_target(target)
+        if name not in CONFIG_FILES and is_kind_folder(directory):
+            raise ConfigError(
+                f"{name}.json: not a config file of a kind; set {target} in the config folder "
+                f"{directory.parent.parent} for all harnesses."
+            )
         if name not in data:
             path = directory / f"{name}.json"
             empty: dict[str, Any] = {} if name == "library" else {"placeholder": True}
@@ -365,7 +521,13 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
         new = None if text is None else parse_value(text, check)
         if text is not None and (new is None or not check.check(new)):
             shown = "null" if new is None else show(new)
-            raise ConfigError(f"{name}.{key}: give {check.what}, not {shown}.{check.wrong(new)}")
+            raise ConfigError(
+                f"{name}.{key}: give {check.what}, not {shown}.{check.wrong(new)}"
+                f"{json_problem(text, check)}"
+            )
+        if name == "parts" and key == "families" and new is not None:
+            known = (*RATING_KEYS, *_own_ratings(directory, data[name].get("families")))
+            _check_rating_names(new, known)
         old = _put(data[name], key, new)
         # a misspelt release blocker is refused where it is typed, and only there: another
         # key of plan.json can still be set (the file warns about it, review entry 1 of 6.38.0)

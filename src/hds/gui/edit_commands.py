@@ -371,9 +371,11 @@ class EditCommands(ProjectCommands):
         if self._refused_on_overview("group_bundle" if bundle else "group_cable"):  # HF8-09
             return None
         wires = self._selected_wires()
-        if len(wires) < 2:
-            self.show_message(S.SELECT_TWO_WIRES)
+        if len(wires) < (1 if bundle else 2):  # one wire makes a one-wire bundle (REC-15)
+            self.show_message(S.SELECT_WIRES_BUNDLE if bundle else S.SELECT_TWO_WIRES)
             return None
+        if len(wires) == 1:
+            return self._bundle_one(wires[0])
         try:
             part = grouped_part_data(self.store.doc, wires, bundle=bundle)
         except DocError:
@@ -391,6 +393,23 @@ class EditCommands(ProjectCommands):
             text += " " + S.GROUP_DROPPED.format(cable=cable, fields=fields)
         self.show_message(text)
         return cable
+
+    def _bundle_one(self, wire: tuple[str, int]) -> str | None:
+        """Group into a bundle of one wire (REC-15): the one wire of a cable makes that cable a
+        bundle under its own name; a wire of a bigger cable goes into a new one-wire bundle.
+        One undo step; the bundle is selected. Returns its name."""
+        cable = wire[0]
+        attrs = self.store.doc.cables[cable]
+        if attrs.get("category") == "bundle" and int(attrs.get("wirecount") or 0) == 1:
+            self.show_message(S.BUNDLE_ALREADY.format(cable=cable))
+            return None
+        what = S.UNDO_BUNDLE_ONE.format(wire=f"{cable}:{wire[1]}")
+        made = self.store.apply(what, lambda d: d.group_wires([wire], bundle=True))
+        if made is None:
+            return None
+        self.store.select([cable_id(made)])
+        self.show_message(S.BUNDLED_ONE.format(cable=made))
+        return str(made)
 
     def ungroup_cable(self) -> list[tuple[str, int]] | None:
         """Give each wire of the selected cable a cable of its own, in one undo step

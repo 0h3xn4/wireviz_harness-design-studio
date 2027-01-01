@@ -341,6 +341,7 @@ class StartCard(QWidget):
     config_requested = Signal(Path)
     library_requested = Signal(Path)
     diagram_requested = Signal(Path)
+    learn_hidden_changed = Signal(bool)  # the row to learn was hidden (True) or shown again
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -769,11 +770,13 @@ class StartCard(QWidget):
 
     # ---- the row to learn ---------------------------------------------------------------------
     def set_learn_hidden(self, hidden: bool) -> None:
-        """Hide (or show again) the row to learn; the choice is remembered."""
+        """Hide (or show again) the row to learn; the choice is remembered. Help > Example and
+        manual on the start card shows it again (REC-20: Hide had no way back)."""
         s = settings()
         s.setValue(LEARN_HIDDEN_KEY, hidden)
         s.sync()
         self.learn_box.setVisible(not hidden)
+        self.learn_hidden_changed.emit(hidden)
 
     # ---- the menu of a row --------------------------------------------------------------------
     def row_menu(self, row: int) -> QMenu | None:

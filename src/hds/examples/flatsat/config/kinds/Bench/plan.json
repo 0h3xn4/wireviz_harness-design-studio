@@ -30,7 +30,7 @@
     "signal_ground": "SGND"
   },
   "notes_layout": "stacked",
-  "pdf_min_text_mm": 2.0,
+  "pdf_min_text_mm": 2,
   "result_words": {
     "passed": [
       "PASS"

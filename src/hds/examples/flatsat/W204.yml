@@ -40,7 +40,7 @@ cables:
     wirecount: 7
     colors: [WH, BU, WH, BU, BK, BK, YE]
     gauge: 24 AWG
-    length: 3.0
+    length: 3
     length_unit: m
     shield: true
 connections:

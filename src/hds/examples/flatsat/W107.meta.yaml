@@ -32,7 +32,7 @@ connectors:
     box_gender: female
     part_id: FS-SPW-M
     manufacturer: EXAMPLE
-    depth_mm: 6.0
+    depth_mm: 6
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
@@ -67,7 +67,7 @@ connectors:
     box_gender: female
     part_id: FS-SPW-M
     manufacturer: EXAMPLE
-    depth_mm: 6.0
+    depth_mm: 6
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
@@ -80,7 +80,7 @@ pins:
   OBC_J4:
     '1': {direction: in, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire data in +}
     '2': {direction: in, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire strobe in +}
-    '3': {direction: passive, level: 0V, current_a: 0.0, role: shield, termination: crimp, contact_part: FS-CTMD, function: Inner shields of the pairs}
+    '3': {direction: passive, level: 0V, current_a: 0, role: shield, termination: crimp, contact_part: FS-CTMD, function: Inner shields of the pairs}
     '4': {direction: out, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire strobe out -}
     '5': {direction: out, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire data out -}
     '6': {direction: in, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire data in -}
@@ -90,7 +90,7 @@ pins:
   CAMERA_J2:
     '1': {direction: in, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire data in +}
     '2': {direction: in, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire strobe in +}
-    '3': {direction: passive, level: 0V, current_a: 0.0, role: shield, termination: crimp, contact_part: FS-CTMD, function: Inner shields of the pairs}
+    '3': {direction: passive, level: 0V, current_a: 0, role: shield, termination: crimp, contact_part: FS-CTMD, function: Inner shields of the pairs}
     '4': {direction: out, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire strobe out -}
     '5': {direction: out, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire data out -}
     '6': {direction: in, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire data in -}
@@ -99,13 +99,13 @@ pins:
     '9': {direction: out, level: LVDS, current_a: 0.004, role: signal, termination: crimp, contact_part: FS-CTMD, function: SpaceWire data out +}
 wires:
   C1:
-    '1': {part_id: FS-SPW26, label: W107-C1-1, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP1}
-    '2': {part_id: FS-SPW26, label: W107-C1-2, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP1}
-    '3': {part_id: FS-SPW26, label: W107-C1-3, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP2}
-    '4': {part_id: FS-SPW26, label: W107-C1-4, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP2}
-    '5': {part_id: FS-SPW26, label: W107-C1-5, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP3}
-    '6': {part_id: FS-SPW26, label: W107-C1-6, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP3}
-    '7': {part_id: FS-SPW26, label: W107-C1-7, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP4}
-    '8': {part_id: FS-SPW26, label: W107-C1-8, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0, twisted_group: TP4}
-    '9': {part_id: FS-SPW26, label: W107-C1-9, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0}
+    '1': {part_id: FS-SPW26, label: W107-C1-1, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP1}
+    '2': {part_id: FS-SPW26, label: W107-C1-2, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP1}
+    '3': {part_id: FS-SPW26, label: W107-C1-3, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP2}
+    '4': {part_id: FS-SPW26, label: W107-C1-4, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP2}
+    '5': {part_id: FS-SPW26, label: W107-C1-5, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP3}
+    '6': {part_id: FS-SPW26, label: W107-C1-6, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP3}
+    '7': {part_id: FS-SPW26, label: W107-C1-7, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP4}
+    '8': {part_id: FS-SPW26, label: W107-C1-8, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3, twisted_group: TP4}
+    '9': {part_id: FS-SPW26, label: W107-C1-9, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3}
     s: {part_id: FS-SPW-S, shield_end_a: backshell_360, shield_end_b: backshell_360}

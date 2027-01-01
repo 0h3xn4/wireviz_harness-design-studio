@@ -109,6 +109,8 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "CheckDialog": (_GS, "check-the-rules"),
     "ConfigDialog": (_GS, "give-the-config-folder"),
     "FamilyPickDialog": (_GS, "give-the-config-folder"),  # Add MPNs to families (VIS4-14)
+    "ValueEditor": (_GS, "give-the-config-folder"),  # Edit… of a list or mapping (REC-08)
+    "PartListDialog": (_GS, "give-the-config-folder"),  # Parts list… (REC-06)
     "ConnectDialog": (_GS, "connect-two-connectors-by-signal-names"),
     "ConnectPinsDialog": (_GS, "add-the-wires"),
     "DeviceWindow": (_GS, "add-the-connectors-of-a-device"),

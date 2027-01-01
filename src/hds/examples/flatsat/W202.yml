@@ -37,7 +37,7 @@ cables:
     wirecount: 2
     colors: [RD, BK]
     gauge: 18 AWG
-    length: 2.0
+    length: 2
     length_unit: m
 connections:
 - - BATSIM_OUT: [1, 3]

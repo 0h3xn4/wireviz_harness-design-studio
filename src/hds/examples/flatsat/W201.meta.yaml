@@ -27,7 +27,7 @@ connectors:
     box_gender: not gendered
     part_id: FS-TB4-LUGS
     manufacturer: EXAMPLE
-    depth_mm: 10.0
+    depth_mm: 10
     length_to: rear
     max_mating_cycles: 500
     rows: '1:4'
@@ -74,26 +74,26 @@ connectors:
     checked_sha256: fe6b3b0d4ebf65d8b0f56632ba871d47574e50043cc718035fe537bb28aea2f5
 pins:
   SAS_OUT:
-    '1': {direction: out, level: 32V, current_a: 2.0, role: power, termination: ferrule, contact_part: FS-FER075, function: Simulated solar array output}
-    '2': {direction: in, level: 32V, current_a: 0.0, role: sense, termination: ferrule, contact_part: FS-FER075, function: Remote sense input, description: Senses the voltage at the PCDU input (EXAMPLE), notes: Join it to +SA as near to the PCDU as possible (EXAMPLE)}
-    '4': {direction: in, level: 0V, current_a: 2.0, role: return, termination: ferrule, contact_part: FS-FER075, function: Simulated solar array return}
+    '1': {direction: out, level: 32V, current_a: 2, role: power, termination: ferrule, contact_part: FS-FER075, function: Simulated solar array output}
+    '2': {direction: in, level: 32V, current_a: 0, role: sense, termination: ferrule, contact_part: FS-FER075, function: Remote sense input, description: Senses the voltage at the PCDU input (EXAMPLE), notes: Join it to +SA as near to the PCDU as possible (EXAMPLE)}
+    '4': {direction: in, level: 0V, current_a: 2, role: return, termination: ferrule, contact_part: FS-FER075, function: Simulated solar array return}
   S1:
-    IN1: {current_a: 2.0, termination: solder}
-    IN2: {current_a: 0.0, termination: solder}
-    OUT1: {current_a: 1.0, termination: solder}
-    OUT2: {current_a: 1.0, termination: solder}
+    IN1: {current_a: 2, termination: solder}
+    IN2: {current_a: 0, termination: solder}
+    OUT1: {current_a: 1, termination: solder}
+    OUT2: {current_a: 1, termination: solder}
   PCDU_J7:
-    '1': {direction: in, level: 32V, current_a: 1.0, role: power, termination: crimp, contact_part: FS-CT20P, function: Solar array section input}
-    '3': {direction: out, level: 0V, current_a: 2.0, role: return, termination: crimp, contact_part: FS-CT20P, function: Solar array section return}
-    '5': {direction: in, level: 32V, current_a: 1.0, role: power, termination: crimp, contact_part: FS-CT20P, function: 'Solar array section input, contact 2'}
+    '1': {direction: in, level: 32V, current_a: 1, role: power, termination: crimp, contact_part: FS-CT20P, function: Solar array section input}
+    '3': {direction: out, level: 0V, current_a: 2, role: return, termination: crimp, contact_part: FS-CT20P, function: Solar array section return}
+    '5': {direction: in, level: 32V, current_a: 1, role: power, termination: crimp, contact_part: FS-CT20P, function: 'Solar array section input, contact 2'}
 wires:
   W1:
-    '1': {part_id: FS-W075, label: W201-W1-1, emc_class: PWR, strip_a_mm: 10.0, strip_b_mm: 3.0, twisted_group: TP1}
-    '2': {part_id: FS-W075, label: W201-W1-2, emc_class: PWR, strip_a_mm: 10.0, strip_b_mm: 3.0, note: 'Remote sense: joined to +SA at the solder joint S1 (EXAMPLE)'}
-    '3': {part_id: FS-W075, label: W201-W1-3, emc_class: PWR, strip_a_mm: 10.0, strip_b_mm: 4.0, twisted_group: TP1}
+    '1': {part_id: FS-W075, label: W201-W1-1, emc_class: PWR, strip_a_mm: 10, strip_b_mm: 3, twisted_group: TP1}
+    '2': {part_id: FS-W075, label: W201-W1-2, emc_class: PWR, strip_a_mm: 10, strip_b_mm: 3, note: 'Remote sense: joined to +SA at the solder joint S1 (EXAMPLE)'}
+    '3': {part_id: FS-W075, label: W201-W1-3, emc_class: PWR, strip_a_mm: 10, strip_b_mm: 4, twisted_group: TP1}
   W2:
-    '1': {part_id: FS-W075, label: W201-W2-1, emc_class: PWR, strip_a_mm: 3.0, strip_b_mm: 4.0}
-    '2': {part_id: FS-W075, label: W201-W2-2, emc_class: PWR, strip_a_mm: 3.0, strip_b_mm: 4.0}
+    '1': {part_id: FS-W075, label: W201-W2-1, emc_class: PWR, strip_a_mm: 3, strip_b_mm: 4}
+    '2': {part_id: FS-W075, label: W201-W2-2, emc_class: PWR, strip_a_mm: 3, strip_b_mm: 4}
 waivers:
 - rule_id: wire-signal-mismatch
   target: S1

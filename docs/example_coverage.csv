@@ -18,9 +18,9 @@ wireviz:connectors.*.notes,flatsat/W204.yml,"Inspector, select a connector: Note
 wireviz:connectors.*.pins,flatsat/W101.yml,the pin table of a connector (Inspector: Pins…): add or delete rows,
 wireviz:connectors.*.pinlabels,flatsat/W101.yml,the pin table of a connector: the column Signal,
 wireviz:connectors.*.style,flatsat/W206.yml,Insert > Add splice (SP1),
-wireviz:cables,flatsat/W101.yml,Insert > Wire; Insert > Group into one cable / Group into a bundle,
+wireviz:cables,flatsat/W101.yml,"Insert > Wire; Insert > Group into one cable / Group into a bundle; Inspector, select a cable: Name (names or renames it: W1, C1)",
 wireviz:cables.*.type,flatsat/W101.yml,"Inspector, select a cable: Type",
-wireviz:cables.*.category,flatsat/W101.yml,Insert > Group into a bundle,
+wireviz:cables.*.category,flatsat/W101.yml,"Insert > Group into a bundle (also of one wire: W206 W2, a one-wire bundle under its own name)",
 wireviz:cables.*.pn,flatsat/W101.yml,"Inspector, select a cable: BOM part number (a bundle: one per wire, A, B)",
 wireviz:cables.*.manufacturer,flatsat/W101.yml,"Inspector, select a cable: BOM manufacturer",
 wireviz:cables.*.mpn,flatsat/W101.yml,"Inspector, select a cable: BOM manufacturer part number",
@@ -34,7 +34,7 @@ wireviz:cables.*.additional_components,flatsat/W207.yml,"Inspector, select a cab
 wireviz:connections,flatsat/W101.yml,"Insert > Wire, Connect pins…, Connect by signal names…, or drag from pin to pin on the Harness tab; the Wires tab",wires --import
 meta:harness,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness),
 meta:harness.label,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Label,
-meta:harness.kind,flatsat/W201.meta.yaml,"Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json); System tab: Highlight > Harness kind > Bench lights the bench set-up (the 6 links that W201 to W207 build and their blocks, the rest faint)",blocks export flatsat -o out --pdf --highlight kind:Bench
+meta:harness.kind,flatsat/W201.meta.yaml,"Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json; Add… at the end of the list opens Design > Types of the project… at Harness kinds); System tab: Highlight > Harness kind > Bench lights the bench set-up (the 6 links that W201 to W207 build and their blocks, the rest faint)",blocks export flatsat -o out --pdf --highlight kind:Bench
 meta:harness.implements,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): Implements; or System tab: select a link, New harness… / Implement in open harness",
 meta:harness.reqs,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Requirements,
 meta:harness.fields,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): one row per own field of its kind (Serial number, Cable maker; W201: Mass measured [g])",
@@ -68,7 +68,7 @@ meta:connectors.*.checked_sha256,flatsat/W101.meta.yaml,"Inspector, select a con
 meta:connectors.*.label,flatsat/W201.meta.yaml,"Inspector, select a connector: Label (the bench connectors: EGSE ...)",
 meta:connectors.*.reqs,flatsat/W204.meta.yaml,"Inspector, select a connector: Requirements (P2)",
 meta:connectors.*.joint,flatsat/W201.meta.yaml,"Insert > Add solder joint… (S1), or Treat as solder joint in the menu of a connector",
-meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector: Pigtail code (OBC J2: MIL-STD-681), or from the device in the library (Insert > Devices…); Apply pigtail colours in the Inspector or the menu of the connector; a new wire on a pin takes the colour of the pin",wires --import
+meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector: Pigtail code (OBC J2: MIL-STD-681), or from the device in the library (Insert > Devices…, New device… or Edit device…: the column Pigtail code); Apply pigtail colours in the Inspector or the menu of the connector; a new wire on a pin takes the colour of the pin",wires --import
 meta:connectors.*.pigtail_length,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail lead length (ADCS J2: 150 mm); the Pigtail lead columns of the plan print it after each lead colour and the pigtail table of the sheet Notes after the connector",
 meta:connectors.*.pigtail_splice,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail leads spliced (ADCS J2); the harness sheet of the plan then has the columns Pigtail lead next to each Color, and Apply pigtail colours keeps the wire colours",
 meta:connectors.*.plan_side,flatsat/W201.meta.yaml,"Inspector, select a connector: Plan side (SAS_OUT: near); the near end is the left of View > Connection overview and the near blocks of the harness sheet of the plan",
@@ -77,8 +77,8 @@ meta:pins.*.*.direction,flatsat/W107.meta.yaml,"Inspector, select a pin (or the 
 meta:pins.*.*.description,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Description (SAS_OUT 2)",
 meta:pins.*.*.notes,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Notes (SAS_OUT 2)",
 meta:pins.*.*.shared,flatsat/W204.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Shared (SCOE_J1 7 feeds two pins)",
-meta:pins.*.*.termination,flatsat/W206.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Termination (a project's own one: IDC, ferrule); a splice: its Termination",
-meta:wires,flatsat/W101.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Part, Label, EMC class, Strip A, Strip B, Twisted group, Requirements, Note",
+meta:pins.*.*.termination,flatsat/W206.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Termination (a project's own one: IDC, ferrule; Add… at the end of the list opens Design > Types of the project… at Pin terminations); a splice: its Termination",
+meta:wires,flatsat/W101.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Part, Label, EMC class, Strip A, Strip B, Twisted group, Requirements, Note; the shield (row s): select the cable, Shield part",
 meta:wires.*.*.note,flatsat/W201.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Note (W1 2, the sense wire)",
 meta:wires.*.*.reqs,flatsat/W104.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Requirements",
 meta:wires.*.*.shield_end_a,flatsat/W104.meta.yaml,"Inspector, select a cable: Shield end A",
@@ -98,7 +98,7 @@ blocks:lines,flatsat/system.blocks.yaml,System tab: Right-angle lines,
 blocks:subsystems,flatsat/system.blocks.yaml,"System tab: Subsystem, or Insert subsystem…; drag and resize it; its notes in the side panel",
 blocks:subsystems.*.parent,flatsat/system.blocks.yaml,System tab: drop a subsystem into another one,
 blocks:subsystems.*.folded,flatsat/system.blocks.yaml,"System tab: select a subsystem, Fold (AOCS); or tick Folded in its side panel",
-blocks:blocks,flatsat/system.blocks.yaml,"System tab: Unit, EGSE, GSE, Facility, or a type of the project; Add copies…; drag it to place it",
+blocks:blocks,flatsat/system.blocks.yaml,"System tab: Unit, EGSE, GSE, Facility, or a type of the project; Add copies…; drag it to place it (examples/system.blocks.yaml has no places, to show the automatic layout; the Workbench adds the places when it saves that file)",
 blocks:blocks.*.type,flatsat/system.blocks.yaml,System tab: the side panel of a block: Type,
 blocks:blocks.*.models,flatsat/system.blocks.yaml,System tab: the side panel of a block: Models,
 blocks:blocks.*.subsystem,flatsat/system.blocks.yaml,System tab: drop the block into a subsystem,
@@ -106,7 +106,7 @@ blocks:blocks.*.library,flatsat/system.blocks.yaml,System tab: the side panel of
 blocks:blocks.*.notes,flatsat/system.blocks.yaml,System tab: the side panel of a block: Notes,
 blocks:blocks.*.reqs,flatsat/system.blocks.yaml,System tab: the side panel of a block: Requirements,
 blocks:blocks.*.fields,flatsat/system.blocks.yaml,"System tab: the side panel of a block: one row per own field of its type (Part number, Supplier, Power [W]); the side panel of a subsystem shows the sums",
-blocks:interfaces,flatsat/system.blocks.yaml,"System tab: Link (drag from block to block); the side panel of a link: id, name, type",
+blocks:interfaces,flatsat/system.blocks.yaml,"System tab: Link (drag from block to block); the side panel of a link: Name, ID (IF-1 .. IF-16: a new link gets the next free number, type the id of the ICD to keep it), Type",
 blocks:interfaces.[].route,flatsat/system.blocks.yaml,System tab: select a link and drag it (Add bend point) or drag its bend points,
 blocks:interfaces.[].redundant_with,flatsat/system.blocks.yaml,"System tab: select two links > Diagram > Link > Mark as redundant pair, or the side panel of a link: Redundant with (IF-14 with IF-12)",blocks verify flatsat
 blocks:interfaces.[].reqs,flatsat/system.blocks.yaml,System tab: the side panel of a link: Requirements,
@@ -130,21 +130,21 @@ naming,flatsat/config/naming.json,"Design > Config and parts…: choose the file
 colours:placeholder,flatsat/config/colours.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set colours.placeholder false
 colours:_sources,flatsat/config/colours.json,Design > Config and parts…: the field Source next to the value,config --set colours._sources.KEY TEXT
 colours,flatsat/config/colours.json,"Design > Config and parts…: choose the file and the key, type the value, Set",config --set colours.KEY VALUE
-plan:label_format,flatsat/config/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the box under the value lists the formats with an example text); flatsat: mpn_harness_device_connector, the kind folder config/kinds/Bench a pattern; Unset gives the default (the typed label, else the MPN form)",config --set plan.label_format mpn_harness_device_connector
-plan:label_not_connected,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.label_not_connected, type [""SHIELD""], Set (W204 SCOE_J1 and W205 OBC_J5 read no SHIELD)","config --set plan.label_not_connected '[""SHIELD""]'"
-plan:label_not_connected_roles,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.label_not_connected_roles, type {""signal_ground"": ""SGND""}, Set (a label says no SGND when a pin of role signal_ground has no wire; the pin role is Role in the pin table; {} for none)","config --set plan.label_not_connected_roles '{""signal_ground"": ""SGND""}'"
+plan:label_format,flatsat/config/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the box under the value lists the formats with an example text); flatsat: mpn_harness_device_connector, For harness kind Bench a pattern; Unset gives the default (the typed label, else the MPN form)",config --set plan.label_format mpn_harness_device_connector
+plan:label_not_connected,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: For harness kind Bench (a kind of the project, made in Design > Types of the project… first), the key plan.label_not_connected, type [""SHIELD""] (or Edit…: one row SHIELD), Set (W204 SCOE_J1 and W205 OBC_J5 read no SHIELD)","config --set plan.label_not_connected '[""SHIELD""]'"
+plan:label_not_connected_roles,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: For harness kind Bench (a kind of the project, made in Design > Types of the project… first), the key plan.label_not_connected_roles, type {""signal_ground"": ""SGND""} (or Edit…: one row signal_ground, SGND), Set (a label says no SGND when a pin of role signal_ground has no wire; the pin role is Role in the pin table; {} for none)","config --set plan.label_not_connected_roles '{""signal_ground"": ""SGND""}'"
 plan:notes,flatsat/config/plan.json,"Design > Config and parts…: choose the file plan.json and the key plan.notes, type a list of texts such as [""Labelling: …"", ""Levels: …""], Set (the sheet Notes of each plan prints them after the legend)","config --set plan.notes '[""Levels: 28V power (EXAMPLE)""]'"
 plan:pdf_min_text_mm,flatsat/config/plan.json,"Design > Config and parts…: choose the key plan.pdf_min_text_mm, type the smallest text height in mm that your team reads, Set (File > Export… with PDF for print warns below it; Check and Start here show the rule pdf-text-size)",config --set plan.pdf_min_text_mm 2
 plan:release_blockers,flatsat/config/plan.json,"Design > Config and parts…: choose the file plan.json and the key plan.release_blockers, type [""part-generic""], Set (a generic part in use blocks the release check; the flatsat uses none, so its plans stay ready for release)","config --set plan.release_blockers '[""part-generic""]'"
 plan:result_words,flatsat/config/plan.json,"Design > Config and parts…: choose the file plan.json and the key plan.result_words, type {""passed"": [""PASS""], ""failed"": [""FAIL""]}, Set (the test results of drc --project, the System tab head and the project report then count PASS as passed and FAIL as failed; the same in config/kinds/Bench)","config --set plan.result_words '{""passed"": [""PASS""], ""failed"": [""FAIL""]}'"
-label:{mpn},flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: the key plan.label_format, type a pattern with {mpn} ({label} ({mpn}) {no} in the kind folder Bench); the MPN is the WireViz mpn (Inspector, select a connector: BOM manufacturer part number), else the part number of its part in parts.json",
-label:{no},flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: the key plan.label_format, type a pattern with {no}, and the key plan.label_not_connected (the kind folder Bench: no SHIELD)",
+label:{mpn},flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: the key plan.label_format, type a pattern with {mpn} ({label} ({mpn}) {no} for harness kind Bench); the MPN is the WireViz mpn (Inspector, select a connector: BOM manufacturer part number), else the part number of its part in parts.json",
+label:{no},flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: the key plan.label_format, type a pattern with {no}, and the key plan.label_not_connected (for harness kind Bench: no SHIELD)",
 label:mpn_harness_device_connector,flatsat/config/plan.json,"Design > Config and parts…: the key plan.label_format, type mpn_harness_device_connector, Set (W101 PCDU_J2: EX-DS15S-BS [W101:PCDU:J2]; the Harness tab shows it under the block title)",config --set plan.label_format mpn_harness_device_connector
-plan:cover_document_number,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the kind folder config/kinds/Bench)",
-plan:cover_title,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.cover_title, type the big title of the cover (FLATSAT BENCH (EXAMPLE)), Set; the harness sheet keeps the WireViz title (Inspector with nothing selected: Title)",config --set plan.cover_title TEXT
-plan:cover_plan_line,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.cover_plan_line, type the line under the title with fields such as {harness} (FS-EGSE-{harness} Harness Plan), Set",config --set plan.cover_plan_line TEXT
-plan:notes_layout,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.notes_layout, type stacked, Set (the sheet Notes keeps the team notes, the legend and the pigtail tables one under the other; Unset gives the default beside: the pigtail tables in column B, the team notes beside them)",config --set plan.notes_layout stacked
-plan:block_names,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.block_names, type device, Set (the blocks of the harness sheet and its title name the device and its connector; Unset gives the default connector: the connector names in the harness)",config --set plan.block_names device
+plan:cover_document_number,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the key, type the value, Set (For harness kind Bench: the kind folder config/kinds/Bench)",
+plan:cover_title,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: For harness kind Bench (a kind of the project, made in Design > Types of the project… first), the key plan.cover_title, type the big title of the cover (FLATSAT BENCH (EXAMPLE)), Set; the harness sheet keeps the WireViz title (Inspector with nothing selected: Title)",config --set plan.cover_title TEXT
+plan:cover_plan_line,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: For harness kind Bench (a kind of the project, made in Design > Types of the project… first), the key plan.cover_plan_line, type the line under the title with fields such as {harness} (FS-EGSE-{harness} Harness Plan), Set",config --set plan.cover_plan_line TEXT
+plan:notes_layout,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: For harness kind Bench (a kind of the project, made in Design > Types of the project… first), the key plan.notes_layout, type stacked, Set (the sheet Notes keeps the team notes, the legend and the pigtail tables one under the other; Unset gives the default beside: the pigtail tables in column B, the team notes beside them)",config --set plan.notes_layout stacked
+plan:block_names,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: For harness kind Bench (a kind of the project, made in Design > Types of the project… first), the key plan.block_names, type device, Set (the blocks of the harness sheet and its title name the device and its connector; Unset gives the default connector: the connector names in the harness)",config --set plan.block_names device
 plan:change_version,flatsat/config/plan.json,"Design > Config and parts…: choose the key plan.change_version, type the pattern of a new version with {n} once (SV{n:03}, C-{n}), Set (Design > Change register… gives a new row the next version of it)",config --set plan.change_version 'SV{n:03}'
 naming:signal_map,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set; used by Check against ICD… (inputs/W104-icd.csv) and a paste on the Wires tab",
 naming:line_ends,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (UMB_TM_OUT pairs with UMB_TM_IN)",
@@ -157,20 +157,20 @@ naming:direction_words,flatsat/config/naming.json,"Design > Config and parts…:
 naming:pin_columns,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key pin_columns, type the value as JSON, Set ({""Pin No"": ""pin""}); read by a paste with headings into the pin table and Import table… of the device window",config --set naming.pin_columns JSON
 parts,flatsat/config/parts.json,Design > Config and parts…: Import parts… (inputs/parts-list.csv),import-parts
 parts:placeholder,flatsat/config/parts.json,Import parts… writes a new parts.json reviewed (placeholder false),import-parts
-parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too; then inputs/materials-list.ods: its column Default marks the generic parts FS-GEN-*, the column Remark is named as left out)",import-parts
+parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too; then inputs/materials-list.ods: its column Default marks the generic parts FS-GEN-*, the column Remark is named as left out); one part at a time: Parts list…, New part, the fields, Save part…",import-parts
 parts:generic_without_part_number,flatsat/config/parts.json,"Design > Config and parts…: the key parts.generic_without_part_number, type true, Set (a part with no part number counts as generic; the part pickers list the generic parts first, marked (generic))",config --set parts.generic_without_part_number true
 parts:parts.*.plan_no,flatsat/config/parts.json,"Design > Config and parts…: Import parts… with a column Plan No. (inputs/parts-list.csv: FS-W22 1, FS-W18 2, FS-W20 3); the harness sheet of the plan numbers these cable types so, the others after them",import-parts
 parts:_imports,flatsat/config/parts.json,Import parts… records the file it read and its hash,import-parts
 parts:_library,flatsat/config/parts.json,"Design > Config and parts…: choose the file and the key, type the value, Set (parts._library.name, version, source, date)",config --set parts._library.name TEXT
-parts:_sources,flatsat/config/parts.json,Design > Config and parts…: the field Source next to the value (parts._sources.<part>),config --set parts._sources.FS-RIB28 TEXT
+parts:_sources,flatsat/config/parts.json,"Design > Config and parts…: Parts list…, choose the part (FS-RIB28), its field Source, Save part… (parts._sources.<part>); the field Source next to the value of parts.families (parts._sources.families)",config --set parts._sources.FS-RIB28 TEXT
 parts:families,flatsat/config/parts.json,"Design > Config and parts…: the key parts.families, the families as JSON in Value (name -> match, ratings, description), Set; or choose mil-dtl-83513 in the profile list and click Write profile","config --set parts.families JSON; config --apply-profile mil-dtl-83513"
 parts:families.*.match,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the patterns of a family (fnmatch on the contact part, WireViz mpn, WireViz type or part ID)",config --set parts.families JSON
 parts:families.*.ratings,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the ratings of a family (contact_current_a)",config --set parts.families JSON
 parts:families.*.description,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the optional description of a family",config --set parts.families JSON
 workmanship,flatsat/config/workmanship.json,"Design > Config and parts…: choose the profile nasa-std-8739.4a in the list next to Write profile and click Write profile; or choose the file and the key, type the value, Set",config --apply-profile nasa-std-8739.4a
 workmanship:placeholder,flatsat/config/workmanship.json,"Design > Config and parts…: choose the key workmanship.placeholder, type false, Set (the file is reviewed: the plan gets the sheet Workmanship)",config --apply-profile nasa-std-8739.4a --reviewed
-workmanship:_sources,flatsat/config/workmanship.json,"Design > Config and parts…: the field Source next to the value (workmanship._sources.references.ferrule); the profile writes the sources of its values",config --set workmanship._sources.references.ferrule TEXT
-workmanship:references,flatsat/config/workmanship.json,"Design > Config and parts…: Write profile (nasa-std-8739.4a), then the key workmanship.references.<process> (or workmanship.references as JSON), type the reference, Set (the flatsat adds IDC and ferrule)",config --set workmanship.references.ferrule TEXT
+workmanship:_sources,flatsat/config/workmanship.json,"Design > Config and parts…: the key workmanship.references.ferrule (a termination of types.json), the field Source next to the value, Set (workmanship._sources.references.ferrule); the profile writes the sources of its values",config --set workmanship._sources.references.ferrule TEXT
+workmanship:references,flatsat/config/workmanship.json,"Design > Config and parts…: Write profile (nasa-std-8739.4a), then the key workmanship.references.<process> (Key lists each termination of the project, IDC and ferrule of the flatsat, and forming), type the reference, Set",config --set workmanship.references.ferrule TEXT
 workmanship:splice_checks,flatsat/config/workmanship.json,"Design > Config and parts…: Write profile (nasa-std-8739.4a), or the key workmanship.splice_checks, the review list as JSON, Set",config --set workmanship.splice_checks JSON
 workmanship:max_wires_per_joint,flatsat/config/workmanship.json,"Design > Config and parts…: choose the key workmanship.max_wires_per_joint, type the team's number, Set (rule joint-wire-count)",config --set workmanship.max_wires_per_joint 4
 workmanship:max_shield_wires_per_splice,flatsat/config/workmanship.json,"Design > Config and parts…: Write profile (nasa-std-8739.4a), or the key workmanship.max_shield_wires_per_splice, Set (rule shield-splice-count)",config --set workmanship.max_shield_wires_per_splice 4
@@ -217,7 +217,7 @@ cli:parts replace,flatsat/W104.yml,"Design > Parts of the project…: the row of
 cli:parts used,flatsat/W101.yml,"Edit > Go to… (Ctrl+P): type a part number or part ID such as EX-DS09S-BS or FS-DS09-F (or EX-DS09*): one row per harness and item that holds it, Enter opens the harness with the item selected",parts used EX-DS09S-BS --project flatsat
 cli:wires,flatsat/inputs/W104-icd.csv,"the Wires tab (paste a list; copy it out); File > Project report… (connection list, trace, the safe-to-mate sheet Mate, the Chain test through the W204/W205 umbilical pair and the sheet Free pins: OBC J4 0 of 9 pins free; the side panel of a block on the System tab shows the same per connector, OBC J1 · 7 of 9 pins free: 2, 4 to 9; Pins of OBC… in the menu of the block lists every pin of the device and where it goes, SCOE J1 1 via W205.yml, and Edit > Go to… finds OBC J4 3)",wires --project flatsat --trace trace.csv
 cli:schema,flatsat/W101.meta.yaml,- (for editors and scripts: the JSON Schemas of the sidecar and the config files),schema --out schemas
-cli:diff,flatsat/W204.yml,"- (compare two files of a harness, for a review)",diff flatsat/W204.yml other/W204.yml
+cli:diff,flatsat/W204.yml,"File > Compare with file… (open W204, choose the copy that came back from the cable maker: what was added, removed or changed, Copy gives the report of the command); against a Git revision: File > Changes in the project since…",diff flatsat/W204.yml other/W204.yml
 cli:verify,flatsat/inputs/W104-icd.csv,Design > Check against ICD…,verify flatsat/W104.yml --against flatsat/inputs/W104-icd.csv --config flatsat/config
 cli:changes,flatsat/W201.meta.yaml,"Design > Change register…: the table lists the rows; Add change; Suggest from Git…","changes flatsat/W201.yml; changes flatsat/W201.yml --add --text 'J2 pin 3 moved' --by EXAMPLE; changes flatsat/W201.yml --suggest v6.35.0"
 cli:library list,flatsat/library/,Insert > Connector library…,library list --config flatsat/config
@@ -236,7 +236,7 @@ cli:blocks list,flatsat/system.blocks.yaml,"System tab: Export list… (the .ods
 option:blocks list --boundary,flatsat/system.blocks.yaml,"System tab: Highlight > Across the boundary of… > Payload, or right-click the Payload frame (IF-5 power from PCDU and IF-10 SpaceWire from OBC to CAMERA, with their lines, requirements and the harnesses W103 and W107 that build them); Export list… writes them on the sheet Boundary Payload; File > Project report… too",blocks list flatsat --boundary Payload; blocks list flatsat --boundary Payload --export payload-icd.ods
 cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…, Export picture with changes marked… (SVG, PNG, or PDF for a review, A3 or A4 landscape)",blocks export flatsat -o out --pdf --paper A3; blocks export flatsat -o out --pdf --mark-changes v6.26.0; blocks export flatsat -o out --pdf --highlight power; blocks export flatsat -o out --pdf --highlight kind:Bench
 cli:blocks verify,flatsat/system.blocks.yaml,"System tab: the lines show done or open (Read harnesses again); Check > Tie by id… for harnesses tied by name only",blocks verify flatsat; blocks verify flatsat --tie --dry-run
-cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
+cli:blocks diff,flatsat/system.blocks.yaml,"System tab: Highlight > Changed since… > v6.26.0 (what was added or changed stays, the head names what was removed); File > Changes in the project since… lists the block diagram changes with the harnesses",blocks diff flatsat --since v6.26.0
 cli:blocks import-list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (a list of Export list changed in a spreadsheet)",blocks import-list flatsat/inputs/blocks-list.csv flatsat --dry-run
 cli:blocks new-harness,flatsat/W101.yml,"System tab: Diagram > New harnesses… (W101 to W107 for the Flatsat links)",blocks new-harness --not-built --model Flatsat flatsat
 cli:blocks propose,flatsat/W101.yml,"System tab: Diagram > Propose harnesses… (the goals Power and signals apart, One link type per harness, At most 4 plugs per harness and Fewest harnesses, in that order, group the Flatsat links as W101 to W107)","blocks propose --goals apart,one-type,plugs,fewest --max-plugs 4 --model Flatsat flatsat"
@@ -278,6 +278,7 @@ menu:export_project,flatsat/,"File > Export project… (the stale harnesses tick
 menu:project_report,flatsat/,File > Project report…,drc --project; wires --project --trace
 menu:retest,flatsat/W204.yml,"File > Retest list… (export W204 with File > Export…, write results into its plan, then move a wire: the window lists the new, changed, gone and unchanged tests and writes W204.retest-<date>.ods; nothing is carried over)",plan flatsat/W204.yml --config flatsat/config --retest
 menu:project_diff,flatsat/,"File > Changes in the project since… (type or choose the tag v6.26.0 and List changes: one list of the harnesses, the block diagram and the change register rows since then; Export… for the review board; it writes nothing else)",diff --project flatsat --rev v6.26.0
+menu:compare_file,flatsat/W204.yml,"File > Compare with file… (open W204 and choose a copy of it: the connectors, pins, cables, wires and sidecar records added, removed or changed, Show selects one on the canvas; it writes nothing)",diff flatsat/W204.yml other/W204.yml
 menu:quit,-,File > Quit,
 menu:undo,-,"Edit > Undo (editing, no element of its own)",
 menu:redo,-,"Edit > Redo (editing, no element of its own)",
@@ -328,6 +329,7 @@ menu:standards,flatsat/config/,Design > Team standards…,standard
 menu:requirements,flatsat/config/requirements.csv,"Design > Requirements…: type or paste the ID and title rows, saved at once",
 menu:change_register,flatsat/W201.meta.yaml,"Design > Change register…: the changes of the harness for the cable maker (version, date, by, what changed), one undo step each, kept with File > Save; the plan prints them on Change_Register and Cover, the PDF in its title frame",
 menu:help,-,Help > User manual (F1),
+menu:learn_row,-,Help > Example and manual on the start card (shows the row Open example… / User manual again after Hide),
 menu:about,-,Help > About,
 system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),
 system:export,flatsat/system.blocks.yaml,"System tab: Export picture… (file type SVG, PNG, PDF for a review A3 or A4 landscape); with Highlight > Power on it asks first: Highlighted picture gives the power tree of the flatsat (the PCDU, its power links and the EGSE power simulators as they are, the rest faint, Highlight: power, 8 of 16 links under the title; offers system.blocks.highlight-power.svg)",blocks export --svg --png --pdf --paper; blocks export flatsat --pdf --highlight power
@@ -350,7 +352,7 @@ system:next_block,-,"System tab: Next block, Tab (selecting, no element of its o
 system:previous_block,-,"System tab: Previous block, Shift+Tab (selecting, no element of its own)",
 system:keep_selected,-,"System tab: Keep in selection, Ctrl+Space after Tab (selecting two blocks or two links by keyboard, no element of its own)",
 system:link_selected,flatsat/system.blocks.yaml,"System tab: select two blocks, then Diagram > Add > Link selected blocks, Ctrl+Shift+L (any link of IF-1 to IF-16, as Link makes it)",
-system:align_left,flatsat/system.blocks.yaml,System tab: Align left (the EGSE blocks in a column),
+system:align_left,flatsat/system.blocks.yaml,"System tab: Align left (RW1, OBC and SCOE, one above the other: their left edges in one line at x 680)",
 system:align_top,flatsat/system.blocks.yaml,System tab: Align top (the units of a subsystem in a row),
 system:align_right,-,"System tab: Align right (editing, no element of its own)",
 system:align_bottom,-,"System tab: Align bottom (editing, no element of its own)",
@@ -396,3 +398,152 @@ system:highlight_requirement,flatsat/system.blocks.yaml,"System tab: Highlight >
 system:highlight_boundary,flatsat/system.blocks.yaml,"System tab: Highlight > Across the boundary of… > Payload (IF-5 and IF-10 to CAMERA stay with PCDU, OBC and the Payload frame, the rest is faint); Flatsat table lights the five links to the EGSE bench, also those of the blocks in its inner subsystems",blocks export flatsat -o out --pdf --highlight boundary:Payload
 system:highlight_changed,flatsat/system.blocks.yaml,"System tab: Highlight > Changed since… > v6.26.0 (the flatsat in this repository: what was added or changed since that tag stays, the head names what was removed; Export picture… > Highlighted picture outlines the changes and draws the rest faint)",blocks diff flatsat --since v6.26.0; blocks export flatsat -o out --pdf --highlight changed:v6.26.0
 system:highlight_off,flatsat/system.blocks.yaml,"System tab: Highlight > Power (an interface type of flatsat/config/types.json), then Highlight > Nothing or Esc",
+option:--config,-,"Design > Config and parts…: Use folder (by default the Workbench uses config/ next to the harness or the project, as the commands do)",-
+option:--meta,-,command line only: the Workbench always reads and writes the sidecar <harness>.meta.yaml next to the harness,-
+option:--dry-run,-,"the Workbench shows what would change first (the list or the question before Change, Rename, Replace…, Import or Apply) and Cancel writes nothing",-
+option:--json,-,"command line only: JSON for scripts; the window of the Workbench shows the same result, and Copy or Export… gives it as text or a sheet",-
+option:--dir,-,Insert > Connector library… or Insert > Devices…: Choose… the library folder (or the key library.folder of library.json in Design > Config and parts…),-
+option:--replace,-,the window asks before it replaces an entry of the same name (Replace / Cancel),-
+option:--standards,-,Design > Team standards…: Change folder…,-
+option:--project,-,"the project folder of the window (the folder of the System tab, else of the open harness; Choose… to take another)",-
+option:render --output,-,File > Export…: Export folder,-
+option:render --format,-,"command line only: File > Export… writes the SVG, PNG, HTML page and BOM together; fewer formats or the Graphviz source (gv) come from the command",-
+option:drc --connector-hash,-,"Inspector, select a connector: Copy check hash (then paste it into Check hash)",-
+option:drc --release,-,"Design > Check ECSS rules: the line Release check and the group Config files that block a release; File > Project report… (sheet Status, the column of the release blockers)",-
+option:drc --since,-,"File > Changes in the project since… (what changed since a Git revision, next to the release check of Design > Check ECSS rules)",-
+option:drc --project,-,"File > Project report… (sheet Status: errors, warnings, rules not checked, release blockers and outputs of each harness); the head of the System tab",-
+option:drc --outputs,-,command line only: the Workbench reads the outputs of each harness from the folder of its last export,-
+option:drc --export,-,File > Project report… (one .ods with the sheet Status),-
+option:plan --write,-,command line only: File > Retest list… writes the retest list of the open harness; for every harness of a folder at once use the command,-
+option:plan --output,-,File > Export…: Export folder (the plan is <harness>.ods there); File > Retest list…: Save as,-
+option:plan --force,-,File > Export…: a plan with written test results or changed after the export is kept as a dated copy before the new one is written,-
+option:plan --plan,-,File > Retest list…: Choose… another filled-in plan,-
+option:export --output,-,File > Export…: Export folder; File > Export project…: the folder of each harness,-
+option:export --project,-,File > Export project… (the harnesses of the folder whose outputs are not current),-
+option:export --all,-,"File > Export project…: tick every harness, also the current ones",-
+option:export --check,-,"File > Export…: when you choose a folder, the window says whether its outputs are current, stale, changed or missing",-
+option:export --strict,-,File > Export…: the line Design rules names the open errors (the outputs are made); the exit code is for scripts,-
+option:export --release,-,File > Export… and Design > Check ECSS rules: the release check names the open blockers (the outputs are made); the exit code is for scripts,-
+option:export --force,-,File > Export…: an output changed after the last export (a filled-in plan) is kept as a dated copy before the new one is written,-
+option:export --pdf,-,File > Export… or File > Export project…: tick PDF for print,-
+option:export --paper,-,File > Export… or File > Export project…: Paper of the PDF (and the paper of the Connection overview (PDF)),-
+option:config --apply-profile,-,Design > Config and parts…: Write profile (with the profile list),-
+option:config --reviewed,-,"Design > Config and parts…: review the files, then the key placeholder of each file, type false, Set",-
+option:config --set,-,"Design > Config and parts…: choose the key, type the value, Set",-
+option:config --unset,-,"Design > Config and parts…: choose the key, Unset",-
+option:wires --import,-,the Wires tab: paste the rows (Ctrl+V),-
+option:wires --export,-,the Wires tab: copy the rows (Ctrl+C); with --project: File > Project report…,-
+option:wires --project,-,File > Project report… (sheet Connection list: the box pins the harnesses of the folder reach),-
+option:wires --format,-,File > Project report… (the sheets Interfaces and Box pins that the JSON holds); JSON itself is for scripts,-
+option:wires --since,-,File > Changes in the project since… (the harnesses and their pins changed since a Git revision),-
+option:wires --trace,-,File > Project report… (sheet Trace),-
+option:wires --mate,-,File > Project report… (sheet Mate),-
+option:wires --signal,-,Edit > Find… or Edit > Go to… (Ctrl+P): the signal name lists every wire of every harness of the project that carries it,-
+option:wires --device,-,"System tab: the menu of a block, Pins of OBC…",-
+option:wires --link,-,"System tab: the menu of a link, Pins of IF-5…",-
+option:wires --model,-,System tab: Show (a model) before Pins of…; File > Project report… lists every model,-
+option:wires --force,-,File > Project report…: a file whose Mate or Chain test sheet holds filled-in rows is kept as a dated copy (it asks first),-
+option:schema --out,-,command line only: the JSON Schemas are for a text editor,-
+option:diff --rev,-,File > Changes in the project since… (the open harness is one of the harnesses it lists),-
+option:diff --export,-,File > Changes in the project since…: Export…,-
+option:diff --format,-,File > Compare with file… or File > Changes in the project since…: the list in the window (Copy gives the text); JSON is for scripts,-
+option:verify --against,-,Design > Check against ICD…: choose the ICD file,-
+option:verify --format,-,Design > Check against ICD…: the list in the window (Copy gives the text); JSON is for scripts,-
+option:changes --add,-,Design > Change register…: Add change,-
+option:changes --suggest,-,Design > Change register…: Suggest from Git…,-
+option:changes --text,-,Design > Change register…: the column Text,-
+option:changes --by,-,Design > Change register…: the column By,-
+option:changes --date,-,Design > Change register…: the column Date,-
+option:changes --revision,-,Design > Change register…: the column Revision,-
+option:changes --sheets,-,Design > Change register…: the column Sheets,-
+option:library list --search,-,Insert > Connector library…: the search box (a name or a part number),-
+option:library update --project,-,Insert > Connector library…: Update harnesses of the project…,-
+option:library update --all,-,Insert > Connector library…: Update from library (each connector of the harness that names a library entry),-
+option:library update --force,-,"Insert > Connector library…: Update from library, tick the connectors changed here to take the library version over the edit",-
+option:library update --merge,-,Insert > Connector library…: Update from library keeps the lines changed in the harness and takes the lines changed in the library,-
+option:library used --project,-,Insert > Connector library…: the line Used in under the preview (the harnesses of the project folder),-
+option:library save --name,-,"Insert > Connector library…: Entry name, then Save selection",-
+option:library add-device --connector,-,"Insert > Devices…: tick the connectors of the device, then Add to harness",-
+option:library add-device --all,-,"Insert > Devices…: tick every connector (also the excluded ones), then Add to harness",-
+option:library import-device --name,-,"Insert > Devices…: Device name for Import table, then Import table… (a .csv or .ods table); New device… (Name); Insert > Save as device…",-
+option:library import-device --connector,-,Insert > Devices…: New device… or Edit device…: the column Connector of the pin table,-
+option:library import-kicad --name,-,"Insert > Devices…: Device name for Import table, then Import table… with the KiCad netlist (.net)",-
+option:library import-kicad --connector,-,Insert > Devices…: Import table… with a KiCad netlist: tick the connectors that go off the board,-
+option:library import-kicad --all,-,Insert > Devices…: Import table… with a KiCad netlist: tick every connector,-
+option:library import-kicad --list,-,Insert > Devices…: Import table… with a KiCad netlist lists the connector parts before anything is written,-
+option:library import-kicad --library,-,Design > Config and parts…: the keys library.kicad of library.json,-
+option:library import-templates --by-position,-,File > Import > Part templates into the library…: it asks before a list of another number of values is read in the order of the pins,-
+option:parts replace --manufacturer,-,Design > Parts of the project…: the field Manufacturer of the actual part,-
+option:parts replace --pn,-,Design > Parts of the project…: pick or type the actual part (its part number),-
+option:parts used --format,-,Design > Parts of the project…: the list in the window; JSON is for scripts,-
+option:import-tool --templates,-,"File > Import > Harness from the tool format…: Choose… the templates files (remembered, see setting:tool_import/templates)",-
+option:import-tool --without-templates,-,File > Import > Harness from the tool format…: when a template is not found it asks whether to import the part with only its pins and wires in use,-
+option:import-tool --output,-,File > Import > Harness from the tool format…: the result opens as a new harness that is not saved (Save as…); several files: the folder it asks for,-
+option:import-tool --by-position,-,File > Import > Harness from the tool format…: it asks before a list of another number of values is read in the order of the pins,-
+option:import-tool --length-unit,-,File > Import > Harness from the tool format…: the unit of the cable lengths without one that it asks for,-
+option:import-tool --replace-sidecar,-,"File > Import > Harness from the tool format… over a harness that is there: the change list, then Keep HDS data or Replace",-
+option:blocks list --export,-,System tab: Diagram > Export list…,-
+option:blocks export --svg,-,System tab: Diagram > Export picture… (SVG and PNG),-
+option:blocks export --png,-,System tab: Diagram > Export picture… (SVG and PNG),-
+option:blocks export --pdf,-,System tab: Diagram > Export picture…: PDF for a review,-
+option:blocks export --paper,-,System tab: Diagram > Export picture…: the paper of the PDF (A3 or A4),-
+option:blocks export --output,-,System tab: Diagram > Export picture…: where to save,-
+option:blocks export --subsystem,-,System tab: Diagram > Export subsystem picture…,-
+option:blocks export --mark-changes,-,System tab: Diagram > Export picture with changes marked…,-
+option:blocks export --highlight,-,"System tab: Diagram > Highlight (a highlight), then Export picture… > Highlighted picture",-
+option:blocks export --model,-,"System tab: Show (a model) with Highlight > Not built yet, then Export picture…",-
+option:blocks verify --model,-,System tab: Show (a model): the state of each link for that model,-
+option:blocks verify --tie,-,"System tab: Check, then Tie by id… (it lists the harnesses tied by name only and asks first)",-
+option:blocks diff --since,-,System tab: Diagram > Highlight > Changed since… (pick the tag),-
+option:blocks diff --export,-,"System tab: Highlight > Changed since…, then Diagram > Export picture with changes marked…; File > Changes in the project since…: Export… (the sheet Block diagram changes)",-
+option:blocks rename --only-here,-,System tab: rename a block in its Name field; the question that lists the sidecars that follow: Only here,-
+option:blocks import-list --remove,-,System tab: Diagram > Import list…: tick Remove what the file does not list,-
+option:blocks import-list --carry-renames,-,"System tab: Diagram > Import list…: a renamed block with harness sidecars that name it is offered, with the sidecars that follow",-
+option:blocks new-harness --not-built,-,System tab: Diagram > New harnesses… with no link selected (every link not built yet is ticked),-
+option:blocks new-harness --model,-,System tab: New harness… or Diagram > New harnesses…: For model (the kind of the new harnesses),-
+option:blocks propose --goals,-,System tab: Diagram > Propose harnesses…: tick the goals and put them in order,-
+option:blocks propose --max-plugs,-,System tab: Diagram > Propose harnesses…: Most plugs per harness,-
+option:blocks propose --model,-,System tab: Diagram > Propose harnesses…: For model,-
+option:blocks propose --per-model,-,System tab: Diagram > Propose harnesses…: untick Same harnesses for every model,-
+option:blocks propose --port,-,System tab: Diagram > Propose harnesses…: Box connectors to choose,-
+option:blocks propose --together,-,"System tab: Diagram > Propose harnesses…: Change… > move a link to another harness, or merge two harnesses",-
+option:blocks propose --alone,-,System tab: Diagram > Propose harnesses…: Change… > keep a link alone,-
+option:blocks propose --kind,-,System tab: Diagram > Propose harnesses…: the column Kind of a row,-
+option:blocks propose --first-name,-,System tab: Diagram > Propose harnesses…: First name,-
+option:blocks propose --save-goals,-,System tab: Diagram > Propose harnesses…: Save for team (config/proposal.json: the goals in order and the most plugs),-
+option:blocks propose --create,-,System tab: Diagram > Propose harnesses…: Create n,-
+option:rename-connector --only-here,-,"Inspector, select a connector: Name; the question that lists the sidecars that follow: Only here",-
+option:types add --name,-,Design > Types of the project…: Add…: Text,-
+option:types add --models,-,Design > Types of the project…: Add… (Block types): the tick for models (the column Has models),-
+option:types add --not-crimped,-,Design > Types of the project…: Add… (Pin terminations): untick Crimped (the harness plan shows the crimp tool of the contact),-
+option:types add --icon,-,Design > Types of the project…: Add… (Block types): Picture (or Add an SVG file…),-
+option:types add --colours,-,Design > Types of the project…: Add… (Pigtail colour codes): Colours,-
+option:types add --source,-,Design > Types of the project…: Add… (Pigtail colour codes): Source,-
+option:types add --alone-on-box,-,Design > Types of the project…: Add… (Harness kinds): Takes a box connector alone,-
+option:types remove --replace-with,-,Design > Types of the project…: Remove…: the name that takes its place,-
+option:types code --source,-,Design > Types of the project…: Edit… (Pigtail colour codes): Source,-
+option:types field --unit,-,Design > Types of the project…: Fields…: Add… or Edit…: Unit,-
+option:types field --number,-,Design > Types of the project…: Fields…: Add… or Edit…: tick Holds a number,-
+option:types field --text,-,Design > Types of the project…: Fields…: Add… or Edit…: untick Holds a number,-
+option:types field --sum,-,Design > Types of the project…: Fields…: Add… or Edit…: tick Add it up per subsystem (block type) or over the links of each block (interface type),-
+option:types field --no-sum,-,Design > Types of the project…: Fields…: Edit…: untick Add it up,-
+option:types field --all-types,-,Design > Types of the project…: Fields…: Edit…: the question Change field: All types with the field,-
+option:types field-rename --all-types,-,Design > Types of the project…: Fields…: Edit… with a new Name: the question Change field: All types with the field,-
+option:types field-remove --drop-values,-,Design > Types of the project…: Fields…: Remove…: Remove field and values,-
+option:standard save --version,-,Design > Team standards…: Save this config as standard…: Version,-
+option:standard save --description,-,Design > Team standards…: Save this config as standard…: Description,-
+option:standard apply --replace,-,Design > Team standards…: Apply to this config…: tick Replace the files that differ too (each kept with .bak),-
+setting:recent_files,-,File > Open recent and the start card: each file opened or saved comes first; a file that is not there is offered for removal,-
+setting:pinned_files,-,The start card: Pin or Unpin a recent file,-
+setting:session/dropped_drafts,-,Kept by the Workbench when a session end drops typed text; the start card names those windows once and forgets them,-
+setting:export/pdf,-,File > Export… or File > Export project…: the tick PDF for print,-
+setting:export/pdf_paper,-,File > Export… or File > Export project…: Paper of the PDF,-
+setting:export/overview_paper,-,File > Export… or File > Export project…: the paper of Connection overview (PDF),-
+setting:export/labels,-,File > Export… or File > Export project…: the tick Label list (.csv),-
+setting:pin_face/view,-,"Inspector, select a connector: the Face of the connector, its view (mating face of its own side or of the other side, or wire side)",-
+setting:standards_folder,-,Design > Team standards…: Change folder…,-
+setting:start_card/learn_hidden,-,The start card: Hide on the row Open example… / Getting started; Help > Example and manual on the start card shows it again,-
+setting:tool_import/templates,-,File > Import > Harness from the tool format…: Choose… the templates files,-
+proposal:goals,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: tick the goals and put them in order (the first counts most), then Save for team (apart, one-type, plugs, fewest)","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
+proposal:max_plugs,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: Most plugs per harness (4), then Save for team","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
+proposal:_sources,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: Source of the team goals, then Save for team (the source of the goals and the most plugs; empty, the sources in the file stay)",-

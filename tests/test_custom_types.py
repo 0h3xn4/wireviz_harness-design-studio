@@ -311,6 +311,22 @@ def test_a_rename_onto_a_name_that_is_there_makes_one(project: Path) -> None:
     assert load_types(config).is_interface_type("pyro") is False
 
 
+def test_a_rename_back_onto_a_shipped_name_shows_it_again(project: Path) -> None:
+    """REC-14: a shipped type renamed and then renamed back is the shipped type again, shown in
+    the Add menu, not a hidden entry that the person has to find under Edit… > Hidden."""
+    config = project / "config"
+    apply(plan_rename(project, config, "block_types", "flight", "spacecraft"))
+    assert load_types(config).block_type("flight").hidden
+    plan = plan_rename(project, config, "block_types", "spacecraft", "flight")
+    apply(plan)
+    types = load_types(config)
+    assert not types.block_type("flight").hidden
+    assert not types.is_block_type("spacecraft")
+    own = json.loads((config / "types.json").read_text(encoding="utf-8"))["block_types"]
+    assert "flight" not in own and "spacecraft" not in own  # as before the first rename
+    assert load_blocks(project / FILE_NAME).block("OBC").type == "flight"  # type: ignore[union-attr]
+
+
 def test_a_rename_of_a_kind_folder_onto_another_is_refused(project: Path) -> None:
     (project / "config" / "kinds" / "EM").mkdir()
     with pytest.raises(TypesEditError, match="both exist; merge their files by hand"):

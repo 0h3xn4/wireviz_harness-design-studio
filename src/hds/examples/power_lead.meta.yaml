@@ -4,10 +4,10 @@ connectors:
   J2: {mates_device: Load unit (EXAMPLE), part_id: EX-CONN-F, rows: "1:3"}
 pins:
   J1:
-    "1": {direction: out, level: 28V, current_a: 1.0, role: power, termination: crimp}
+    "1": {direction: out, level: 28V, current_a: 1, role: power, termination: crimp}
     "3": {direction: in, role: return, termination: crimp}
   J2:
-    "1": {direction: in, level: 28V, current_a: 1.0, role: power, termination: crimp}
+    "1": {direction: in, level: 28V, current_a: 1, role: power, termination: crimp}
     "3": {direction: out, role: return, termination: crimp}
 wires:
   W1:

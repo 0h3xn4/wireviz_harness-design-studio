@@ -29,6 +29,7 @@ from hds.gui.dialogs import redo_keys
 from hds.gui.icons import icon
 from hds.gui.manual_window import HelpKey
 from hds.gui.preview_pane import ZOOM_KEYS
+from hds.gui.start_card import learn_hidden
 from hds.gui.theme import current_theme, mark
 from hds.gui.window_base import FileLabel
 
@@ -60,6 +61,7 @@ ACTION_ICONS = {
     "project_parts": "parts",
     "help": "help",
     "about": "info",
+    "learn_row": "start-row",
     "open_example": "example",
     "open_recent": "recent",
     "find": "search",
@@ -92,6 +94,7 @@ ACTION_ICONS = {
     "project_report": "report",
     "retest": "retest",  # File > Retest list… (R168): the tests to repeat
     "project_diff": "project-changes",  # File > Changes in the project since… (R181)
+    "compare_file": "compare-file",  # File > Compare with file… (REC-19)
     # View > a tab (R35): the icon of the tab
     "tab_system": "blocks",
     "tab_harness": "harness",
@@ -203,6 +206,7 @@ class WindowActions(DialogCommands):
         a("project_report", self.show_project_report)
         a("retest", self.show_retest)
         a("project_diff", self.show_project_diff)
+        a("compare_file", lambda: self.compare_file())
         a("close", self.close_harness, sk.Close)
         a("quit", self.close, sk.Quit)
         a("undo", self.undo, sk.Undo)
@@ -283,6 +287,11 @@ class WindowActions(DialogCommands):
         # F1 in the other windows of the Workbench: the manual at the part about that window
         HelpKey(self, self.show_manual)
         a("about", self.show_about)
+        # REC-20: the row Open example… / User manual of the start card, hidden or shown again
+        learn = a("learn_row", lambda: self.start_card.set_learn_hidden(not learn.isChecked()))
+        learn.setCheckable(True)
+        learn.setChecked(not learn_hidden())
+        self.start_card.learn_hidden_changed.connect(lambda hidden: learn.setChecked(not hidden))
         a("import_tool", lambda: tool_import_gui.import_harness(self))
         a("import_templates", lambda: tool_import_gui.import_templates(self))
         self.import_menu = QMenu(S.MENU_IMPORT, self)
@@ -387,6 +396,7 @@ class WindowActions(DialogCommands):
                 "project_report",
                 "retest",
                 "project_diff",
+                "compare_file",
                 None,
                 "quit",
             ],
@@ -444,7 +454,7 @@ class WindowActions(DialogCommands):
                 "project_parts",
                 "change_register",
             ],
-            S.MENU_HELP: ["find_command", None, "help", "about"],
+            S.MENU_HELP: ["find_command", None, "help", "learn_row", "about"],
         }
         for title, keys in groups.items():
             if title == S.MENU_HELP:  # the block diagram of the System tab before Help

@@ -71,5 +71,5 @@ pins:
     '3': {direction: out, level: 0V, current_a: 1.2, role: return, termination: crimp, contact_part: FS-CT20, function: 28 V return}
 wires:
   W1:
-    '1': {part_id: FS-W22, label: W103-W1-1, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
-    '2': {part_id: FS-W22, label: W103-W1-2, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
+    '1': {part_id: FS-W22, label: W103-W1-1, emc_class: PWR, strip_a_mm: 4, strip_b_mm: 4, twisted_group: TP1}
+    '2': {part_id: FS-W22, label: W103-W1-2, emc_class: PWR, strip_a_mm: 4, strip_b_mm: 4, twisted_group: TP1}

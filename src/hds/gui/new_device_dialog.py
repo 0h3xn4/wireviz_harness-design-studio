@@ -32,6 +32,7 @@ from hds.gui.device_window_base import (
     CONNECTOR_WIDTH,
     PIN_KEYS,
     PIN_WIDTH,
+    WINDOW_ONLY_KEYS,
     _number_text,
     ask_replace,
     device_exists,
@@ -480,7 +481,7 @@ class NewDeviceDialog(Dialog):
         for row, pins, was in zip(self.connector_rows, self.pin_rows, self.loaded, strict=True):
             v = dict(zip(CONNECTOR_KEYS, row, strict=True))
             fields = dict(was.fields) if was is not None else {}
-            for key in (*DEVICE_FIELDS, "manufacturer"):
+            for key in (*DEVICE_FIELDS, *WINDOW_ONLY_KEYS, "manufacturer"):
                 if v[key]:
                     fields[key] = v[key]
                 else:

@@ -246,6 +246,16 @@ def fallback_interface(key: str, known: bool = False) -> InterfaceType:
     return InterfaceType(key, key, colour, 2.0, dashes, known=known)
 
 
+def automatic_dashes(key: str) -> tuple[float, ...]:
+    """The dash pattern of the interface type `key` when its entry names none (no `dashes` key):
+    the shipped pattern of a shipped type, else the pattern of its own (`fallback_interface`).
+    An empty Dashes field of the Types window means this pattern (REC-18)."""
+    for t in SHIPPED_INTERFACE_TYPES:
+        if t.key == key:
+            return t.dashes
+    return fallback_interface(key).dashes
+
+
 def _new_name(name: str) -> str:
     """The name of a new block of a type: its name with a capital first letter."""
     return name[:1].upper() + name[1:]

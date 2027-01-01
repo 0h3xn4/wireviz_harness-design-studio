@@ -29,7 +29,7 @@
       ]
     }
   ],
-  "pdf_min_text_mm": 2.0,
+  "pdf_min_text_mm": 2,
   "release_blockers": [
     "part-generic"
   ],

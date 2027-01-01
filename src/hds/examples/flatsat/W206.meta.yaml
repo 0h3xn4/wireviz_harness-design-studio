@@ -4,7 +4,7 @@ harness:
   kind: Bench
   implements: [IF-16]
   reqs: [REQ-FS-080, REQ-FS-090]
-  fields: {Serial number: FS-W206-001 (EXAMPLE), Mass measured: 112.0}
+  fields: {Serial number: FS-W206-001 (EXAMPLE), Mass measured: 112}
 connectors:
   JTAG-PROBE_J1:
     label: EGSE W206/JTAG-PROBE/J1
@@ -71,7 +71,7 @@ connectors:
     box_gender: male
     part_id: FS-MD15-F
     manufacturer: EXAMPLE
-    depth_mm: 6.0
+    depth_mm: 6
     length_to: rear
     max_mating_cycles: 500
     rows: '1:8 / 9:15'
@@ -103,17 +103,17 @@ pins:
     '8': {direction: bidir, level: 0V, current_a: 0.03, role: ground, termination: crimp, contact_part: FS-CTMD, function: Signal ground}
 wires:
   W1:
-    '1': {part_id: FS-RIB28, label: W206-W1-1, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 3.0}
-    '2': {part_id: FS-RIB28, label: W206-W1-2, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 3.0}
-    '3': {part_id: FS-RIB28, label: W206-W1-3, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 3.0}
-    '4': {part_id: FS-RIB28, label: W206-W1-4, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 3.0}
-    '5': {part_id: FS-RIB28, label: W206-W1-5, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 3.0}
-    '6': {part_id: FS-RIB28, label: W206-W1-6, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 3.0}
-    '7': {part_id: FS-RIB28, label: W206-W1-7, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 4.0}
-    '8': {part_id: FS-RIB28, label: W206-W1-8, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 4.0}
-    '9': {part_id: FS-RIB28, label: W206-W1-9, emc_class: DATA, strip_a_mm: 0.0, strip_b_mm: 4.0}
+    '1': {part_id: FS-RIB28, label: W206-W1-1, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 3}
+    '2': {part_id: FS-RIB28, label: W206-W1-2, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 3}
+    '3': {part_id: FS-RIB28, label: W206-W1-3, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 3}
+    '4': {part_id: FS-RIB28, label: W206-W1-4, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 3}
+    '5': {part_id: FS-RIB28, label: W206-W1-5, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 3}
+    '6': {part_id: FS-RIB28, label: W206-W1-6, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 3}
+    '7': {part_id: FS-RIB28, label: W206-W1-7, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 4}
+    '8': {part_id: FS-RIB28, label: W206-W1-8, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 4}
+    '9': {part_id: FS-RIB28, label: W206-W1-9, emc_class: DATA, strip_a_mm: 0, strip_b_mm: 4}
   W2:
-    '1': {part_id: FS-W26, label: W206-W2-1, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 3.0}
+    '1': {part_id: FS-W26, label: W206-W2-1, emc_class: DATA, strip_a_mm: 4, strip_b_mm: 3}
 waivers:
 - rule_id: part-unapproved
   target: FS-RIB28

@@ -221,7 +221,7 @@ def test_the_rest_of_each_intro_is_said_on_its_field(
         assert widget.accessibleDescription() == text  # heard once, on the field
     # nothing of the old intros is lost
     assert "harness.yml" in S.EXPORT_FOLDER_HELP and "saved first" in S.EXPORT_FOLDER_HELP
-    assert "not checked" in S.CONFIG_FOLDER_HELP and "kinds/<KIND>" in S.CONFIG_FOLDER_HELP
+    assert "not checked" in S.CONFIG_FOLDER_HELP and S.CONFIG_KIND in S.CONFIG_FOLDER_HELP
     assert "excludes start unticked" in S.DEVICE_CONNECTORS_HELP
     assert "not current are ticked" in S.PEXP_TABLE_HELP
     for dialog in (pins, library, devices, pexp, config, export):

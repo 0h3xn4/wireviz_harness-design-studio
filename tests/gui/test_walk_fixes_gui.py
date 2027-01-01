@@ -311,15 +311,13 @@ def test_a_config_folder_written_after_the_open_is_named_with_the_way_to_use_it(
     dialog.folder.edit.setText(str(config))
     dialog.write_profile()
     assert (config).is_dir()
-    assert S.FOLDER_NONE_IN_USE in dialog.outcome.text()
-    line = S.CONFIG_NOT_IN_USE.format(folder=config)
-    # the status line names the folder by its last two folders (R216 PATHS-07)
-    assert S.CONFIG_NOT_IN_USE.format(folder=Path("demo", "config")) in window.config_text()
-    check = window.show_check()
-    assert line in check.config_line.text()
-    dialog.use_folder()
+    # REC-03: no folder was in use, so the rules use the new one at once (before, the outcome
+    # named Use folder and the status line said the folder was not in use)
+    assert S.FOLDER_NONE_IN_USE not in dialog.outcome.text()
     assert window.config_dir == config
     assert S.CONFIG_NEXT_TO in window.config_text() and "none in use" not in window.config_text()
+    dialog.use_folder()
+    assert window.config_dir == config
 
 
 # ---- R-A11Y-100: the Check of the System tab says a summary, the report is a field ------------

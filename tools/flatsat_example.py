@@ -49,7 +49,15 @@ def _str(dumper: yaml.SafeDumper, data: str) -> yaml.Node:
     return dumper.represent_scalar("tag:yaml.org,2002:str", data)
 
 
+def _float(dumper: yaml.SafeDumper, data: float) -> yaml.Node:
+    """A whole number without `.0`, as the Workbench writes a typed value (REC-18)."""
+    if data.is_integer():
+        return dumper.represent_int(int(data))
+    return dumper.represent_float(data)
+
+
 Dumper.add_representer(str, _str)
+Dumper.add_representer(float, _float)
 
 
 def dump(data: object) -> str:
@@ -1628,6 +1636,10 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
             cab["pn"] = c["pn"]
             cab["manufacturer"] = "EXAMPLE"
             cab["mpn"] = c["pn"].replace("EX-", "EX-M-")
+        elif c["bundle"] and n == 1:  # one wire: one value each, as the Inspector writes it
+            cab["pn"] = c["wires"][0][1]
+            cab["manufacturer"] = "EXAMPLE"
+            cab["mpn"] = PARTS[c["wires"][0][1]]["part_number"]
         elif c["bundle"]:  # a bundle: each wire is a part of its own in the BOM
             cab["pn"] = [w[1] for w in c["wires"]]
             cab["manufacturer"] = ["EXAMPLE"] * len(c["wires"])

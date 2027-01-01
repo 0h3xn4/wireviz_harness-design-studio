@@ -308,6 +308,18 @@ def _show(v: Any) -> str:
 
 
 # ---- reading a baseline -------------------------------------------------------------------------
+def fields_text(change: ObjectChange) -> str:
+    """The fields of one change in one line (File > Compare with file…): `name: old -> new` for a
+    change, `name: value` for an object added or removed."""
+    out = []
+    for f in change.fields:
+        if change.change == "changed":
+            out.append(f"{f.name}: {_show(f.old)} -> {_show(f.new)}")
+        else:
+            out.append(f"{f.name}: {_show(f.new if change.change == 'added' else f.old)}")
+    return "; ".join(out)
+
+
 def split_rev(arg: str) -> tuple[str, str] | None:
     """`REV:PATH` -> (REV, PATH), or None when `arg` is a file name (a file that exists, a
     Windows path such as `C:\\h.yml`, or text without a colon)."""

@@ -151,7 +151,8 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
     """The types with the entry `old` named `new`, in its place. A shipped entry stays hidden
     and its copy takes the new key (with its text, unless the text was the key). When `new` is
     already an entry, the two become one: `old` goes (hidden when shipped). A model takes its
-    harness kind entry of the same key along."""
+    harness kind entry of the same key along. A shipped entry that was hidden and takes `old`
+    in (a rename back, REC-14) is shown again: the things that used `old` use it now."""
     x = item(types, section, old)
     if x is None:
         raise TypesError(f"{old}: {section} has no entry of that name.")
@@ -161,8 +162,11 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
     if item(types, section, new) is None:
         _check_folder_name(section, new)
         _case_twin(types, section, new, old)
-    if item(types, section, new) is not None:
+    target = item(types, section, new)
+    if target is not None:
         out = remove(types, section, old)
+        if target.shipped and target.hidden:
+            out = put(out, section, replace(target, hidden=False))
     else:
         moved = replace(x, key=new, shipped=False, hidden=False)
         if x.name == old:
