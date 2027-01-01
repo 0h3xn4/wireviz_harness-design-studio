@@ -711,13 +711,15 @@ LINTIAN_OVERRIDES = f"""\
 # The files of the Python build and of the Python wheels are kept as they are published, so that
 # each can be checked against its published file and replaced (LGPL); they are not stripped.
 {_PKG}: unstripped-binary-or-object [{_OPT}/_internal/*]
-# The Python build keeps the library path of its build computer (actions/setup-python); the
-# program finds its libraries in its own folder.
-{_PKG}: custom-library-search-path [{_OPT}/_internal/*]
+# The Python build keeps the library path of its build computer (actions/setup-python, a folder
+# that only the build computer has); the program finds its libraries in its own folder.
+{_PKG}: custom-library-search-path *[{_OPT}/_internal/*]
 # A module of the Python build that needs only the maths library.
 {_PKG}: library-not-linked-against-libc [{_OPT}/_internal/python3.*/lib-dynload/*]
-# The ICU data library of the Qt wheel holds data only, and libX11-xcb is the file of Ubuntu's
-# package libx11-xcb1 as it is: neither needs another library.
+# The ICU data library of the Qt wheel holds data only, libX11-xcb is the file of Ubuntu's
+# package libx11-xcb1 as it is, and some modules of the Python build (_heapq) call no other
+# library: none of them needs another library.
+{_PKG}: shared-library-lacks-prerequisites [{_OPT}/_internal/python3.*/lib-dynload/*]
 {_PKG}: shared-library-lacks-prerequisites [{_OPT}/_internal/PySide6/Qt/lib/libicudata.so.*]
 {_PKG}: shared-library-lacks-prerequisites [{_OPT}/_internal/libX11-xcb.so.1]
 # The bootloader of the programs is the one that PyInstaller publishes, built without PIE.

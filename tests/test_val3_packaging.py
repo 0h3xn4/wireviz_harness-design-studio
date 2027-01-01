@@ -133,6 +133,31 @@ def test_the_deb_has_a_changelog_manual_pages_overrides_and_0644_libraries(tmp_p
         assert fixed not in overrides, fixed
 
 
+# Hints of lintian 2.117 on the .deb of the CI package job (Python of actions/setup-python).
+_DYNLOAD = "opt/harness-design-studio/_internal/python3.14/lib-dynload"
+CI_HINTS = [
+    "custom-library-search-path RUNPATH /opt/hostedtoolcache/Python/3.14.10/x64/lib"
+    f" [{_DYNLOAD}/_json.cpython-314-x86_64-linux-gnu.so]",
+    f"shared-library-lacks-prerequisites [{_DYNLOAD}/_heapq.cpython-314-x86_64-linux-gnu.so]",
+]
+
+
+@pytest.mark.parametrize("hint", CI_HINTS)
+def test_an_override_matches_each_hint_of_the_ci_package(hint: str) -> None:
+    bi = _tool("build_installer")
+    tag, context = hint.split(" ", 1)
+    patterns = [
+        line.split(": ", 1)[1].split(" ", 1)[1]
+        for line in bi.LINTIAN_OVERRIDES.splitlines()
+        if not line.startswith("#")
+        and line.split(": ", 1)[1].split(" ", 1)[0] == tag
+        and " " in line.split(": ", 1)[1]
+    ]
+    # lintian matches the whole context, with * for any text
+    rx = [re.compile(re.escape(p).replace(r"\*", ".*") + "$") for p in patterns]
+    assert any(r.match(context) for r in rx), (tag, patterns)
+
+
 def test_no_python_code_is_taken_for_a_licence_file() -> None:
     cl = _tool("collect_licences")
     assert cl.shipped_licence_file("graphviz-0.21.dist-info/licenses/LICENSE.txt")
