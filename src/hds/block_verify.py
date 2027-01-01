@@ -116,8 +116,10 @@ from hds.interfaces import (
     DevicePinsCache,
     FarEnd,
     InterfaceRow,
+    LinksOfHarness,
     device_pins,
     interface_rows,
+    links_between,
 )
 from hds.project_status import LineFinding, ProjectStatus
 from hds.signal_names import BUILT_IN, Naming, assign_lines, naming_of
@@ -939,29 +941,31 @@ class ViewParts:
 class PartsCache:
     """`view_parts` of the harnesses of a folder, worked out again only for the harnesses whose
     pins can have changed (`DevicePinsCache`), the links of each harness alone too (LAG2-02: a
-    saved harness of a project of 150 worked out the parts of all of them again); the rows
-    between two devices of all harnesses together are worked out each time. The same parts as
-    `view_parts`."""
+    saved harness of a project of 150 worked out the parts of all of them again). The rows
+    between two devices of all harnesses together follow from the links gathered of each
+    harness (`links_between`; SPD-14: they were gathered again from all pins, about 0.5 s after
+    a save in a project of 400). The same parts as `view_parts`."""
 
     def __init__(self) -> None:
         self._pins = DevicePinsCache()
-        self._rows: dict[str, tuple[list[DevicePin], list[InterfaceRow]]] = {}
+        self._rows: dict[str, tuple[list[DevicePin], LinksOfHarness, list[InterfaceRow]]] = {}
 
     def parts(self, views: Sequence[tuple[str, HarnessView]]) -> ViewParts:
         pins, of = self._pins.pins(views)
-        rows = _links_alone(pins)
         mine: dict[str, list[DevicePin]] = {}
         for p in pins:  # in the order `_per_harness` takes them
             mine.setdefault(p.harness, []).append(p)
         rows_of: dict[str, list[InterfaceRow]] = {}
-        kept: dict[str, tuple[list[DevicePin], list[InterfaceRow]]] = {}
+        kept: dict[str, tuple[list[DevicePin], LinksOfHarness, list[InterfaceRow]]] = {}
         for h, own in mine.items():
             hit = self._rows.get(h)
             if hit is None or hit[0] is not of[h]:
-                hit = (of[h], _links_alone(own))
+                links = LinksOfHarness.of(own)
+                hit = (of[h], links, links.links())
             kept[h] = hit
-            rows_of[h] = hit[1]
+            rows_of[h] = hit[2]
         self._rows = kept
+        rows = links_between(pins, [hit[1] for hit in kept.values()])
         return ViewParts(tuple(pins), tuple(rows), rows_of)
 
 

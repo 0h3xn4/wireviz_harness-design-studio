@@ -425,16 +425,22 @@ def _sorted_pins(
 ) -> list[DevicePin]:
     """`rows`, the pins of each harness of `views` in their order, sorted as `device_pins`."""
     order = {name: n for n, (name, _) in enumerate(views)}
-    rows.sort(
-        key=lambda r: (
-            natural_key(r.device),
-            natural_key(r.box_connector or ""),
-            natural_key(r.pin),
-            order[r.harness],
-            natural_key(r.connector),
-        )
-    )
+    rows.sort(key=lambda r: _pin_key(r, order[r.harness]))
     return rows
+
+
+_PinKey = tuple[Any, Any, Any, int, Any]
+
+
+def _pin_key(r: DevicePin, harness: int) -> _PinKey:
+    """The key of `r` in the order of `device_pins`; `harness`: the place of its harness."""
+    return (
+        natural_key(r.device),
+        natural_key(r.box_connector or ""),
+        natural_key(r.pin),
+        harness,
+        natural_key(r.connector),
+    )
 
 
 class DevicePinsCache:
@@ -446,14 +452,30 @@ class DevicePinsCache:
     def __init__(self) -> None:
         self._nets = NetsCache()
         self._pins: ChainCache[list[DevicePin]] = ChainCache(lambda p, h: _pins_of(p, h))
+        self._keys: dict[str, tuple[list[DevicePin], int, list[_PinKey]]] = {}
 
     def pins(
         self, views: Sequence[tuple[str, HarnessView]]
     ) -> tuple[list[DevicePin], dict[str, list[DevicePin]]]:
         """All pins sorted as `device_pins` gives them, and the pins of each harness (each list
-        is the same object as long as the pins of its harness are kept)."""
+        is the same object as long as the pins of its harness are kept). The sort keys of the
+        pins of each harness are kept with them (SPD-14: they were worked out again for all
+        pins after each save, about 0.15 s in a project of 400)."""
         of = self._pins.of(self._nets.project(views))
-        return _sorted_pins(views, [p for name, _ in views for p in of[name]]), of
+        rows: list[DevicePin] = []
+        keys: list[_PinKey] = []
+        kept: dict[str, tuple[list[DevicePin], int, list[_PinKey]]] = {}
+        for n, (name, _) in enumerate(views):
+            mine = of[name]
+            hit = self._keys.get(name)
+            if hit is None or hit[0] is not mine or hit[1] != n:
+                hit = (mine, n, [_pin_key(r, n) for r in mine])
+            kept[name] = hit
+            rows += mine
+            keys += hit[2]
+        self._keys = kept
+        # a stable sort by the same keys: the order of `_sorted_pins`
+        return [rows[k] for k in sorted(range(len(rows)), key=keys.__getitem__)], of
 
 
 def box_links(pins: Sequence[DevicePin]) -> list[BoxLink]:
@@ -496,6 +518,9 @@ class _Found:
     joints: list[str]  # the splices and joints passed (TPL-19)
 
 
+_Key = tuple[str, str | None, str | None]  # (device a, device b, interface name)
+
+
 def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
     """The interfaces of `pins` between devices: one row for each pair of devices and interface
     name, with the connectors of each device, the harnesses that carry it and the number of
@@ -503,10 +528,24 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
     that ends at an inline connector gives a row without `device_b`; a device joined to itself
     through a splice or joint gives none (a joint artefact, no interface, R104 TPL-19). The
     block diagram of a project and the project checks read these rows."""
-    found: dict[tuple[str, str | None, str | None], _Found] = {}
+    found: dict[_Key, _Found] = {}
     order: dict[str, int] = {}
+    _gather(pins, found, order, None)
+    return _rows(found, order)
+
+
+def _gather(
+    pins: Sequence[DevicePin],
+    found: dict[_Key, _Found],
+    order: dict[str, int],
+    seen: dict[int, tuple[str, ...]] | None,
+) -> None:
+    """Add the links of `pins` to `found`, and the harnesses in the order they first come to
+    `order`; `seen` (when given) gets, for each pin that brings a harness first, those
+    harnesses in that order (`LinksOfHarness`)."""
     for p in pins:
         here = (p.box_connector or "", p.connector)  # (box connector, harness connector)
+        known = len(order)
         order.setdefault(p.harness, len(order))
         for f in p.far_ends:
             if f.joints and f.device == p.device:
@@ -522,7 +561,7 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
                 f.interface or "",
             )
             if f.device is None:
-                key: tuple[str, str | None, str | None] = (p.device, None, p.interface)
+                key: _Key = (p.device, None, p.interface)
             elif flip:
                 key = (f.device, p.device, _name(f.interface, p.interface))
             else:
@@ -547,6 +586,12 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
                     if c not in entry.connectors_a:
                         entry.connectors_a.append(c)
                 entry.connectors_b[:] = entry.connectors_a
+        if seen is not None and len(order) > known:
+            seen[id(p)] = tuple(list(order)[known:])
+
+
+def _rows(found: dict[_Key, _Found], order: dict[str, int]) -> list[InterfaceRow]:
+    """The rows of `found`, sorted; the harnesses of each in the order of `order`."""
 
     def named(cs: list[str]) -> tuple[str, ...]:
         return tuple(sorted(cs, key=natural_key))
@@ -573,6 +618,73 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
         )
     )
     return rows
+
+
+@dataclass(frozen=True)
+class LinksOfHarness:
+    """What `interface_rows` gathers from the pins of one harness, kept so that the links of all
+    harnesses together follow from those of each (`links_between`; SPD-14: after a save of one
+    harness of a project of 400 the Check gathered the links of all pins again, about 0.5 s)."""
+
+    found: dict[_Key, _Found]
+    order: dict[str, int]  # the harnesses in the order they first come
+    seen: dict[int, tuple[str, ...]]  # id of a pin: the harnesses it brings first, in order
+
+    @staticmethod
+    def of(pins: Sequence[DevicePin]) -> LinksOfHarness:
+        """The links of `pins`, the pins of one harness in the order of `device_pins`."""
+        found: dict[_Key, _Found] = {}
+        order: dict[str, int] = {}
+        seen: dict[int, tuple[str, ...]] = {}
+        _gather(pins, found, order, seen)
+        return LinksOfHarness(found, order, seen)
+
+    def links(self) -> list[InterfaceRow]:
+        """The rows of `interface_rows` of these pins between two different devices."""
+        return _apart(_rows(self.found, self.order))
+
+
+def links_between(pins: Sequence[DevicePin], parts: Sequence[LinksOfHarness]) -> list[InterfaceRow]:
+    """The rows of `interface_rows(pins)` between two different devices, from `parts`: the
+    `LinksOfHarness` of the pins of each harness of `pins` (the same pin objects). The same rows:
+    each pin adds to them on its own, the lists of a row are sorted, and the harnesses of a row
+    follow the order in which they first come in `pins`."""
+    seen: dict[int, tuple[str, ...]] = {}
+    for part in parts:
+        seen.update(part.seen)
+    order: dict[str, int] = {}
+    for p in pins:
+        for h in seen.get(id(p), ()):
+            order.setdefault(h, len(order))
+    found: dict[_Key, _Found] = {}
+    for part in parts:
+        for key, e in part.found.items():
+            if key[1] is None or key[0] == key[1]:
+                continue  # not between two different devices
+            m = found.get(key)
+            if m is None:
+                found[key] = _Found(
+                    list(e.harnesses),
+                    list(e.connectors_a),
+                    list(e.connectors_b),
+                    set(e.pairs),
+                    list(e.joints),
+                )
+                continue
+            for mine, more in (
+                (m.harnesses, e.harnesses),
+                (m.connectors_a, e.connectors_a),
+                (m.connectors_b, e.connectors_b),
+                (m.joints, e.joints),
+            ):
+                mine += [x for x in more if x not in mine]
+            m.pairs |= e.pairs
+    return _rows(found, order)
+
+
+def _apart(rows: list[InterfaceRow]) -> list[InterfaceRow]:
+    """The rows between two different devices."""
+    return [r for r in rows if r.device_b is not None and r.device_a != r.device_b]
 
 
 def interfaces_of(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) -> Interfaces:
@@ -676,6 +788,7 @@ __all__ = [
     "FarEnd",
     "InterfaceRow",
     "Interfaces",
+    "LinksOfHarness",
     "ProjectError",
     "bench_sheets",
     "box_links",
@@ -683,6 +796,7 @@ __all__ = [
     "free_sheet",
     "interface_rows",
     "interfaces_of",
+    "links_between",
     "project_ods",
     "project_sheets",
     "read_interfaces",

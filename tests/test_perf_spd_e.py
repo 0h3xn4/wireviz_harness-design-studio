@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2027 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The speed fixes of batch E of the speed audit of 6.43.1 (SPD-07, SPD-09, SPD-10, SPD-11):
+"""The speed fixes of batch E of the speed audit of 6.43.1 (SPD-07, SPD-09, SPD-10, SPD-11,
+SPD-14):
 
 - SPD-07: an export of several harnesses (`export --project`, File > Export project) writes a few
   harnesses at the same time, in threads of the one program; the files, the lines and the count
@@ -10,7 +11,9 @@
   the caches of cell texts when it is written;
 - SPD-10: a save does not read the file before again when the save before read it already;
 - SPD-11: the pin keys of a sidecar are judged on the nodes of the C parser when it read the text,
-  with the same errors, lines and columns as on the nodes of the Python parser.
+  with the same errors, lines and columns as on the nodes of the Python parser;
+- SPD-14: after a save the Check gathers the links and sorts the pins of the saved harness only;
+  the rows between two devices follow from the links of each harness, the same rows.
 
 All values are EXAMPLE data."""
 
@@ -317,3 +320,67 @@ def test_a_save_does_not_read_the_file_before_again(
     doc.save(path)
     assert len(read) - first == 1
     assert "EXAMPLE two" in path.read_text(encoding="utf-8")
+
+
+# ---- SPD-14: after a save, the links of the saved harness only ----------------------------------
+def test_after_a_save_the_links_of_the_saved_harness_only_are_gathered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A save of one harness gathered the links of the pins of all harnesses again and worked out
+    the sort keys of all pins again (about 0.5 s in a project of 400 harnesses)."""
+    import hds.interfaces as interfaces
+    from hds.block_verify import PartsCache, view_parts
+    from hds.connection_list import ViewCache
+
+    folder = shutil.copytree(FLATSAT, tmp_path / "flatsat")
+    reader, cache = ViewCache(), PartsCache()
+    cache.parts(reader.load(folder))
+    gathered: list[set[str]] = []
+    keyed: list[str] = []
+    real_gather, real_key = interfaces._gather, interfaces._pin_key
+    monkeypatch.setattr(
+        interfaces,
+        "_gather",
+        lambda pins, *rest: gathered.append({p.harness for p in pins}) or real_gather(pins, *rest),
+    )
+    monkeypatch.setattr(
+        interfaces, "_pin_key", lambda r, n: keyed.append(r.harness) or real_key(r, n)
+    )
+    path = folder / "W102.yml"
+    path.write_text(path.read_text(encoding="utf-8") + "\n# saved\n", encoding="utf-8")
+    views = reader.load(folder)
+    kept = cache.parts(views)
+    assert gathered == [{"W102.yml"}]
+    assert set(keyed) == {"W102.yml"}
+    monkeypatch.undo()
+    assert kept == view_parts(views)
+
+
+def test_the_links_of_each_harness_give_the_rows_of_all_harnesses(tmp_path: Path) -> None:
+    """R-PERF-166: for random sets and orders of the harnesses, and after edits that change the
+    pins, the kept parts equal `view_parts` worked out again from all pins."""
+    from hds.block_verify import PartsCache, view_parts
+    from hds.connection_list import ViewCache
+
+    folder = shutil.copytree(FLATSAT, tmp_path / "flatsat")
+    reader, cache = ViewCache(), PartsCache()
+    rng = random.Random(14)
+    names = sorted(p.name for p in folder.glob("*.yml"))
+    views = list(reader.load(folder))
+    for _ in range(40):
+        kind = rng.choice(["subset", "order", "edit"])
+        if kind == "edit":
+            x, y = rng.sample(names, 2)  # a harness with the wires of another one
+            shutil.copyfile(folder / y, folder / x)
+            meta_x, meta_y = (folder / n.replace(".yml", ".meta.yaml") for n in (x, y))
+            if meta_y.exists():
+                shutil.copyfile(meta_y, meta_x)
+            else:
+                meta_x.unlink(missing_ok=True)
+            views = list(reader.load(folder))
+            now = views
+        elif kind == "subset":
+            now = [v for v in views if rng.random() < 0.7]
+        else:
+            now = rng.sample(views, len(views))
+        assert cache.parts(now) == view_parts(now), kind
