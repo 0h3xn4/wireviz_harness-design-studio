@@ -55,7 +55,8 @@ def stylesheet(mono: str = "monospace") -> str:
     # a table, list, tree or canvas with the focus gets a 1 px frame in the focus colour (3:1,
     # tokens.GRAPHIC_TOKENS) and its current cell the 2 px ring: two 2 px accent frames at once
     # read as two focus marks, the window opened with the table and an empty cell both framed
-    # (VIS10-06)
+    # (VIS10-06). How this works of a window header is 24 px high (WCAG 2.5.8), not 32: the
+    # title row stays low (VIS10-04)
     return f"""
 QWidget {{ color: {c("text.primary")}; }}
 QWidget[mono="true"] {{ font-family: "{mono}"; }}
@@ -90,6 +91,7 @@ QPushButton[primary="true"]:hover:enabled, QPushButton[primary="true"]:pressed:e
 QPushButton[primary="true"]:disabled {{ background: {c("bg.raised")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
 QPushButton[ghost="true"], QToolButton[ghost="true"] {{ background: transparent; border-color: transparent; }}
 QPushButton[ghost="true"]:hover:enabled, QToolButton[ghost="true"]:hover:enabled {{ background: {c("bg.hover")}; }}
+QToolButton#window_header_help {{ min-height: {px(22)}; padding: 0 {s4}; }}
 QToolButton:checked, QPushButton:checked {{ background: {c("bg.selected")}; border: 1px solid {c("accent")}; }}
 QPushButton:focus, QToolButton:focus, QLineEdit:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border: {ring} solid {c("focus")}; }}
 QPushButton[primary="true"]:focus {{ border: {ring} solid {c("text.primary")}; }}

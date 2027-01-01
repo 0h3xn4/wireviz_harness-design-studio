@@ -56,7 +56,7 @@ from hds.gui.recent import short_folder
 from hds.gui.text_view import WINDOWS, TextView
 from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import FOCUS_RING
-from hds.gui.window_header import AboutHeader, WindowHeader
+from hds.gui.window_header import WindowHeader
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
 
@@ -548,7 +548,6 @@ class TextDialog(Dialog):
         super().__init__(title, parent)
         self.text = TextView(title, text)
         self.area = self.text  # the part that scrolls
-        self.head: AboutHeader | None = None  # About only (`add_about_header`)
         self.box.addWidget(self.text, 1)
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
@@ -557,13 +556,6 @@ class TextDialog(Dialog):
         self.close_button = close
         self.text.setFocus()
         self._say_first = False
-
-    def add_about_header(self, line: str) -> AboutHeader:
-        """The head of About (VIS10-14, mock-up M4): logo, name and `line`, painted, above
-        the text field, which keeps all of it for the screen readers."""
-        self.head = AboutHeader(line)
-        self.box.insertWidget(0, self.head)
-        return self.head
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt name)
         super().changeEvent(event)
@@ -680,19 +672,12 @@ class ReportDialog(Dialog):
             self.status_icon.setPixmap(icon(*REPORT_STATUS_ICONS[status]).pixmap(side, side))
 
 
-def about_text() -> str:
+def about_text(form: str = S.ABOUT) -> str:
+    """The text of About (`form` S.ABOUT_HEAD: the version line of its head, VIS10-14)."""
     import hds
     import wireviz
 
-    return S.ABOUT.format(version=hds.__version__, wireviz=wireviz.__version__)
-
-
-def about_head() -> str:
-    """The line under the name in the head of About (VIS10-14)."""
-    import hds
-    import wireviz
-
-    return S.ABOUT_HEAD.format(version=hds.__version__, wireviz=wireviz.__version__)
+    return form.format(version=hds.__version__, wireviz=wireviz.__version__)
 
 
 def config_line(

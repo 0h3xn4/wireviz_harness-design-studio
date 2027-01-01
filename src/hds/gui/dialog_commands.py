@@ -30,7 +30,7 @@ from hds.gui.command_search import CommandSearch
 from hds.gui.commands import split_id
 from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
-from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_head, about_text, document_view
+from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_text, document_view
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
 from hds.gui.export_dialog import ExportDialog
@@ -42,6 +42,7 @@ from hds.gui.manual_window import TAB_TOPICS, ManualWindow, Topic
 from hds.gui.project_export_dialog import ProjectExportDialog
 from hds.gui.report_dialog import ProjectReportDialog
 from hds.gui.start_card import OPEN_ERRORS
+from hds.gui.window_header import AboutHeader
 from hds.library import Library, load_library
 from hds.meta import meta_path_for
 from hds.reqs import KnownRequirements, RequirementsError, load_requirements
@@ -868,7 +869,9 @@ class DialogCommands(EditCommands):
     def show_about(self) -> TextDialog:
         def make() -> TextDialog:
             about = TextDialog(S.ABOUT_TITLE, about_text(), self)
-            about.add_about_header(about_head())  # VIS10-14: logo, name, version line
+            about.box.insertWidget(
+                0, AboutHeader(about_text(S.ABOUT_HEAD))
+            )  # VIS10-14: logo, name, version line
             return about
 
         dialog = self._dialog("about", make)

@@ -118,7 +118,7 @@ class WindowHeader(QWidget):
         self.follows = False  # True: the title follows the title of the window (`Dialog`)
         theme = current_theme()
         box = QVBoxLayout(self)
-        box.setContentsMargins(0, 0, 0, theme.space(4))
+        box.setContentsMargins(0, 0, 0, 0)  # the gap of the window follows (space 12)
         box.setSpacing(theme.space(4))
         # the title and, at the right of it, How this works: the sentence under them keeps the
         # whole width (in a narrow window such as Connect pins it wrapped to four lines beside
@@ -146,6 +146,17 @@ class WindowHeader(QWidget):
         self.line.setObjectName(LINE_NAME)
         mark(self.line, "muted")
         box.addWidget(self.line)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        """At least the height of the title row, as high as its button, and of the smallest
+        sentence: the layout took the row lower than the button, and the header then took 3 px
+        from the tables under it (the New device window made small, VIS7-05)."""
+        hint = super().minimumSizeHint()
+        row = max(self.title.sizeHint().height(), self.help.sizeHint().height() if self.help else 0)
+        layout = self.layout()
+        spacing = max(0, layout.spacing()) if layout is not None else 0
+        least = row + spacing + self.line.minimumSizeHint().height()
+        return QSize(hint.width(), max(hint.height(), least))
 
     def set_title(self, title: str, follow: bool | None = None) -> None:
         """Show `title`; `follow` False: the window title no longer replaces it."""
@@ -213,8 +224,8 @@ class _Logo(QWidget):
 
 class AboutHeader(QWidget):
     """The head of About (VIS10-14, mock-up M4): the 48 px logo, the name in the `title` size
-    and `line` (version, WireViz, licence) in `text.secondary`, all painted: the text field under
-    it says the same to a screen reader."""
+    and `line` (the version, WireViz and the licence) in `text.secondary`, all painted: the
+    text field under it says the same to a screen reader."""
 
     LOGO = 48
 
