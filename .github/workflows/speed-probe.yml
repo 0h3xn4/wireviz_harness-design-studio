@@ -1,0 +1,228 @@
+name: speed-probe
+# THROWAWAY (thread "Find what slows HDS down", 2027-01-01): an audit, never merged. The published
+# 6.43.1 against 6.42.2 (the last version before the R254 router) on Windows and Linux runners,
+# with the probes of R229/R241 (lag.py, frozen.py, radraw.py) and new ones (cli.py: every command
+# with its peak memory; gui2.py: Propose, Check, Go to, undo, Export, report, a long session with
+# memory). Same runner, same project files for both versions (made once with the 6.43.1 generator).
+on:
+  push:
+    branches: [claude/project-thread-qgp5wy]
+    paths: [".github/speed/**", ".github/workflows/speed-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  timing:
+    # the six actions and the installed program, both versions in this job
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 200
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Graphviz
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Machine
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution | Format-List
+      - name: Install 6.42.2 and 6.43.1
+        run: |
+          foreach ($pair in @(@("422", "v6.42.2"), @("431", "v6.43.1"))) {
+            $v = $pair[0]; $ref = $pair[1]
+            git worktree add "C:\wt$v" $ref
+            python -m venv "C:\v$v"
+            & "C:\v$v\Scripts\python" -m pip install -q -c "C:\wt$v\packaging\constraints.txt" -e "C:\wt$v[gui]"
+            & "C:\v$v\Scripts\python" -c "import hds, PySide6, yaml; print(hds.__version__, hds.__file__, PySide6.__version__, yaml.__with_libyaml__)"
+          }
+      - name: Projects (generator of 6.43.1, the same files for both versions)
+        run: C:\v431\Scripts\python .github/speed/make_projects.py C:\wt431 C:\p ex s030 m150 m150r w2000 l400 l400r d400
+      - name: Release zips 6.42.2 and 6.43.1
+        run: |
+          foreach ($v in "6.42.2", "6.43.1") {
+            gh api "repos/${{ github.repository }}/releases/tags/v$v" --jq '.assets[] | select(.name | endswith("windows-x86_64.zip")) | .url' | ForEach-Object {
+              gh api $_ -H "Accept: application/octet-stream" > "C:\hds-$v.zip"
+            }
+            Expand-Archive "C:\hds-$v.zip" "C:\frozen-$v"
+          }
+      - name: Installed program, start and start with a file
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory C:\out -Force | Out-Null
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($v in "6.42.2", "6.43.1") {
+            foreach ($i in 1, 2, 3) { python .github/speed/frozen.py "C:\frozen-$v" "C:\out\frozen-start-$v-$i.json" - 8 }
+            foreach ($p in "ex", "m150", "l400", "w2000") {
+              Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "C:\p\$p" "C:\run"
+              $big = Get-ChildItem "C:\run\*.yml" | Sort-Object Length -Descending | Select-Object -First 1
+              $watch = 40; if ($p -eq "l400") { $watch = 90 }
+              python .github/speed/frozen.py "C:\frozen-$v" "C:\out\frozen-open-$p-$v.json" $big.FullName $watch
+            }
+          }
+      - name: Start (pip install)
+        continue-on-error: true
+        run: |
+          foreach ($v in "422", "431") { foreach ($i in 1, 2, 3) { & "C:\v$v\Scripts\python" .github/speed/lag.py --start "C:\out\start-$v-$i.json" } }
+      - name: Six actions (pip install, Qt windows platform)
+        continue-on-error: true
+        run: |
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($p in "ex", "s030", "w2000", "m150", "l400") {
+            foreach ($v in "422", "431") {
+              Write-Host "=== $p $v"
+              Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "C:\p\$p" "C:\run"
+              & "C:\v$v\Scripts\python" .github/speed/lag.py C:\run "C:\out\$p-$v.json"
+            }
+          }
+      - name: System tab only, right-angle 150/400 links and 658 straight links
+        continue-on-error: true
+        run: |
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($p in "m150r", "l400r", "d400") {
+            foreach ($v in "422", "431") {
+              Write-Host "=== $p $v"
+              Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "C:\p\$p" "C:\run"
+              & "C:\v$v\Scripts\python" .github/speed/lag.py C:\run "C:\out\$p-$v.json" --system-only
+            }
+          }
+      - name: Results
+        if: always()
+        run: |
+          Get-ChildItem C:\out\*.json | ForEach-Object {
+            Write-Host "@@@RESULT $($_.Name)"
+            $j = Get-Content $_.FullName -Raw | ConvertFrom-Json
+            if ($j.PSObject.Properties.Name -contains 'profiles') { $j.profiles.PSObject.Properties | ForEach-Object { $_.Value.PSObject.Properties.Remove('own_top') } }
+            ($j | ConvertTo-Json -Depth 8 -Compress)
+          }
+
+  steps:
+    # the drawing alone (both versions), every command, the other Workbench steps and a long session
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 200
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+      CLI_PROJECT_EXPORT: s030
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Graphviz
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Machine
+        run: Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+      - name: Install 6.42.2 and 6.43.1
+        run: |
+          foreach ($pair in @(@("422", "v6.42.2"), @("431", "v6.43.1"))) {
+            $v = $pair[0]; $ref = $pair[1]
+            git worktree add "C:\wt$v" $ref
+            python -m venv "C:\v$v"
+            & "C:\v$v\Scripts\python" -m pip install -q -c "C:\wt$v\packaging\constraints.txt" -e "C:\wt$v[gui]"
+          }
+      - name: Projects
+        run: C:\v431\Scripts\python .github/speed/make_projects.py C:\wt431 C:\p ex s030 m150 m150r w2000 l400 l400r d400
+      - name: The drawing alone after moves (router and labels), both versions
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory C:\out -Force | Out-Null
+          foreach ($p in "m150r", "l400r", "l400", "d400") {
+            foreach ($v in "422", "431") {
+              & "C:\v$v\Scripts\python" .github/speed/radraw.py "C:\p\$p" "C:\out\radraw-$p-$v.json" 3
+            }
+          }
+      - name: Every command with its peak memory (6.43.1)
+        continue-on-error: true
+        run: C:\v431\Scripts\python .github/speed/cli.py C:\v431\Scripts\python.exe C:\p C:\out\cli-431.json ex s030 w2000 m150 l400 d400 l400r
+      - name: Other Workbench steps and a long session (6.43.1)
+        continue-on-error: true
+        run: |
+          $cache = "$env:LOCALAPPDATA\harness-design-studio\cache"
+          foreach ($p in "ex", "s030", "m150", "w2000", "l400") {
+            Write-Host "=== gui2 $p"
+            Remove-Item -Recurse -Force "C:\run", $cache -ErrorAction SilentlyContinue
+            Copy-Item -Recurse "C:\p\$p" "C:\run"
+            $extra = @()
+            if ($p -eq "l400") { $extra = @("--skip-report") }
+            C:\v431\Scripts\python .github/speed/gui2.py C:\run "C:\out\gui2-$p-431.json" --cycles 20 @extra
+          }
+      - name: Results
+        if: always()
+        run: |
+          Get-ChildItem C:\out\*.json | ForEach-Object {
+            Write-Host "@@@RESULT $($_.Name)"
+            (Get-Content $_.FullName -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 8 -Compress)
+          }
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      QT_QPA_PLATFORM: offscreen
+      CLI_PROJECT_EXPORT: s030
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq graphviz libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+          lscpu | head -20
+      - name: Install 6.42.2 and 6.43.1
+        run: |
+          for pair in "422 v6.42.2" "431 v6.43.1"; do
+            set -- $pair
+            git worktree add "/tmp/wt$1" "$2"
+            python -m venv "/tmp/v$1"
+            "/tmp/v$1/bin/python" -m pip install -q -c "/tmp/wt$1/packaging/constraints.txt" -e "/tmp/wt$1[gui]"
+          done
+      - name: Projects
+        run: /tmp/v431/bin/python .github/speed/make_projects.py /tmp/wt431 /tmp/p ex s030 m150 m150r w2000 l400 l400r d400
+      - name: Probes
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/out
+          for p in m150r l400r l400 d400; do for v in 422 431; do /tmp/v$v/bin/python .github/speed/radraw.py /tmp/p/$p /tmp/out/radraw-$p-$v.json 3; done; done
+          /tmp/v431/bin/python .github/speed/cli.py /tmp/v431/bin/python /tmp/p /tmp/out/cli-431.json ex s030 w2000 m150 l400 d400 l400r
+          for p in ex s030 w2000 m150 l400; do for v in 422 431; do rm -rf /tmp/run ~/.cache/harness-design-studio; cp -r /tmp/p/$p /tmp/run; /tmp/v$v/bin/python .github/speed/lag.py /tmp/run /tmp/out/$p-$v.json; done; done
+          for p in s030 m150 w2000 l400; do rm -rf /tmp/run ~/.cache/harness-design-studio; cp -r /tmp/p/$p /tmp/run; x=""; [ $p = l400 ] && x=--skip-report; /tmp/v431/bin/python .github/speed/gui2.py /tmp/run /tmp/out/gui2-$p-431.json --cycles 20 $x; done
+      - name: Results
+        if: always()
+        run: |
+          for f in /tmp/out/*.json; do echo "@@@RESULT $(basename $f)"; python -c "import json,sys;print(json.dumps(json.load(open(sys.argv[1]))))" "$f"; done
