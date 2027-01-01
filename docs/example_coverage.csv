@@ -398,3 +398,151 @@ system:highlight_requirement,flatsat/system.blocks.yaml,"System tab: Highlight >
 system:highlight_boundary,flatsat/system.blocks.yaml,"System tab: Highlight > Across the boundary of… > Payload (IF-5 and IF-10 to CAMERA stay with PCDU, OBC and the Payload frame, the rest is faint); Flatsat table lights the five links to the EGSE bench, also those of the blocks in its inner subsystems",blocks export flatsat -o out --pdf --highlight boundary:Payload
 system:highlight_changed,flatsat/system.blocks.yaml,"System tab: Highlight > Changed since… > v6.26.0 (the flatsat in this repository: what was added or changed since that tag stays, the head names what was removed; Export picture… > Highlighted picture outlines the changes and draws the rest faint)",blocks diff flatsat --since v6.26.0; blocks export flatsat -o out --pdf --highlight changed:v6.26.0
 system:highlight_off,flatsat/system.blocks.yaml,"System tab: Highlight > Power (an interface type of flatsat/config/types.json), then Highlight > Nothing or Esc",
+option:--config,-,"Design > Config and parts…: Use folder (by default the Workbench uses config/ next to the harness or the project, as the commands do)",-
+option:--meta,-,command line only: the Workbench always reads and writes the sidecar <harness>.meta.yaml next to the harness,-
+option:--dry-run,-,"the Workbench shows what would change first (the list or the question before Change, Rename, Replace…, Import or Apply) and Cancel writes nothing",-
+option:--json,-,"command line only: JSON for scripts; the window of the Workbench shows the same result, and Copy or Export… gives it as text or a sheet",-
+option:--dir,-,Insert > Connector library… or Insert > Devices…: Choose… the library folder (or the key library.folder of library.json in Design > Config and parts…),-
+option:--replace,-,the window asks before it replaces an entry of the same name (Replace / Cancel),-
+option:--standards,-,Design > Team standards…: Change folder…,-
+option:--project,-,"the project folder of the window (the folder of the System tab, else of the open harness; Choose… to take another)",-
+option:render --output,-,File > Export…: Export folder,-
+option:render --format,-,"command line only: File > Export… writes the SVG, PNG, HTML page and BOM together; fewer formats or the Graphviz source (gv) come from the command",-
+option:drc --connector-hash,-,"Inspector, select a connector: Copy check hash (then paste it into Check hash)",-
+option:drc --release,-,"Design > Check ECSS rules: the line Release check and the group Config files that block a release; File > Project report… (sheet Status, the column of the release blockers)",-
+option:drc --since,-,"File > Changes in the project since… (what changed since a Git revision, next to the release check of Design > Check ECSS rules)",-
+option:drc --project,-,"File > Project report… (sheet Status: errors, warnings, rules not checked, release blockers and outputs of each harness); the head of the System tab",-
+option:drc --outputs,-,command line only: the Workbench reads the outputs of each harness from the folder of its last export,-
+option:drc --export,-,File > Project report… (one .ods with the sheet Status),-
+option:plan --write,-,command line only: File > Retest list… writes the retest list of the open harness; for every harness of a folder at once use the command,-
+option:plan --output,-,File > Export…: Export folder (the plan is <harness>.ods there); File > Retest list…: Save as,-
+option:plan --force,-,File > Export…: a plan with written test results or changed after the export is kept as a dated copy before the new one is written,-
+option:plan --plan,-,File > Retest list…: Choose… another filled-in plan,-
+option:export --output,-,File > Export…: Export folder; File > Export project…: the folder of each harness,-
+option:export --project,-,File > Export project… (the harnesses of the folder whose outputs are not current),-
+option:export --all,-,"File > Export project…: tick every harness, also the current ones",-
+option:export --check,-,"File > Export…: when you choose a folder, the window says whether its outputs are current, stale, changed or missing",-
+option:export --strict,-,File > Export…: the line Design rules names the open errors (the outputs are made); the exit code is for scripts,-
+option:export --release,-,File > Export… and Design > Check ECSS rules: the release check names the open blockers (the outputs are made); the exit code is for scripts,-
+option:export --force,-,File > Export…: an output changed after the last export (a filled-in plan) is kept as a dated copy before the new one is written,-
+option:export --pdf,-,File > Export… or File > Export project…: tick PDF for print,-
+option:export --paper,-,File > Export… or File > Export project…: Paper of the PDF (and the paper of the Connection overview (PDF)),-
+option:config --apply-profile,-,Design > Config and parts…: Write profile (with the profile list),-
+option:config --reviewed,-,"Design > Config and parts…: review the files, then the key placeholder of each file, type false, Set",-
+option:config --set,-,"Design > Config and parts…: choose the key, type the value, Set",-
+option:config --unset,-,"Design > Config and parts…: choose the key, Unset",-
+option:wires --import,-,the Wires tab: paste the rows (Ctrl+V),-
+option:wires --export,-,the Wires tab: copy the rows (Ctrl+C); with --project: File > Project report…,-
+option:wires --project,-,File > Project report… (sheet Connection list: the box pins the harnesses of the folder reach),-
+option:wires --format,-,File > Project report… (the sheets Interfaces and Box pins that the JSON holds); JSON itself is for scripts,-
+option:wires --since,-,File > Changes in the project since… (the harnesses and their pins changed since a Git revision),-
+option:wires --trace,-,File > Project report… (sheet Trace),-
+option:wires --mate,-,File > Project report… (sheet Mate),-
+option:wires --signal,-,Edit > Find… or Edit > Go to… (Ctrl+P): the signal name lists every wire of every harness of the project that carries it,-
+option:wires --device,-,"System tab: the menu of a block, Pins of OBC…",-
+option:wires --link,-,"System tab: the menu of a link, Pins of IF-5…",-
+option:wires --model,-,System tab: Show (a model) before Pins of…; File > Project report… lists every model,-
+option:wires --force,-,File > Project report…: a file whose Mate or Chain test sheet holds filled-in rows is kept as a dated copy (it asks first),-
+option:schema --out,-,command line only: the JSON Schemas are for a text editor,-
+option:diff --rev,-,File > Changes in the project since… (the open harness is one of the harnesses it lists),-
+option:diff --export,-,File > Changes in the project since…: Export…,-
+option:diff --format,-,File > Compare with file… or File > Changes in the project since…: the list in the window (Copy gives the text); JSON is for scripts,-
+option:verify --against,-,Design > Check against ICD…: choose the ICD file,-
+option:verify --format,-,Design > Check against ICD…: the list in the window (Copy gives the text); JSON is for scripts,-
+option:changes --add,-,Design > Change register…: Add change,-
+option:changes --suggest,-,Design > Change register…: Suggest from Git…,-
+option:changes --text,-,Design > Change register…: the column Text,-
+option:changes --by,-,Design > Change register…: the column By,-
+option:changes --date,-,Design > Change register…: the column Date,-
+option:changes --revision,-,Design > Change register…: the column Revision,-
+option:changes --sheets,-,Design > Change register…: the column Sheets,-
+option:library list --search,-,Insert > Connector library…: the search box (a name or a part number),-
+option:library update --project,-,Insert > Connector library…: Update harnesses of the project…,-
+option:library update --all,-,Insert > Connector library…: Update from library (each connector of the harness that names a library entry),-
+option:library update --force,-,"Insert > Connector library…: Update from library, tick the connectors changed here to take the library version over the edit",-
+option:library update --merge,-,Insert > Connector library…: Update from library keeps the lines changed in the harness and takes the lines changed in the library,-
+option:library used --project,-,Insert > Connector library…: the line Used in under the preview (the harnesses of the project folder),-
+option:library save --name,-,"Insert > Connector library…: Entry name, then Save selection",-
+option:library add-device --connector,-,"Insert > Devices…: tick the connectors of the device, then Add to harness",-
+option:library add-device --all,-,"Insert > Devices…: tick every connector (also the excluded ones), then Add to harness",-
+option:library import-device --name,-,"Insert > Devices…: Device name for Import table, then Import table… (a .csv or .ods table); New device… (Name); Insert > Save as device…",-
+option:library import-device --connector,-,Insert > Devices…: New device… or Edit device…: the column Connector of the pin table,-
+option:library import-kicad --name,-,"Insert > Devices…: Device name for Import table, then Import table… with the KiCad netlist (.net)",-
+option:library import-kicad --connector,-,Insert > Devices…: Import table… with a KiCad netlist: tick the connectors that go off the board,-
+option:library import-kicad --all,-,Insert > Devices…: Import table… with a KiCad netlist: tick every connector,-
+option:library import-kicad --list,-,Insert > Devices…: Import table… with a KiCad netlist lists the connector parts before anything is written,-
+option:library import-kicad --library,-,Design > Config and parts…: the keys library.kicad of library.json,-
+option:library import-templates --by-position,-,File > Import > Part templates into the library…: it asks before a list of another number of values is read in the order of the pins,-
+option:parts replace --manufacturer,-,Design > Parts of the project…: the field Manufacturer of the actual part,-
+option:parts replace --pn,-,Design > Parts of the project…: pick or type the actual part (its part number),-
+option:parts used --format,-,Design > Parts of the project…: the list in the window; JSON is for scripts,-
+option:import-tool --templates,-,"File > Import > Harness from the tool format…: Choose… the templates files (remembered, see setting:tool_import/templates)",-
+option:import-tool --without-templates,-,File > Import > Harness from the tool format…: when a template is not found it asks whether to import the part with only its pins and wires in use,-
+option:import-tool --output,-,File > Import > Harness from the tool format…: the result opens as a new harness that is not saved (Save as…); several files: the folder it asks for,-
+option:import-tool --by-position,-,File > Import > Harness from the tool format…: it asks before a list of another number of values is read in the order of the pins,-
+option:import-tool --length-unit,-,File > Import > Harness from the tool format…: the unit of the cable lengths without one that it asks for,-
+option:import-tool --replace-sidecar,-,"File > Import > Harness from the tool format… over a harness that is there: the change list, then Keep HDS data or Replace",-
+option:blocks list --export,-,System tab: Diagram > Export list…,-
+option:blocks export --svg,-,System tab: Diagram > Export picture… (SVG and PNG),-
+option:blocks export --png,-,System tab: Diagram > Export picture… (SVG and PNG),-
+option:blocks export --pdf,-,System tab: Diagram > Export picture…: PDF for a review,-
+option:blocks export --paper,-,System tab: Diagram > Export picture…: the paper of the PDF (A3 or A4),-
+option:blocks export --output,-,System tab: Diagram > Export picture…: where to save,-
+option:blocks export --subsystem,-,System tab: Diagram > Export subsystem picture…,-
+option:blocks export --mark-changes,-,System tab: Diagram > Export picture with changes marked…,-
+option:blocks export --highlight,-,"System tab: Diagram > Highlight (a highlight), then Export picture… > Highlighted picture",-
+option:blocks export --model,-,"System tab: Show (a model) with Highlight > Not built yet, then Export picture…",-
+option:blocks verify --model,-,System tab: Show (a model): the state of each link for that model,-
+option:blocks verify --tie,-,"System tab: Check, then Tie by id… (it lists the harnesses tied by name only and asks first)",-
+option:blocks diff --since,-,System tab: Diagram > Highlight > Changed since… (pick the tag),-
+option:blocks diff --export,-,"System tab: Highlight > Changed since…, then Diagram > Export picture with changes marked…; File > Changes in the project since…: Export… (the sheet Block diagram changes)",-
+option:blocks rename --only-here,-,System tab: rename a block in its Name field; the question that lists the sidecars that follow: Only here,-
+option:blocks import-list --remove,-,System tab: Diagram > Import list…: tick Remove what the file does not list,-
+option:blocks import-list --carry-renames,-,"System tab: Diagram > Import list…: a renamed block with harness sidecars that name it is offered, with the sidecars that follow",-
+option:blocks new-harness --not-built,-,System tab: Diagram > New harnesses… with no link selected (every link not built yet is ticked),-
+option:blocks new-harness --model,-,System tab: New harness… or Diagram > New harnesses…: For model (the kind of the new harnesses),-
+option:blocks propose --goals,-,System tab: Diagram > Propose harnesses…: tick the goals and put them in order,-
+option:blocks propose --max-plugs,-,System tab: Diagram > Propose harnesses…: Most plugs per harness,-
+option:blocks propose --model,-,System tab: Diagram > Propose harnesses…: For model,-
+option:blocks propose --per-model,-,System tab: Diagram > Propose harnesses…: untick Same harnesses for every model,-
+option:blocks propose --port,-,System tab: Diagram > Propose harnesses…: Box connectors to choose,-
+option:blocks propose --together,-,"System tab: Diagram > Propose harnesses…: Change… > move a link to another harness, or merge two harnesses",-
+option:blocks propose --alone,-,System tab: Diagram > Propose harnesses…: Change… > keep a link alone,-
+option:blocks propose --kind,-,System tab: Diagram > Propose harnesses…: the column Kind of a row,-
+option:blocks propose --first-name,-,System tab: Diagram > Propose harnesses…: First name,-
+option:blocks propose --save-goals,-,System tab: Diagram > Propose harnesses…: Save for team (config/proposal.json: the goals in order and the most plugs),-
+option:blocks propose --create,-,System tab: Diagram > Propose harnesses…: Create n,-
+option:rename-connector --only-here,-,"Inspector, select a connector: Name; the question that lists the sidecars that follow: Only here",-
+option:types add --name,-,Design > Types of the project…: Add…: Text,-
+option:types add --models,-,Design > Types of the project…: Add… (Block types): the tick for models (the column Has models),-
+option:types add --not-crimped,-,Design > Types of the project…: Add… (Pin terminations): untick Crimped (the harness plan shows the crimp tool of the contact),-
+option:types add --icon,-,Design > Types of the project…: Add… (Block types): Picture (or Add an SVG file…),-
+option:types add --colours,-,Design > Types of the project…: Add… (Pigtail colour codes): Colours,-
+option:types add --source,-,Design > Types of the project…: Add… (Pigtail colour codes): Source,-
+option:types add --alone-on-box,-,Design > Types of the project…: Add… (Harness kinds): Takes a box connector alone,-
+option:types remove --replace-with,-,Design > Types of the project…: Remove…: the name that takes its place,-
+option:types code --source,-,Design > Types of the project…: Edit… (Pigtail colour codes): Source,-
+option:types field --unit,-,Design > Types of the project…: Fields…: Add… or Edit…: Unit,-
+option:types field --number,-,Design > Types of the project…: Fields…: Add… or Edit…: tick Holds a number,-
+option:types field --text,-,Design > Types of the project…: Fields…: Add… or Edit…: untick Holds a number,-
+option:types field --sum,-,Design > Types of the project…: Fields…: Add… or Edit…: tick Add it up per subsystem (block type) or over the links of each block (interface type),-
+option:types field --no-sum,-,Design > Types of the project…: Fields…: Edit…: untick Add it up,-
+option:types field --all-types,-,Design > Types of the project…: Fields…: Edit…: the question Change field: All types with the field,-
+option:types field-rename --all-types,-,Design > Types of the project…: Fields…: Edit… with a new Name: the question Change field: All types with the field,-
+option:types field-remove --drop-values,-,Design > Types of the project…: Fields…: Remove…: Remove field and values,-
+option:standard save --version,-,Design > Team standards…: Save this config as standard…: Version,-
+option:standard save --description,-,Design > Team standards…: Save this config as standard…: Description,-
+option:standard apply --replace,-,Design > Team standards…: Apply to this config…: tick Replace the files that differ too (each kept with .bak),-
+setting:recent_files,-,File > Open recent and the start card: each file opened or saved comes first; a file that is not there is offered for removal,-
+setting:pinned_files,-,The start card: Pin or Unpin a recent file,-
+setting:session/dropped_drafts,-,Kept by the Workbench when a session end drops typed text; the start card names those windows once and forgets them,-
+setting:export/pdf,-,File > Export… or File > Export project…: the tick PDF for print,-
+setting:export/pdf_paper,-,File > Export… or File > Export project…: Paper of the PDF,-
+setting:export/overview_paper,-,File > Export… or File > Export project…: the paper of Connection overview (PDF),-
+setting:export/labels,-,File > Export… or File > Export project…: the tick Label list (.csv),-
+setting:pin_face/view,-,"Inspector, select a connector: the Face of the connector, its view (mating face of its own side or of the other side, or wire side)",-
+setting:standards_folder,-,Design > Team standards…: Change folder…,-
+setting:start_card/learn_hidden,-,The start card: Hide on the row Open example… / Getting started; Help > Example and manual on the start card shows it again,-
+setting:tool_import/templates,-,File > Import > Harness from the tool format…: Choose… the templates files,-
+proposal:goals,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: tick the goals and put them in order (the first counts most), then Save for team (apart, one-type, plugs, fewest)","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
+proposal:max_plugs,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: Most plugs per harness (4), then Save for team","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
