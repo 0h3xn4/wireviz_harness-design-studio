@@ -34,7 +34,7 @@ def _mm(size: float, scale: float) -> float:
 def test_the_signals_under_a_line_print_at_least_2_mm(name: str, paper: str) -> None:
     """VIS7-12: on A4 the signals of W101 and W104 printed with capitals of about 1.5 mm."""
     ov = _overview(name)
-    d, scale = page_drawing(ov, paper, "Connection overview")
+    d, scale = page_drawing(ov, paper)
     subs = {g.sub for g in ov.groups if g.sub}
     sizes = [s.size for s in d.shapes if isinstance(s, Text) and s.text in subs]
     assert sizes
@@ -45,7 +45,7 @@ def test_the_signals_under_a_line_print_at_least_2_mm(name: str, paper: str) -> 
 @pytest.mark.parametrize("name", HARNESSES)
 def test_larger_signals_keep_their_labels_apart(name: str, paper: str) -> None:
     """VIS7-12: the larger signals get their room; no two label backgrounds overlap."""
-    d, _scale = page_drawing(_overview(name), paper, "Connection overview")
+    d, _scale = page_drawing(_overview(name), paper)
     backs = [s for s in d.shapes if isinstance(s, Rect) and (s.key or "").startswith("group:")]
     for i, a in enumerate(backs):
         for b in backs[i + 1 :]:

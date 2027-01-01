@@ -76,6 +76,7 @@ imports only the ones before it; code outside the package imports `hds.ods.verif
 from __future__ import annotations
 
 from hds.ods.verify.base import (
+    A3_LANDSCAPE,
     A4_LANDSCAPE,
     B_END,
     BOM_PART_COLUMNS,
@@ -120,6 +121,7 @@ from hds.ods.verify.base import (
 from hds.ods.verify.checking import verify_plan
 
 __all__ = [
+    "A3_LANDSCAPE",
     "A4_LANDSCAPE",
     "BOM_PART_COLUMNS",
     "BREAK_SHEETS",
