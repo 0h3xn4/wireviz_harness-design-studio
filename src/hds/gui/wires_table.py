@@ -124,6 +124,24 @@ def _end(text: str) -> tuple[str, str] | None:
     return (cid.strip(), pin.strip() or "1")
 
 
+def _moved_end(
+    doc: HarnessDoc, text: str, old: tuple[str, str] | None, what: str
+) -> tuple[str, str] | None:
+    """The new end of a wire typed in its From or To cell. A connector without a pin (`J2`)
+    keeps the pin of the old end when the connector has it, takes the pin of a splice, and is
+    refused otherwise: it meant pin 1 without a word, also when a wire was there (E2E-H-17)."""
+    end = _end(text)
+    if end is None or ":" in text or end[0] not in doc.connectors:
+        return end
+    cid = end[0]
+    pins = doc.pins(cid)
+    if old is not None and old[1] in pins:
+        return (cid, old[1])
+    if doc.connectors[cid].get("style") == "simple" and pins:
+        return (cid, pins[0])
+    raise DocError(S.END_NEEDS_PIN.format(end=what, cid=cid, pin=pins[0] if pins else "1"))
+
+
 def natural_key(text: str) -> tuple[tuple[int, int | str], ...]:
     """The sort key of a cell: numbers by value, the rest by text without case (J1:2 before
     J1:10, W2 before W10); an empty cell sorts last."""
@@ -769,9 +787,11 @@ class WiresTable(QWidget):
             S.UNDO_CHANGE_CELL.format(column=column.lower(), cable=cable, wire=wire), move
         )
         if moved is not None:
-            self.store.message.emit(self._cell_done(cable, wire, column, text))
+            now = self._end_now(cable, wire, column) if column in ("From", "To") else None
+            said = f"{now[0]}:{now[1]}" if now is not None else text  # with its pin (E2E-H-17)
+            self.store.message.emit(self._cell_done(cable, wire, column, said))
             if column in ("From", "To") and left is not None:
-                self._offer_pin_data((cable, wire), left, _end(text))
+                self._offer_pin_data((cable, wire), left, now)
         return moved is not None
 
     # ---- the pin data of a moved wire end (HF10-04) -------------------------------------------
@@ -909,6 +929,15 @@ class WiresTable(QWidget):
         box.exec()
         return box.clickedButton() is go
 
+    def _end_now(self, cable: str, wire: int, column: str) -> tuple[str, str] | None:
+        """The From (`column`) or To end of the wire after an edit, as (connector, pin)."""
+        w = self.store.doc.wire(cable, wire)
+        if column == "From":
+            cid, pin = w.from_connector, w.from_pin
+        else:
+            cid, pin = w.to_connector, w.to_pin
+        return None if cid is None else (str(cid), str(pin))
+
     @staticmethod
     def _cell_done(cable: str, wire: int, column: str, text: str) -> str:
         """The outcome line of a cell edit, as a paste has one ("W1:2: To is now PL_J2:3."): an
@@ -980,9 +1009,9 @@ class WiresTable(QWidget):
             doc.move_wire(cable, wire, text or None)
             return True
         if column == "From":
-            a = _end(text)
+            a = _moved_end(doc, text, a, S.END_FROM)
         else:
-            b = _end(text)
+            b = _moved_end(doc, text, b, S.END_TO)
         for end, what in ((a, S.END_FROM), (b, S.END_TO)):
             if end is not None:
                 if end[0] not in doc.connectors:

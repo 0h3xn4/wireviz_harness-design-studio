@@ -29,7 +29,7 @@ RULE_IDS = [
     "emc-mixed", "connector-lookalike", "part-unapproved", "part-number-unapproved",
     "depth-missing",
     "termination-unknown", "splice-undefined", "joint-wire-count", "shield-splice-count",
-    "pdf-text-size",
+    "text-not-drawable", "pdf-text-size",
     "connector-check-stale", "library-drift", "interface-tie",
     "box-connector-shared",
     "box-connector-unknown",
