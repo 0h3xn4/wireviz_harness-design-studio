@@ -539,6 +539,27 @@ def results_head(results: list[PlanResults]) -> str:
     return "Tests: none counted"
 
 
+def results_short(results: list[PlanResults]) -> str:
+    """The total of several harnesses as a short pair with its number last, for the head of
+    the System tab (VIS10-19): `tests passed 16 of 16`, `tests failed 1, passed 12 of 40` (a
+    failed test is not read past), `test rows filled in 12 of 40` (a filled-in row is not a
+    passed test, HF3-06), `tests: none counted`; empty without any harness. The plans counted,
+    the other results and the rows not written are in `results_summary` (the tooltip)."""
+    if not results:
+        return ""
+    counted = [r for r in results if r.counted]
+    if not counted:
+        return "tests: none counted"
+    total = sum(r.total for r in counted)
+    if all(r.judged for r in counted):  # by the team's words (R143)
+        passed = sum(r.passed or 0 for r in counted)
+        failed = sum(r.failed or 0 for r in counted)
+        if failed:
+            return f"tests failed {failed}, passed {passed} of {total}"
+        return f"tests passed {passed} of {total}"
+    return f"test rows filled in {sum(r.written for r in counted)} of {total}"
+
+
 def judged_counts(results: Sequence[PlanResults], failed_first: bool = False) -> str:
     """The counts of several plans by the team's words (R143): `12 passed, 1 failed, 2 other,
     25 not written of 40` (other and not written when there are some)."""
@@ -649,6 +670,7 @@ __all__ = [
     "plan_path",
     "plan_results",
     "results_head",
+    "results_short",
     "results_summary",
     "test_carry",
     "texts_note",

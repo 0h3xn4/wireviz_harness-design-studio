@@ -54,6 +54,7 @@ from hds.gui.block_canvas_items import (
     MAX_ZOOM,
     MIN_ZOOM,
     NEAR,
+    PORT,
     ZOOM_STEP,
     _select,
     _target,
@@ -68,6 +69,10 @@ from hds.gui.theme import current_theme
 # counted from the refusal and again from each held key (WALK-03)
 TYPING_GUARD_S = 3.0
 _MODIFIER_KEYS = (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Meta)
+#: the diagram opens at this zoom at least (VIS10-03): the names of the links, the ports and the
+#: second line of a block, about 11 px at 100 %, are about 8 px here; a laptop opened the flatsat
+#: example at 53 % (5 to 6 px)
+OPEN_FLOOR = 0.75
 
 
 class BlockCanvasView(BlockCanvasBase):
@@ -77,6 +82,7 @@ class BlockCanvasView(BlockCanvasBase):
     _shown: tuple[DrawingRequest, Drawing] | None = None  # the request and drawing on the scene
     _shown_look: tuple[object, ...] = ()  # the theme, font, ports and highlight it was built in
     _ask_on_show = False  # a drawing waits for the hidden tab to show (`_ask`)
+    _fit_floor = True  # the fit of an opening (`fit`), not the Fit of the person (`fit_all`)
     # the lines of a moved block drawn before the drawing comes (`_show_quick`, LAG4-01): their
     # points, their items, and the items of the drawing shown that they hide
     # (these class values stay empty: `_drop_quick` gives each canvas its own)
@@ -281,24 +287,76 @@ class BlockCanvasView(BlockCanvasBase):
         self._zoom_by(1 / ZOOM_STEP)
 
     def fit(self) -> None:
-        """Show the whole drawing (not more than 100 %): with its title and legend, which
-        belong to no item (the title was cut at the top: VIS-04). A fit while the canvas is
-        hidden is done again when it shows, and as its size settles, until the person zooms,
-        clicks, scrolls or types on it (VIS3-10: it showed at 24 %)."""
+        """Show the diagram as it opens: its blocks, links and frames with the title above them
+        (the title was cut at the top: VIS-04), not more than 100 % and, when they do not fit,
+        not less than `OPEN_FLOOR`, from their top left corner, with the scroll bars (VIS10-03:
+        the whole drawing opened at 53 % on a laptop, with 5 to 6 px names). The legend below
+        the drawing is left out: the Fit of the person shows it too (`fit_all`). A fit while the
+        canvas is hidden is done again when it shows, and as its size settles, until the person
+        zooms, clicks, scrolls or types on it (VIS3-10: it showed at 24 %)."""
+        self._fit_floor = True
         if not self.isVisible():
             self._fit_on_show = True
         self._fit_view()
 
+    def fit_all(self) -> None:
+        """Fit to window (the button, Ctrl+0): the whole drawing with its title and legend,
+        whatever the zoom it takes (not more than 100 %)."""
+        self._fit_floor = False
+        if not self.isVisible():
+            self._fit_on_show = True
+        self._fit_view()
+
+    def fit_rect(self) -> QRectF:
+        """What the fit shows: everything on the canvas but the legend below the drawing (the
+        items with no key below the blocks, links and ports) when the fit is the one of an
+        opening (`fit`), else everything."""
+        scene = self.scene()
+        if not self._items:
+            return QRectF()
+        if not self._fit_floor:
+            return scene.itemsBoundingRect()
+        drawn, keyless = QRectF(), []
+        for item in scene.items():
+            if item.parentItem() is not None or not item.isVisible():
+                continue
+            if item.data(KEY) is not None or item.data(PORT) is not None:
+                drawn = drawn.united(item.sceneBoundingRect())
+            else:
+                keyless.append(item.sceneBoundingRect())
+        if drawn.isEmpty():
+            return scene.itemsBoundingRect()
+        for r in keyless:  # the title and the legend rows under it stay; the legend goes
+            if r.bottom() <= drawn.top() + 0.5:
+                drawn = drawn.united(r)
+        return drawn
+
     def _fit_view(self) -> None:
-        rect = self.scene().itemsBoundingRect() if self._items else QRectF()
+        rect = self.fit_rect()
         if rect.isEmpty():
             self.resetTransform()
             self.centerOn(0.0, 0.0)
             return
         self.fitInView(rect.adjusted(-20, -20, 20, 20), Qt.AspectRatioMode.KeepAspectRatio)
-        if self.zoom() > 1.0:
+        zoom = self.zoom()
+        if zoom > 1.0 or (self._fit_floor and zoom < OPEN_FLOOR):
             self.resetTransform()
-            self.centerOn(rect.center())
+            if zoom < 1.0:
+                self.scale(OPEN_FLOOR, OPEN_FLOOR)
+            self.centerOn(self._start_point(rect))
+
+    def _start_point(self, rect: QRectF) -> QPointF:
+        """The centre of the view on `rect` at the zoom now: its centre where it fits, else
+        its top and left edge in view, so that the title shows and the reading starts where the
+        drawing starts (VIS-04: a cut title)."""
+        seen = self.mapToScene(self.viewport().rect()).boundingRect()
+        margin = 20.0
+        x, y = rect.center().x(), rect.center().y()
+        if rect.width() + 2 * margin > seen.width():
+            x = rect.left() - margin + seen.width() / 2
+        if rect.height() + 2 * margin > seen.height():
+            y = rect.top() - margin + seen.height() / 2
+        return QPointF(x, y)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
