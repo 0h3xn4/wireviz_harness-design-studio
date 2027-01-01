@@ -385,10 +385,12 @@ class _Judge:
             subs = sorted({s or "no subsystem" for x in part for s in x.subsystems})
             out.append(f"crosses the subsystems {', '.join(subs)}")
         ids = {x.id for x in part}
+        redundant = False
         for x in part:
             other = x.interface.redundant_with
             if other is not None and other in ids:
-                out.append(f"{x.id} and {other} are a redundant pair")
+                out.append(self._redundant(x, next(y for y in part if y.id == other)))
+                redundant = True
         asked: dict[str, list[str]] = {}
         for x in part:
             for e in x.ends:
@@ -400,7 +402,9 @@ class _Judge:
                 "to fill in)"
             )
         out += self._choices(part, kind)
-        tick = kind != KIND_TO_CHOOSE
+        # a redundant pair in one harness breaks a rule that is never traded: not ticked, so
+        # that Create and --create do not build it unread (VAL3-10)
+        tick = kind != KIND_TO_CHOOSE and not redundant
         for x in part:
             for e in x.ends:
                 hit = None if e.plug is None or not kind else self._taken(e.plug, kind)
@@ -411,6 +415,26 @@ class _Judge:
                     )
                     tick = False
         return out, tick
+
+    @staticmethod
+    def _redundant(x: Link, y: Link) -> str:
+        """The problem of the redundant pair `x`, `y` in one harness, with the rule that put
+        them together: a box connector that the library names for both (VAL3-10)."""
+        text = f"{x.id} and {y.id} are a redundant pair"
+        at_x = {(e.block, e.connector) for e in x.ends if e.connector is not None}
+        shared = [
+            f"{b} {c}"
+            for b, c in dict.fromkeys(
+                (e.block, e.connector) for e in y.ends if (e.block, e.connector) in at_x
+            )
+        ]
+        if shared:
+            where = ", ".join(shared)
+            return (
+                f"{text}, but the library puts both on one box connector ({where}), which takes "
+                "one plug: fix the library or the ICD; not ticked"
+            )
+        return f"{text}: a chain of box connectors that links share puts them in one harness; not ticked"
 
     def _choices(self, part: Sequence[Link], kind: str | None) -> list[str]:
         """What the person should check or choose: a connector named for another link, the
