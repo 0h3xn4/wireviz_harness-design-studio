@@ -702,11 +702,15 @@ class EditorActions(DiagramFileCommands):
             lines.append(S.BLK_CHECK_NO_HARNESS)
         else:
             from hds.block_tie import offer_ties
-            from hds.block_verify import verify
 
+            if self.reading_harnesses():
+                self._take_read()  # the caches are the worker's until it is done
             try:
                 views = self._view_cache.load(self.folder)
-                result = verify(self.diagram, views)
+                # what the status compared already, while nothing changed (SPD-02: the Check
+                # compared every harness again, 3.4 s at 400 harnesses on Windows)
+                result = self._verify.verify(self.diagram, views)
+                rows_of = self._verify.parts(views).rows_of
             except (OSError, ValueError) as exc:
                 lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
                 found.append(("warning", S.BLK_CHECK_HEAD_UNREAD))
@@ -716,7 +720,7 @@ class EditorActions(DiagramFileCommands):
                 missing = self._ports_not_on_device(result)
                 lines += missing
                 found += [("warning", S.BLK_CHECK_HEAD_PORT)] * len(missing)
-                self.ties = offer_ties(self.folder, self.diagram, views, result)
+                self.ties = offer_ties(self.folder, self.diagram, views, result, rows_of)
                 lines += self._tie_lines(self.ties)
         shared = shared_tracks(self.diagram)
         if shared:

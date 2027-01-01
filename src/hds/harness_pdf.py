@@ -182,7 +182,7 @@ def percent(scale: float) -> str:
     return f"{value} %"
 
 
-class _Page:
+class PageContent:
     """The content stream of one page, in points from the bottom left of the paper."""
 
     def __init__(self) -> None:
@@ -227,7 +227,9 @@ class _Page:
         return b"\n".join(self.ops) + b"\n"
 
 
-def _fit(text: str, width: float, size: float, low: float, bold: bool = False) -> tuple[str, float]:
+def fit_text(
+    text: str, width: float, size: float, low: float, bold: bool = False
+) -> tuple[str, float]:
     """`text` at `size` or smaller (not below `low`) to fit `width` pt; cut with `…` when even
     `low` is too wide."""
     w = text_width_pt(text, size, bold)
@@ -279,19 +281,22 @@ def _wrap(
     return lines
 
 
-def _draw_frame(
+def draw_frame(
     layout: SheetLayout,
-    page: _Page,
+    page: PageContent,
     number: int,
     count: int,
     text_mm: float,
     logo: int = 0,
     sheet: str = "",
     scale: float = 1.0,
+    print_text: str | None = None,
 ) -> None:
     """The border and the title frame of page `number` of `count`; `logo`: the number of the
     logo picture of the page (/Im1 is /Im`logo`); `sheet`: the sheet of a split drawing that
-    the page holds (`drawing sheet 2 of 12`)."""
+    the page holds (`drawing sheet 2 of 12`); `print_text`: the value of the print cell, else
+    `print_words` of the drawing. The connection overview draws its title strip with it too
+    (VIS10-21: one frame on the PDFs of a harness)."""
     f, inner = layout.frame, layout.inner
     page.rect(inner.x, inner.y, inner.w, inner.h, _pt(FRAME_LINE_MM))
     x0 = inner.x + layout.logo_w
@@ -305,20 +310,21 @@ def _draw_frame(
     ty = inner.y + layout.rows * _pt(CELL_MM)
     page.rect(x0, ty, inner.w - layout.logo_w, _pt(TITLE_MM), line)
     page.text(x0 + pad, ty + _pt(TITLE_MM) - pad - LABEL_PT, "Title", LABEL_PT, colour=GREY)
-    title, size = _fit(f.title, inner.w - layout.logo_w - 2 * pad, TITLE_PT, LABEL_PT, True)
+    title, size = fit_text(f.title, inner.w - layout.logo_w - 2 * pad, TITLE_PT, LABEL_PT, True)
     page.text(x0 + pad, ty + pad, title, size, bold=True)
     where = f"{number} of {count}" + (f" ({sheet})" if sheet else "")
     cells = [*f.cells, ("Page", where), (f"Print: {layout.paper} {layout.orientation}", "")]
     # one wording for the scale: the paper at 100 %, the drawing at its own scale (VIS6-18: "at
     # 100 %" stood beside a result line that said the drawing was at 57 %)
-    cells[-1] = (cells[-1][0], print_words(scale, text_mm))
+    words = print_words(scale, text_mm) if print_text is None else print_text
+    cells[-1] = (cells[-1][0], words)
     for (name, value), (col, row, span) in zip(cells, layout.places, strict=True):
         cx = x0 + col * layout.col_w
         cy = ty - (row + 1) * _pt(CELL_MM)
         width = span * layout.col_w
         page.rect(cx, cy, width, _pt(CELL_MM), line)
         page.text(cx + pad, cy + _pt(CELL_MM) - pad - LABEL_PT, name, LABEL_PT, colour=GREY)
-        text, size = _fit(value, width - 2 * pad, VALUE_PT, LABEL_PT)
+        text, size = fit_text(value, width - 2 * pad, VALUE_PT, LABEL_PT)
         page.text(cx + pad, cy + pad, text, size)
     # the disclaimer inside the frame, right above the title frame (DISCLAIMER.md,
     # R-CREDIT-06): in the margin under the frame, 3 to 6 mm from the edge of the paper, many
@@ -335,12 +341,12 @@ def print_words(scale: float, text_mm: float) -> str:
     )
 
 
-def _draw_logo(layout: SheetLayout, page: _Page, pad: float, n: int) -> None:
+def _draw_logo(layout: SheetLayout, page: PageContent, pad: float, n: int) -> None:
     f, inner = layout.frame, layout.inner
     x, w = inner.x + pad, layout.logo_w - 2 * pad
     bottom = inner.y + pad
     if f.company:
-        text, size = _fit(f.company, w, VALUE_PT, LABEL_PT)
+        text, size = fit_text(f.company, w, VALUE_PT, LABEL_PT)
         page.text(x, bottom, text, size)
         bottom += size * LINE + pad
     if f.logo is not None:
@@ -486,7 +492,7 @@ def _table(rows: Sequence[Sequence[str]], width: float) -> _Table:
 
 
 def _draw_table(
-    page: _Page,
+    page: PageContent,
     x: float,
     top: float,
     rows: list[tuple[list[list[str]], float]],
@@ -529,7 +535,7 @@ def _stack_height(tables: Sequence[_Table]) -> float:
     return sum(t.height for t in tables) + _pt(GAP_MM) * (len(tables) - 1)
 
 
-def _draw_stack(page: _Page, x: float, top: float, tables: Sequence[_Table]) -> float:
+def _draw_stack(page: PageContent, x: float, top: float, tables: Sequence[_Table]) -> float:
     """The tables one under the other from the top left corner `x`, `top`, a gap between
     them; returns the size of their smallest text in pt."""
     for t in tables:
@@ -601,7 +607,7 @@ def _table_pages(
     return pages
 
 
-_Drawn = tuple[_Page, tuple[Image.Image, ...], float, str]  # a drawing page
+_Drawn = tuple[PageContent, tuple[Image.Image, ...], float, str]  # a drawing page
 
 
 def _first_page(
@@ -632,7 +638,7 @@ def _first_page(
                 placed, scale = n, where[1]
                 break
     w, h = nat_w * scale, nat_h * scale
-    page = _Page()
+    page = PageContent()
     beside = where is not None and where[0] == "beside"
     x = room.x if beside else room.x + (room.w - w) / 2
     page.image(0, x, room.y + room.h - h, w, h)
@@ -713,15 +719,15 @@ def _build(
     ]
     sheets = []
     for n, (page, images, text, sheet) in enumerate(drawn, start=1):
-        _draw_frame(
+        draw_frame(
             layout, page, n, count, text, logo=len(images) - len(logo), sheet=sheet, scale=scale
         )
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), images))
     for n, on_page in enumerate(table_pages, start=len(drawn) + 1):
-        page = _Page()
+        page = PageContent()
         for down, page_rows, t in on_page:
             _draw_table(page, room.x, room.y + room.h - down, page_rows, t.widths, t.size)
-        _draw_frame(layout, page, n, count, texts[n - 1], logo=0, scale=scale)
+        draw_frame(layout, page, n, count, texts[n - 1], logo=0, scale=scale)
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), logo))
     all_text = " ".join([frame.title, frame.company, *(v for c in frame.cells for v in c)])
     all_text += " " + " ".join(" ".join(r) for r in (*rows, *leads))
@@ -757,7 +763,7 @@ def _split_pages(
         w, h = (x1 - x0) / px, (y1 - y0) / px
         left, top = area.x, area.y + area.h
         right, bottom = left + w, top - h
-        page = _Page()
+        page = PageContent()
         page.image(0, left, bottom, w, h)
         near: list[str] = []
         for name, dr, dc in (("left", 0, -1), ("right", 0, 1), ("above", -1, 0), ("below", 1, 0)):
@@ -792,7 +798,7 @@ def _split_pages(
         ]
         sizes = []
         for i, (text, bold) in enumerate(heads):
-            line, size = _fit(text, room.w, VALUE_PT, LABEL_PT, bold)
+            line, size = fit_text(text, room.w, VALUE_PT, LABEL_PT, bold)
             page.text(room.x, room.y + room.h - (i + 1) * VALUE_PT * LINE, line, size, bold)
             sizes.append(size)
         text_mm = min(placement.text_mm, frame_mm, *(_mm(z) for z in sizes))
@@ -903,13 +909,16 @@ __all__ = [
     "DEFAULT_SHEET",
     "GRAPHVIZ_FONT_PT",
     "LEADS_HEAD",
+    "PageContent",
     "SHEETS",
     "SUFFIX",
     "SheetResult",
     "TitleFrame",
     "last_revision",
     "png_size",
+    "draw_frame",
     "fill_in_lengths",
+    "fit_text",
     "percent",
     "sheet_pdf",
     "small_text_warning",

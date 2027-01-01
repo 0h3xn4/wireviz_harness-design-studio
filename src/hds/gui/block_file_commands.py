@@ -101,6 +101,7 @@ class DiagramFileCommands(PortCommands):
     _fill: FillCount | None  # the values to fill in of the harnesses (R157), made when shown
     _fill_shown: str | None = None  # what `fill_text` gave last, while the harnesses were read
     _disk_note: str | None  # what the last save did to the file on disk, said after the step
+    beside_once: bool = False  # `load` reads the harnesses beside, also a few (SPD-08)
 
     def fill_text(self) -> str | None:
         """While the head shows the status of the links, the values still to fill in of the
@@ -376,7 +377,9 @@ class DiagramFileCommands(PortCommands):
         self.show_model.setCurrentIndex(self.show_model.findData(ALL if has_harnesses else None))
         diagram = block_edit.placed(diagram)
         if has_harnesses:
-            self.read_beside(diagram)  # a big project shows at once, the status follows (R225)
+            # a big project shows at once, the status follows (R225); the project of the file
+            # the Workbench starts with too (SPD-08: 0.6-1 s right after the window showed)
+            self.read_beside(diagram, always=self.beside_once)
         if len(diagram.interfaces) > FIRST_BESIDE:
             self.canvas.slow = True  # the first drawing of a big diagram: in the worker
         self._reset(diagram)

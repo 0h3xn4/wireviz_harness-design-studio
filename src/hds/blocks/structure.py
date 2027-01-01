@@ -37,6 +37,18 @@ class _Structure:
     # `Diagram.check()` of this diagram, once worked out: the head and the commands of the System
     # tab ask it several times per change (LAG2-04)
     _checked: list[Any] = field(default_factory=list, init=False, repr=False, compare=False)
+    # what `path`, `children` and `interfaces_of` give, once worked out: a block dropped on a
+    # diagram of 400 blocks walked the path of every block for each subsystem, and the links
+    # of the diagram for each block (SPD-06, SPD-13)
+    _paths: dict[str, tuple[str, ...]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _held: dict[str | None, tuple[Any, ...]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _links_of: dict[str, tuple[Interface, ...]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         index: dict[str, Block | Subsystem] = {}
@@ -83,7 +95,16 @@ class _Structure:
 
     def interfaces_of(self, block: str) -> tuple[Interface, ...]:
         """The interfaces of the block, in the order of the file."""
-        return tuple(i for i in self.interfaces if block in i.ends and i.from_block != i.to_block)
+        links = self._links_of
+        if not links and self.interfaces:
+            by: dict[str, list[Interface]] = {}
+            for i in self.interfaces:
+                if i.from_block != i.to_block:
+                    by.setdefault(i.from_block, []).append(i)
+                    by.setdefault(i.to_block, []).append(i)
+            links.update({name: tuple(found) for name, found in by.items()})
+            links.setdefault("", ())  # worked out (a diagram whose links are all loops)
+        return links.get(block, ())
 
     def between(self, a: str, b: str) -> tuple[Interface, ...]:
         """The interfaces between the blocks `a` and `b` (in either direction)."""
@@ -116,6 +137,12 @@ class _Structure:
     def path(self, name: str) -> tuple[str, ...]:
         """The subsystems that hold `name`, outermost first. An unknown subsystem ends the walk;
         a subsystem in a loop (`check`: subsystem-loop) counts as at the top."""
+        done = self._paths.get(name)
+        if done is None:
+            done = self._paths[name] = self._path(name)
+        return done
+
+    def _path(self, name: str) -> tuple[str, ...]:
         if self.subsystem(name) is not None and self.in_loop(name):
             return ()
         out: list[str] = []
@@ -146,13 +173,15 @@ class _Structure:
         its blocks, each in the order of the file. A subsystem in a loop, or a block or
         subsystem in an unknown subsystem, is at the top."""
 
-        def holder(name: str) -> str | None:
-            p = self.path(name)
-            return p[-1] if p else None
-
-        subs = tuple(s for s in self.subsystems if holder(s.name) == subsystem)
-        blocks = tuple(b for b in self.blocks if holder(b.name) == subsystem)
-        return (*subs, *blocks)
+        held = self._held
+        if not held:
+            by: dict[str | None, list[Block | Subsystem]] = {None: []}
+            items: tuple[Block | Subsystem, ...] = (*self.subsystems, *self.blocks)
+            for item in items:
+                p = self.path(item.name)
+                by.setdefault(p[-1] if p else None, []).append(item)
+            held.update({name: tuple(items) for name, items in by.items()})
+        return held.get(subsystem, ())
 
     def has_models(self, block: Block) -> bool:
         """Whether the block has models (a flight unit; a type of `config/types.json` with

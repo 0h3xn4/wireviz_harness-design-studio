@@ -34,8 +34,9 @@ from __future__ import annotations
 import csv
 import io
 import re
+import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from hds.adapter import HarnessView
@@ -254,7 +255,19 @@ def device_pins(
     alike = [
         r for r in connections.rows if r.device.casefold() == device.casefold() and r.box_connector
     ]
-    connectors = free_pins_of(free, device)
+    return _device_pins(rows, alike, free_pins_of(free, device), pins, device)
+
+
+def _device_pins(
+    rows: Sequence[BoxPinRow],
+    alike: Sequence[BoxPinRow],
+    connectors: Sequence[FreePins],
+    pins: Mapping[tuple[str, str], BoxPins],
+    device: str,
+) -> list[DevicePin]:
+    """`device_pins` of the rows of the connection list that name `device` (`rows`) and that
+    name it or one of its connectors only by case (`alike`, with a box connector), and of its
+    box connectors (`connectors`), each in the order of the connection list and of `free`."""
     out: list[DevicePin] = []
     for f in connectors:
         here = [r for r in rows if r.box_connector == f.box_connector and r.box_connector]
@@ -273,6 +286,30 @@ def device_pins(
         texts = tuple(dict.fromkeys(t for f in connectors for t in f.near))
         out += [_wired(r, NOT_COUNTED, texts) for r in stray]
     return out
+
+
+@dataclass(frozen=True)
+class _DeviceIndex:
+    """The rows of a connection list and the box connectors of its free pins by device, each
+    in its order (`ProjectPins.of` of every device of a project of 200 devices went through
+    the whole connection list for each one: Go to… held the window for seconds, SPD-01)."""
+
+    rows: dict[str, list[BoxPinRow]]
+    alike: dict[str, list[BoxPinRow]]  # by the casefold of the device, with a box connector
+    free: dict[str, list[FreePins]]
+
+    @classmethod
+    def of(cls, connections: ConnectionList, free: Sequence[FreePins]) -> _DeviceIndex:
+        rows: dict[str, list[BoxPinRow]] = {}
+        alike: dict[str, list[BoxPinRow]] = {}
+        for r in connections.rows:
+            rows.setdefault(r.device, []).append(r)
+            if r.box_connector:
+                alike.setdefault(r.device.casefold(), []).append(r)
+        by_device: dict[str, list[FreePins]] = {}
+        for f in free:
+            by_device.setdefault(f.device, []).append(f)
+        return cls(rows, alike, by_device)
 
 
 def device_pins_summary(device: str, rows: Sequence[DevicePin]) -> str:
@@ -400,6 +437,11 @@ class ProjectPins:
     pins: Mapping[tuple[str, str], BoxPins]
     signals: tuple[SignalRow, ...] = ()
     parts: tuple[PartUse, ...] = ()  # every item that holds a part (`hds.part_uses`, R182)
+    # what `of` worked out (the pins never change while this object lives, SPD-01)
+    _of: dict[str, list[DevicePin]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _index: list[_DeviceIndex] = field(default_factory=list, init=False, repr=False, compare=False)
 
     def devices(self) -> list[str]:
         """The devices with a known connector or a harness connector on them, in natural
@@ -408,8 +450,20 @@ class ProjectPins:
         return sorted(names, key=natural_key)
 
     def of(self, device: str) -> list[DevicePin]:
-        """Every pin of `device` (`device_pins`)."""
-        return device_pins(self.connections, self.free, self.pins, device)
+        """Every pin of `device` (`device_pins`), worked out once per device: Go to… and the
+        Pins window ask again while the same pins live (SPD-01)."""
+        done = self._of.get(device)
+        if done is None:
+            index = self._index
+            if not index:
+                index.append(_DeviceIndex.of(self.connections, self.free))
+            at = index[0]
+            alike = at.alike.get(device.casefold(), [])
+            done = _device_pins(
+                at.rows.get(device, []), alike, at.free.get(device, []), self.pins, device
+            )
+            self._of[device] = done
+        return list(done)
 
 
 def project_pins(
@@ -446,6 +500,9 @@ class ProjectPinsCache:
 
     def __init__(self) -> None:
         self._last: tuple[object, ProjectPins] | None = None
+        # a worker may make them before Go to… asks (`hds.gui.go_to_warm`, SPD-01): the one
+        # that comes second waits and takes them
+        self._lock = threading.Lock()
 
     def of(
         self,
@@ -460,9 +517,10 @@ class ProjectPinsCache:
         given = None if libraries is None else tuple(libraries)
         stamp = blocks_stamp(folder) if given is None else given
         key = (views_key, tuple(blocks or ()), library_stamp(folder), stamp, Path(folder))
-        if self._last is None or self._last[0] != key:
-            self._last = (key, project_pins(folder, views, blocks, given))
-        return self._last[1]
+        with self._lock:
+            if self._last is None or self._last[0] != key:
+                self._last = (key, project_pins(folder, views, blocks, given))
+            return self._last[1]
 
 
 __all__ = [

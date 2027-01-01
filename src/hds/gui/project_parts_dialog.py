@@ -110,9 +110,9 @@ class ProjectPartsDialog(Dialog):
         self.save = save or store.save
         self.parts: ProjectParts | None = None
         self.catalogue: dict[str, dict[str, Any]] = {}
-        text = note_label(S.PPARTS_TEXT)
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
-        self.box.addWidget(text)
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        head = self.add_header(S.PPARTS_TEXT, S.PPARTS_HOW)
+        head.setMinimumWidth(head.line.fontMetrics().averageCharWidth() * 70)
         self.file_label = note_label()
         self.box.addWidget(self.file_label)
         self.table = QTableWidget(0, len(S.PPARTS_COLUMNS))

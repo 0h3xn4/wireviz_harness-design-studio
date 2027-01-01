@@ -904,12 +904,18 @@ class VerifyCache:
             and last[0] == key
         ):
             return with_links_of(last[2], diagram)  # a note of a link changed, or nothing
+        result = verify(diagram, now, self.parts(now))
+        self._last = (key, now, result)
+        return result
+
+    def parts(self, views: Sequence[tuple[str, HarnessView]]) -> ViewParts:
+        """`view_parts` of `views`, worked out again only when they changed: the Check of the
+        System tab gives Tie by id the links of each harness from here (SPD-02)."""
+        now = list(views)
         known = self._parts
         if known is None or not _same_views(known[0], now):
             known = self._parts = (now, self._known.parts(now))
-        result = verify(diagram, now, known[1])
-        self._last = (key, now, result)
-        return result
+        return known[1]
 
 
 def _same_views(a: Sequence[tuple[str, HarnessView]], b: Sequence[tuple[str, HarnessView]]) -> bool:

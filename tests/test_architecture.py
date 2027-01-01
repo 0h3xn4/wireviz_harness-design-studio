@@ -24,8 +24,7 @@
                   drawing and the list of the block diagram), hds.block_changes (the block
                   diagram of now against a Git revision)
       overview    hds.overview (the connection overview of a harness, the second exception of
-                  rule 1: nodes and grouped lines from the view), hds.overview_pdf (its PDF, with
-                  the PDF writer of hds.block_outputs)
+                  rule 1: nodes and grouped lines from the view)
     9 edit        hds.block_edit (the canvas edits of the block diagram)
    10 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
    11 project     hds.connection_list (the box pins that the harnesses of a folder reach),
@@ -42,6 +41,8 @@
    19 import      hds.tool_import (the harness files and templates of the tool format)
       sheet       hds.harness_pdf (the harness drawing for print: WireViz's PNG and BOM rows on a
                   sheet with a title frame; it imports no WireViz and draws nothing of the harness)
+      overview pdf  hds.overview_pdf (the PDF of the connection overview, with the PDF writer of
+                  hds.block_outputs and the title frame of hds.harness_pdf)
    20 export      hds.export (every output of a harness, for the command line and the Workbench)
    21 cli         hds.cli
    22 gui         hds.gui.*
@@ -788,6 +789,7 @@ SPLIT_PACKAGES = {
         "router",
         "routes",
         "jumps",
+        "label_cells",
         "labels",
         "picture",
         "render",

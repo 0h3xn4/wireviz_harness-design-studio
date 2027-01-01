@@ -30,7 +30,7 @@ changed since is left as it is."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -105,12 +105,16 @@ def offer_ties(
     diagram: Diagram,
     views: Sequence[tuple[str, HarnessView]],
     result: Verification | None = None,
+    rows_of: Mapping[str, Sequence[InterfaceRow]] | None = None,
 ) -> TieOffer:
     """The ties by id for the harnesses `views` of the project folder `folder` that `diagram`
     ties by name (see the module). `result`: the verification of these views, when the caller
-    has it. Reads the sidecars; writes nothing."""
+    has it; `rows_of`: the links between two devices of each harness alone, when the caller has
+    them (`ViewParts.rows_of`: the Check of the System tab, SPD-02). Reads the sidecars; writes
+    nothing."""
     result = result if result is not None else verify(diagram, views)
-    rows_of = _per_harness(device_pins(views))
+    if rows_of is None:
+        rows_of = _per_harness(device_pins(views))
     kinds = {n: v.meta.harness.kind for n, v in views}
     explicit = {
         n: (kinds[n], v.meta.harness.implements) for n, v in views if v.meta.harness.implements

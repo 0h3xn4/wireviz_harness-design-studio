@@ -32,7 +32,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QHideEvent, QKeyEvent
+from PySide6.QtGui import QFontMetrics, QHideEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
@@ -69,9 +69,20 @@ class WrapDelegate(QStyledItemDelegate):
     def sizeHint(
         self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
     ) -> QSize:
+        width = self.tree.columnWidth(index.column())
         opt = QStyleOptionViewItem(option)
-        opt.rect = QRect(0, 0, self.tree.columnWidth(index.column()), ROW_ROOM)
-        return super().sizeHint(opt, index)
+        opt.rect = QRect(0, 0, width, ROW_ROOM)
+        hint = super().sizeHint(opt, index)
+        # the text is painted inside the 2 px item frame of the style sheet and Qt's text
+        # margins, which the size of the style does not take off before it wraps: at some
+        # widths the row was a line too low and the last line cut with "…" (seen on Windows
+        # once the table frame became 1 px, VIS10-06)
+        text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        metrics = QFontMetrics(opt.font)
+        room = QRect(0, 0, max(1, width - TEXT_ROOM), ROW_ROOM)
+        lines = metrics.boundingRect(room, int(Qt.TextFlag.TextWordWrap), text).height()
+        need = lines + max(0, hint.height() - metrics.height())  # the same padding above, below
+        return QSize(hint.width(), max(hint.height(), need))
 
 
 #: reads the rows of a device and the line above them (`hds.device_pins.device_pins_summary`)
@@ -81,6 +92,7 @@ WATCH_MS = 2000  # how often an open window looks whether a harness changed (CHK
 FAR_END = 5  # the column of the far end: the longest (via a splice), it takes the free room
 COLUMN_CHARS = 32  # every other column is fitted to its contents up to this many letters
 ROW_ROOM = 10_000  # the height a wrapped cell may take when its height is asked
+TEXT_ROOM = 12  # the item frame (2 x 2 px) and the text margins of Qt (2 x 4 px) of a cell
 #: the file type picked in the save dialog -> the suffix added to a name typed without one
 FILTER_SUFFIXES = dict(zip(S.DEVPINS_EXPORT_FILTER.split(";;"), EXPORT_SUFFIXES, strict=True))
 
