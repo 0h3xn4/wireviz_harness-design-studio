@@ -18,7 +18,7 @@ from hds.workmanship import FILE, node_kind, node_termination, nodes, wires_at
 
 from .context import Ctx, Out, Rule
 
-NASA = "NASA-STD-8739.4A with Change 2"
+NASA = "NASA-STD-8739.4A with Change 4"
 
 
 def _splice_undefined(ctx: Ctx, out: Out) -> None:

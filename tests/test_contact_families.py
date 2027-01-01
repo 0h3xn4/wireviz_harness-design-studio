@@ -215,7 +215,11 @@ def test_the_profile_is_listed_and_cites_its_source() -> None:
     assert s.file == "parts" and s.key == f"families.{FAMILY}"
     assert s.value == {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}}
     assert f"{s.source}: {s.note}" == (
-        "MIL-DTL-83513 performance specification: current rating 3 A per contact"
+        "Glenair, Inc., Micro-D Performance Specifications (High Performance Micro-D Connectors "
+        "and Cables), page A-12, Rev. 12.07.20, 3.1.5 Current rating; not a value of "
+        "MIL-DTL-83513H, which gives no contact current rating: current rating 3.0 A per "
+        "contact, continuous duty from -55 degC to +150 degC, tested to EIA-364-70 (maker's "
+        "rating; check the rating of your maker)"
     )
 
 
@@ -237,7 +241,11 @@ def test_the_profile_writes_the_family_with_its_source(tmp_path: Path) -> None:
     assert list(data["families"]) == ["EXAMPLE own", FAMILY]  # the team's family stays first
     assert data["families"][FAMILY] == {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}}
     assert data["_sources"][f"families.{FAMILY}"] == (
-        "MIL-DTL-83513 performance specification: current rating 3 A per contact"
+        "Glenair, Inc., Micro-D Performance Specifications (High Performance Micro-D Connectors "
+        "and Cables), page A-12, Rev. 12.07.20, 3.1.5 Current rating; not a value of "
+        "MIL-DTL-83513H, which gives no contact current rating: current rating 3.0 A per "
+        "contact, continuous duty from -55 degC to +150 degC, tested to EIA-364-70 (maker's "
+        "rating; check the rating of your maker)"
     )
     assert data["placeholder"] is True  # not reviewed: the rules do not use it yet
     assert write_profile(tmp_path, MICRO) == []  # a second run changes nothing

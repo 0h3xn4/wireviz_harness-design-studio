@@ -51,6 +51,17 @@ NOTE = (
 CUT = "Cut length [mm] (rear to rear)"
 CUT_NOTE = f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face."
 MM = {"mm": 1, "cm": 10, "m": 1000}
+# the units of a length in the budget, with their exact factors by definition (VAL1-11: as the
+# rule voltage-drop reads them); the other sheets give mm for mm, cm and m only (`MM`)
+BUDGET_MM: dict[str, Fraction] = {
+    "mm": Fraction(1),
+    "cm": Fraction(10),
+    "m": Fraction(1000),
+    "km": Fraction(1000000),
+    "in": Fraction(254, 10),
+    "ft": Fraction(3048, 10),
+}
+BUDGET_UNITS = "mm, cm, m, km, in or ft"
 NOT_CONNECTED = "not connected"
 B_END = "B end: "  # a pin where wires end and none starts (Pin matrix)
 # the config files of a plan
@@ -130,7 +141,8 @@ BUDGET_NOTE = (
     "Lengths are in mm, masses in g, from WireViz (lengths), the sidecar (part_id, contact_part) "
     "and config/parts.json (mass_g, mass_g_per_m); each cable counts all its wires and its "
     "shield over its length. Each accessory of a connector or a cable counts with the part_id of "
-    "its row in the sidecar: its length (unit mm, cm or m, or multiplier length) times "
+    "its row in the sidecar: its length (unit mm, cm, m, km, in or ft, or multiplier length) "
+    "times "
     "mass_g_per_m, else its BOM quantity times mass_g. The jacket of a cable belongs in the "
     "mass_g_per_m of the cable part. Not counted: anything that is neither a part nor an "
     "accessory (potting that is not listed as one, the additional_bom_items of the harness)."

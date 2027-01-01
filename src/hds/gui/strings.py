@@ -1256,7 +1256,8 @@ ACCESSORY_PART_SPOKEN: Final = "Part ID for the mass budget"
 ACCESSORY_PART_TIP: Final = (
     "The part ID of this accessory in config/parts.json (sidecar part_id, not the WireViz part "
     "number). Its mass counts in the mass budget: mass_g per piece, or mass_g_per_m when the "
-    "accessory is a length (unit mm, cm or m, or the multiplier length). Empty: the budget "
+    "accessory is a length (unit mm, cm, m, km, in or ft, or the multiplier length). Empty: "
+    "the budget "
     "shows the line as to fill in."
 )
 ACCESSORY_MULTIPLIER_TIP: Final = (
@@ -1542,6 +1543,8 @@ RELEASE_TIP: Final = (
 GROUP_FINDINGS: Final = "Findings ({n})"
 GROUP_WAIVED: Final = "Waived ({n})"
 GROUP_NOT_CHECKED: Final = "Not checked ({n})"
+# how a rule judged, where the reader must know it (VAL1-04): no finding, nothing missing
+GROUP_NOTES: Final = "Notes on the method ({n})"
 # a row of the Check window as a screen reader reads it (A11Y-19): "Findings (2). error:
 # wire-gauge on W1:1: …" (in a folded group the group row names the rule)
 CHECK_ROW_SPOKEN: Final = "{group}. {what}: {text}"
@@ -1982,8 +1985,9 @@ WRITE_PROFILE_TIP: Final = (
 PROFILE: Final = "Profile"
 PROFILE_TIP: Final = (
     "ecss-q-st-30-11c: derating and segregation values of ECSS-Q-ST-30-11C. mil-dtl-83513: the "
-    "family Micro-D (MIL-DTL-83513) in parts.json, 3 A per contact. nasa-std-8739.4a: the "
-    "workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
+    "family Micro-D (MIL-DTL-83513) in parts.json, 3 A per contact (a maker's rating: Glenair "
+    "catalogue page A-12, Rev. 12.07.20; the specification gives none). nasa-std-8739.4a: the "
+    "workmanship references of NASA-STD-8739.4A (with Change 4) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
 # REC-06: one part of parts.json added, changed or removed in the Workbench (Parts list…)

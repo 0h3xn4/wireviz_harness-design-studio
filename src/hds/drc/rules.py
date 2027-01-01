@@ -585,7 +585,7 @@ def _voltage_drop(ctx: Ctx, out: Out) -> None:
             f"Voltage drop was not checked for {and_list(no_length)}: the cable gives no length "
             "in m, cm, mm, km, in or ft"
         )
-    out.skip(
+    out.note(
         "Each wire is judged alone: the drop over the wire that carries the current back is not "
         "added, because the harness does not say which wires make one circuit"
     )
@@ -616,8 +616,10 @@ def _current_over_wire(ctx: Ctx, out: Out) -> None:
     temp = ctx.need(out, "derating", "temperature_derating")
     by_count = ctx.value("derating", "bundle_factor_by_count")
     n = len(ctx.conductors())
+    table = False  # K comes from Table 6-41 (bundle_factor_by_count): bundle-current's limit too
     if by_count.ok:
         bundle = bundle_k(by_count.value, n)
+        table = bundle is not None
         if bundle is None:
             out.skip(
                 f"The table of bundle factors (config/derating.json: bundle_factor_by_count) has "
@@ -629,12 +631,30 @@ def _current_over_wire(ctx: Ctx, out: Out) -> None:
         bundle = ctx.need(out, "derating", "bundle_derating")
     if temp is None or bundle is None:
         return
+    if table:
+        # the same limit as bundle-current: one finding with both requirements (VAL1-14)
+        factors = (
+            f"K {float(bundle):g} for a bundle of {n} wires, Table 6-41 x temperature factor "
+            f"{float(temp):g}; also the limit of bundle-current"
+        )
+        _judge_wires(ctx, out, loaded, float(bundle) * float(temp), factors, BOTH_WIRE_IDS)
+        return
     _judge_wires(ctx, out, loaded, float(bundle) * float(temp), f"K {float(bundle):g} x "
                  f"temperature factor {float(temp):g}")  # fmt: skip
 
 
+# the requirements of one finding on a wire that current-over-wire and bundle-current judge
+# against the same limit (K of Table 6-41): the IDs of both rules (VAL1-14)
+BOTH_WIRE_IDS = f"{Q}0140217, {Q}0140218"
+
+
 def _judge_wires(
-    ctx: Ctx, out: Out, loaded: list[tuple[WireView, float]], factor: float, factors: str
+    ctx: Ctx,
+    out: Out,
+    loaded: list[tuple[WireView, float]],
+    factor: float,
+    factors: str,
+    requirement: str | None = None,
 ) -> None:
     no_gauge: list[str] = []
     no_entry: dict[str, list[str]] = defaultdict(list)
@@ -658,6 +678,7 @@ def _judge_wires(
                 w.id,
                 f"Wire {w.id} ({w.gauge} {w.gauge_unit or ''}) carries {current:g} A but allows "
                 f"{limit:g} A (single wire {base:g} A x {factors})".replace(" )", ")"),
+                requirement=requirement,
             )
     if no_gauge:
         out.skip(f"Wire current was not checked for {and_list(no_gauge)}: the wire has no gauge")

@@ -164,10 +164,11 @@ def test_without_reviewed_parts_no_line_has_a_mass(tmp_path: Path) -> None:
 
 
 def test_a_length_that_is_not_in_mm_is_not_added(tmp_path: Path) -> None:
-    yml = YML.replace("length: 200, length_unit: mm", "length: 2, length_unit: ft")
+    yml = YML.replace("length: 200, length_unit: mm", "length: 2, length_unit: yd")
     b = budget_of(harness(tmp_path, yml=yml))
     w2 = next(m for m in b.masses if m.item == "W2")
-    assert w2.mass_g is None and w2.note == "the length unit of W2 (ft) is not mm, cm or m"
+    assert w2.mass_g is None
+    assert w2.note == "the length unit of W2 (yd) is not mm, cm, m, km, in or ft"  # VAL1-11
     assert [(g.wires_mm, g.missing) for g in b.gauges] == [(None, 1), (Decimal(4500), 0)]
     yml = YML.replace("length: 200, length_unit: mm, ", "")
     w2 = next(m for m in budget_of(harness(tmp_path / "b", yml=yml)).masses if m.item == "W2")

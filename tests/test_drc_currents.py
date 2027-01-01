@@ -201,9 +201,13 @@ def test_a_cable_without_a_length_is_not_checked(tmp_path: Path) -> None:
 
 
 def test_the_drop_says_that_the_return_wire_is_not_added(tmp_path: Path) -> None:
+    """A note on the method, not a not-checked entry: every wire was judged, so the rule passes
+    (VAL1-04)."""
     r = drop(tmp_path, 1)
-    assert hits(r, "voltage-drop") == [] and r.status("voltage-drop") == "not_checked"
-    assert skipped(r, "voltage-drop")[-1].startswith("Each wire is judged alone")
+    assert hits(r, "voltage-drop") == [] and r.status("voltage-drop") == "pass"
+    assert skipped(r, "voltage-drop") == []
+    [note] = [n for n in r.notes if n.rule_id == "voltage-drop"]
+    assert note.text.startswith("Each wire is judged alone")
 
 
 def test_without_a_current_the_drop_is_not_checked(tmp_path: Path) -> None:
