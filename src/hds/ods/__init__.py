@@ -20,6 +20,7 @@ from hds.ods.carry import (
     PlanCarry,
     carries_plan,
     carry_over,
+    carry_reason,
     changed_outputs,
     plan_carry,
 )
@@ -134,6 +135,7 @@ __all__ = [
     "cell_runs",
     "carries_plan",
     "carry_over",
+    "carry_reason",
     "changed_outputs",
     "connector_label",
     "copy_name",

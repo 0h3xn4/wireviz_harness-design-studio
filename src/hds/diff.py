@@ -85,6 +85,11 @@ CABLE_FIELDS = (
     "additional_components",
 )
 HARNESS_PARTS = ("metadata", "options", "tweak", "additional_bom_items")
+#: The part data that WireViz takes as a list, one per wire, for a bundle: a list of one (a
+#: bundle of one wire) is compared as its value, as a file of HDS 6.43 holds it (V645-R-05).
+PART_LISTS = ("manufacturer", "mpn", "supplier", "spn", "pn")
+#: The keys that make a WireViz harness file (one of them at least, V645-R-04).
+HARNESS_KEYS = ("connectors", "cables", "connections")
 
 _DRIVE = re.compile(r"^[A-Za-z]:[\\/]")  # C:\ or C:/ is a Windows path, not REV:PATH
 
@@ -219,6 +224,10 @@ def flatten(view: HarnessView) -> Flat:
     for cab in view.cables():
         c = h.cables[cab.id]
         rec = {k: getattr(c, k, None) for k in CABLE_FIELDS}
+        for k in PART_LISTS:  # `pn: [FS-W26]` of a bundle of one wire is `pn: FS-W26`
+            value = rec.get(k)
+            if isinstance(value, (list, tuple)) and len(value) == 1:
+                rec[k] = value[0]
         rec["gauge"] = _with_unit(cab.gauge, cab.gauge_unit)
         rec["length"] = _with_unit(cab.length, cab.length_unit)
         flat[("cable", cab.id)] = _record(rec)
@@ -332,10 +341,44 @@ def split_rev(arg: str) -> tuple[str, str] | None:
 
 
 def load_file(path: Path) -> HarnessView:
-    """A harness file and its sidecar next to it, through the adapter."""
+    """A harness file and its sidecar next to it, through the adapter. NotAHarness when the file
+    holds no harness (a sidecar, the block diagram, another YAML file, V645-R-04): it would be
+    compared as an empty harness."""
     if not path.is_file():
         raise FileNotFoundError(f"There is no file {path}.")
-    return load_harness(path)
+    view = load_harness(path)
+    if not (view.connectors() or view.cables() or view.wires()):
+        why = _no_harness(path)
+        if why:
+            raise NotAHarness(f"{path.name} {why}: choose the .yml file of a harness.")
+    return view
+
+
+class NotAHarness(ValueError):
+    """The file given as a harness holds none (V645-R-04)."""
+
+
+def _no_harness(path: Path) -> str:
+    """Why the file `path` with nothing in it to compare is no harness file (`is the sidecar of
+    a harness`, `is the block diagram of the project`, `holds no connectors, cables or
+    connections`); empty when it is one (an empty harness file of WireViz)."""
+    from hds.blocks import FILE_NAME, TOP_KEYS
+    from hds.meta import TOP_KEYS as META_KEYS
+
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return ""  # the adapter read it: nothing more to say
+    keys = set(data) if isinstance(data, dict) else set()
+    if path.name.endswith(meta_path_for(Path("x.yml")).name[1:]) or (
+        keys and keys <= set(META_KEYS) and keys - set(HARNESS_KEYS)
+    ):
+        return "is the sidecar of a harness"
+    if path.name == FILE_NAME or (keys and keys <= set(TOP_KEYS)):
+        return "is the block diagram of the project"
+    if keys <= {*HARNESS_KEYS, *HARNESS_PARTS} and (keys or data == {}):
+        return ""  # an empty harness of WireViz
+    return "holds no connectors, cables or connections"
 
 
 def load_revision(rev: str, path: str, cwd: Path, base_dir: Path | None = None) -> HarnessView:

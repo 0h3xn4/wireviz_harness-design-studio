@@ -12,7 +12,7 @@ import threading
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from hds.cli.base import (
     FAIL,
@@ -25,6 +25,9 @@ from hds.cli.base import (
     _out,
 )
 from hds.cli.harness_base import _config_of, _config_used, _view
+
+if TYPE_CHECKING:
+    from hds.adapter import HarnessView
 
 # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
 SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
@@ -71,6 +74,46 @@ def export_check(args: argparse.Namespace) -> int:
     return OK if result.ok else FAIL
 
 
+def _say_refused(refused: Sequence[str], yml: Path, out_dir: Path, view: HarnessView) -> None:
+    """Why the export of `yml` wrote nothing: the outputs `refused` were changed after the last
+    export (a plan with written results, with the reason that they are not carried over)."""
+    from hds.ods import written_results
+
+    for name in refused:
+        written = written_results(out_dir / name) if name == f"{yml.stem}.ods" else 0
+        if written:
+            _err(
+                f"{PROG} export: {out_dir / name} holds {written} written test "
+                f"result{'' if written == 1 else 's'}."
+            )
+            why = _not_carried(out_dir, view)
+            if why:  # the real reason, not only "changed" (V645-U-01)
+                _err(f"{PROG} export: its results are not carried over: {why}.")
+        else:
+            _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
+    _err(
+        f"{PROG} export: nothing written. Export again with --force to replace the changed "
+        "file(s); a plan that people filled in is then kept as "
+        f"{yml.stem}.results-<date>.ods. Save a copy of any other changed file first."
+    )
+    if any(name == f"{yml.stem}.ods" for name in refused):
+        _err(
+            f"{PROG} export: `{PROG} plan {yml} --retest` lists the tests to repeat "
+            "(new, changed and gone), before or after the export."
+        )
+
+
+def _not_carried(out_dir: Path, view: HarnessView) -> str:
+    """Why the export does not carry the written results of the plan of `view` over
+    (`hds.ods.carry_reason`, V645-U-01); empty when it cannot tell."""
+    from hds.ods import carry_reason
+
+    try:
+        return carry_reason(out_dir, view)
+    except (OSError, ValueError):
+        return ""
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     from hds.export import export_harness
 
@@ -103,27 +146,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         dot_retry=True,  # a stopped dot is tried once more (R200)
     )
     if result.refused:
-        from hds.ods import written_results
-
-        for name in result.refused:
-            written = written_results(out_dir / name) if name == f"{yml.stem}.ods" else 0
-            if written:
-                _err(
-                    f"{PROG} export: {out_dir / name} holds {written} written test "
-                    f"result{'' if written == 1 else 's'}."
-                )
-            else:
-                _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
-        _err(
-            f"{PROG} export: nothing written. Export again with --force to replace the changed "
-            "file(s); a plan that people filled in is then kept as "
-            f"{yml.stem}.results-<date>.ods. Save a copy of any other changed file first."
-        )
-        if any(name == f"{yml.stem}.ods" for name in result.refused):
-            _err(
-                f"{PROG} export: `{PROG} plan {yml} --retest` lists the tests to repeat "
-                "(new, changed and gone), before or after the export."
-            )
+        _say_refused(result.refused, yml, out_dir, view)
         return FAIL
     if result.kept is not None:
         _out(f"kept a copy of the old plan as {result.kept}")

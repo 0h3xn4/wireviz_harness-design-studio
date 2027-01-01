@@ -699,31 +699,62 @@ PLAN_CARRIED_CELLS = (
     "cell{ks} carried over"
 )
 PLAN_CARRIED_ONLY_CELLS = "plan rewritten for the change register; {k} typed cell{ks} carried over"
+# the head of those lines when another version of HDS wrote the filled plan (V645-U-01)
+PLAN_REWRITTEN = "plan rewritten for the change register"
+PLAN_REWRITTEN_VERSION = "plan rewritten by {now} (the filled plan was written by {old})"
 # the warning when typed cells of the filled plan are not in the new plan (HF8-08)
 NOT_CARRIED = (
     "{plan}: {k} typed cell{ks} of the filled plan {verb} not carried into the new plan "
     "({cells}); see the kept copy {copy}"
 )
+# ... when another version wrote the filled plan: a cell may hold its text (V645-U-01)
+NOT_CARRIED_VERSION = (
+    "{plan}: {k} cell{ks} of the filled plan {verb} not carried into the new plan ({cells}): "
+    "typed in, or written by {old} other than this version writes {it}; see the kept copy {copy}"
+)
 
 
-def plan_carried_note(n: int, cells: int = 0) -> str:
+def plan_carried_note(n: int, cells: int = 0, old: str = "") -> str:
     """`plan rewritten for the change register; 2 written results carried over` (HF7-04), with
-    the other typed cells carried over (`... and 3 other typed cells carried over`, HF8-08)."""
+    the other typed cells carried over (`... and 3 other typed cells carried over`, HF8-08);
+    `plan rewritten by Harness Design Studio 6.47.0 (the filled plan was written by Harness
+    Design Studio 6.43.1); ...` when `old` names the programs that wrote it (V645-U-01)."""
     s, ks = "" if n == 1 else "s", "" if cells == 1 else "s"
     if not cells:
-        return PLAN_CARRIED_NOTE.format(n=n, s=s)
-    if not n:
-        return PLAN_CARRIED_ONLY_CELLS.format(k=cells, ks=ks)
-    return PLAN_CARRIED_CELLS.format(n=n, s=s, k=cells, ks=ks)
+        text = PLAN_CARRIED_NOTE.format(n=n, s=s)
+    elif not n:
+        text = PLAN_CARRIED_ONLY_CELLS.format(k=cells, ks=ks)
+    else:
+        text = PLAN_CARRIED_CELLS.format(n=n, s=s, k=cells, ks=ks)
+    if old:
+        import hds
+        from hds.provenance import TOOL_NAME
+
+        head = PLAN_REWRITTEN_VERSION.format(now=f"{TOOL_NAME} {hds.__version__}", old=old)
+        text = head + text[len(PLAN_REWRITTEN) :]
+    return text
 
 
 def not_carried_note(plan: str, carry: PlanCarry, copy: str) -> str:
     """The warning that names the typed cells of the filled plan `plan` that the new plan does
-    not carry (HF8-08), and the kept copy `copy` that holds them; empty when there are none."""
+    not carry (HF8-08), and the kept copy `copy` that holds them; empty when there are none.
+    When another version wrote the plan, a cell named may hold a text of that version
+    (`NOT_CARRIED_VERSION`, V645-U-01)."""
     k = carry.left_count
     if not k:
         return ""
     verb = "is" if k == 1 else "are"
+    if carry.old_version:
+        return NOT_CARRIED_VERSION.format(
+            plan=plan,
+            k=k,
+            ks="" if k == 1 else "s",
+            verb=verb,
+            cells=carry.left_text(),
+            old=carry.old_version,
+            it="it" if k == 1 else "them",
+            copy=copy,
+        )
     return NOT_CARRIED.format(
         plan=plan, k=k, ks="" if k == 1 else "s", verb=verb, cells=carry.left_text(), copy=copy
     )
@@ -857,7 +888,9 @@ class ExportResult:
     stayed as it was, because the harness did not change since it was made and only the plan
     was changed (HF6-03), with the count of its written results; None when the plan was written.
     `carried`: the written results carried over into the plan written again, when only the
-    change register changed since the last export (HF7-04); None when none were carried.
+    change register changed since the last export (HF7-04), or the version of HDS (V645-U-01;
+    `carried_from` names the programs that wrote the filled plan then); None when none were
+    carried.
     `carried_cells`: the other typed cells carried over then (`carried_sheets` by sheet),
     `not_carried` the typed cells of the filled plan that the new plan does not carry
     (`Workmanship F9; Labels G8`, HF8-08; `not_carried_count` of them; also in `warnings` with
@@ -898,6 +931,7 @@ class ExportResult:
     plan_kept: int | None = None  # the filled plan stayed: its written results (HF6-03)
     carried: int | None = None  # the written results carried into the new plan (HF7-04)
     carried_cells: int = 0  # the other typed cells carried into the new plan (HF8-08)
+    carried_from: str = ""  # the programs that wrote the filled plan, when not these (V645-U-01)
     carried_sheets: str = ""  # ... by sheet: `Workmanship 3, Labels 1`
     not_carried: str = ""  # the typed cells not carried into it (HF8-08)
     not_carried_count: int = 0
@@ -923,7 +957,8 @@ class ExportResult:
         if path.name != f"{self.stem}.ods":
             return None
         if self.carried is not None:
-            return f"wrote {path} ({plan_carried_note(self.carried, self.carried_cells)})"
+            note = plan_carried_note(self.carried, self.carried_cells, self.carried_from)
+            return f"wrote {path} ({note})"
         if self.plan_kept is not None:
             n = self.plan_kept
             note = PLAN_KEPT_NOTE
@@ -1077,6 +1112,7 @@ def _export_harness(
                 return result
             result.carried = carry.written
             result.carried_cells = carry.typed
+            result.carried_from = carry.old_version
             result.carried_sheets = carry.typed_text()
             result.not_carried = carry.left_text()
             result.not_carried_count = carry.left_count

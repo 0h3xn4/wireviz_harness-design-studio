@@ -1584,7 +1584,8 @@ TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
 # File > Compare with file… (REC-19, `hds.diff`: the logic of `diff OLD NEW`)
 COMPARE_TITLE: Final = "Compare with file"
 COMPARE_CHOOSE: Final = "Choose the harness file to compare with"
-COMPARE_FILTER: Final = "WireViz harness (*.yml *.yaml)"
+# only harness files: a sidecar or system.blocks.yaml is no harness (V645-R-04)
+COMPARE_FILTER: Final = "WireViz harness (*.yml)"
 COMPARE_COLUMNS: Final = ("Kind", "Name", "Change", "Fields")
 COMPARE_DIFFERENCES: Final = "Differences"
 COMPARE_FILE: Final = "Compared with: {path}"
@@ -5466,6 +5467,22 @@ EXPORT_PLAN_CARRIED_CELLS: Final = (
 EXPORT_NOT_CARRIED: Final = (
     "Not carried into the new plan: {n} typed cell(s) ({cells}). They are in the kept copy {copy}."
 )
+
+# ---- V645-U-01: the results of a plan that another version of HDS wrote are carried over -------
+EXPORT_PLAN_CARRIED_VERSION: Final = (
+    "Plan rewritten by {now}: {name} carries over its {n} written test result(s); {old} wrote "
+    "it, and the harness and its tests are the same."
+)
+EXPORT_PLAN_CARRIED_CELLS_VERSION: Final = (
+    "Plan rewritten by {now}: {name} carries over {n} cell(s) that people typed in besides the "
+    "test results ({sheets})."
+)
+EXPORT_NOT_CARRIED_VERSION: Final = (
+    "Not carried into the new plan: {n} cell(s) ({cells}), typed in or written by {old} other "
+    "than this version writes them. They are in the kept copy {copy}."
+)
+# after ASK_CHANGED_PLAN: why the export does not carry the results over
+ASK_CHANGED_WHY: Final = "Its results are not carried over: {reason}."
 
 # ---- HF8-16: Find lists a wire under the signal of the pins at its ends (R-HFF-61) --------------
 # the signals of the two end pins of a wire without a label of its own: `SENSE_A / SENSE_B`
