@@ -770,7 +770,7 @@ def export_harness(
     paper: str = "A3",
     overview_paper: str = "A3",
     labels: bool = False,
-    dot_retry: bool = False,
+    dot_retry: bool | Callable[[], bool] = False,
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
@@ -786,8 +786,10 @@ def export_harness(
     the same, VIS4-07: `export --overview-pdf --paper`). `labels` also writes the label list
     `<stem>.labels.csv` (R142) after the plan. When Graphviz `dot` does not finish the drawing
     in its time limit (`hds.dot_limit`, R200), the render step fails and `dot_stopped` is set;
-    with `dot_retry` (the command line) the drawing is tried once more first. The rules and the
-    plan of the same export do not draw it again (`one_wait_per_drawing`, CHKH-02). Raises
+    with `dot_retry` (the command line) the drawing is tried once more first (a callable is
+    asked at that moment: Export project decides by the harnesses before it, SPD-07). The
+    rules and the plan of the same export do not draw it again (`one_wait_per_drawing`,
+    CHKH-02). Raises
     HarnessError (and the errors of the sidecar and the config) when the harness cannot be
     read."""
     from hds.adapter import RenderStopped, load_harness
@@ -895,7 +897,7 @@ def export_harness(
             try:
                 return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings, request)
             except RenderStopped as first:  # a dot that did not answer (R200)
-                if not dot_retry:
+                if not (dot_retry() if callable(dot_retry) else dot_retry):
                     stopped(first)
                     raise
                 result.dot_retried = f"{first.stopped} {DOT_TRY_AGAIN.format(name=yml.name)}"

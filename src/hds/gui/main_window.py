@@ -111,6 +111,8 @@ from hds.gui.appicon import app_icon
 from hds.gui.commands import DocStore
 from hds.gui.file_commands import session_gone_text
 from hds.gui.fill_count import watch_window_thread, window_in_use
+from hds.gui.go_to import GoToCache
+from hds.gui.go_to_warm import GoToWarm
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
@@ -222,6 +224,8 @@ class MainWindow(WindowActions):
         self._copied = None
         self._pin_views = ViewCache()  # Go to… device pins (R155): read again only when changed
         self._pin_cache = ProjectPinsCache()
+        self._go_to_cache = GoToCache()  # Go to… reads a harness again only when it changed
+        self._go_to_warm = GoToWarm(self)  # ... and a worker makes it ready (SPD-01)
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
@@ -321,6 +325,7 @@ class MainWindow(WindowActions):
         self.system.open_harness_requested.connect(self.open_file)
         # a row of Pins of OBC… (R155): the harness with the wire of the pin selected
         self.system.show_in_harness_requested.connect(self.show_in_harness)
+        self.system.harnesses_ready.connect(self.warm_go_to)  # SPD-01
         self.system.new_harness_requested.connect(self.new_harness_from_links)
         self.system.implement_requested.connect(self.implement_interfaces)
         self.system.types_written.connect(self.types_written)
@@ -773,6 +778,7 @@ class MainWindow(WindowActions):
                 close = getattr(dialog, "close_now", dialog.close)
                 close()
             self.system.close_project()
+            self._go_to_warm.shut()
             self.untitled.release()  # kept for the start card of the next Workbench
             self._hold(None)
             event.accept()
@@ -788,6 +794,7 @@ class MainWindow(WindowActions):
             close()
         self.autosave_timer.stop()
         self.system.close_project()  # the diagram is saved at each change: its lock goes
+        self._go_to_warm.shut()
         self.store.drop_autosave()  # the work is saved, or the person discarded it
         self.untitled.drop()
         self._hold(None)

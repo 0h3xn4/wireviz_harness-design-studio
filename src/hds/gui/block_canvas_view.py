@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from dataclasses import replace
+from typing import Any
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
@@ -89,6 +90,8 @@ class BlockCanvasView(BlockCanvasBase):
     _quick_points: dict[str, tuple[tuple[float, float], ...]] = {}
     _quick_items: list[QGraphicsItem] = []
     _quick_hidden: list[QGraphicsItem] = []
+    # the lines of the drawing shown, by link (`_lines_of`)
+    _quick_lines_of: tuple[Drawing, dict[str, Any]] | None = None
 
     # ---- a change that draws nothing new (LAG3-04) --------------------------------------------
     def show_diagram(
@@ -167,11 +170,8 @@ class BlockCanvasView(BlockCanvasBase):
         if not ids and not quick:
             return
         d = shown[1]
-        ox, oy = d.origin
-        kept: dict[str, tuple[tuple[float, float], ...]] = {}
-        for s in d.shapes:  # the line of each link as shown (the band and the halo come first)
-            if isinstance(s, Line) and s.key is not None and kind_of(s.key) == "interface":
-                kept[name_of(s.key)] = tuple((x - ox, y - oy) for x, y in s.points)
+        lines_of = self._lines_of(d)
+        kept = {iid: pts for iid, (pts, _) in lines_of.items()}
         kept.update(quick)
         new = quick_lines(diagram, layout(diagram), kept, ids)
         alive = {i.id for i in diagram.interfaces}
@@ -181,9 +181,7 @@ class BlockCanvasView(BlockCanvasBase):
         lines = {item_key("interface", iid) for iid in {*quick, *points}}
         for iid, pts in points.items():
             key = item_key("interface", iid)
-            for s in d.shapes:
-                if not isinstance(s, Line) or s.key != key:
-                    continue
+            for s in lines_of.get(iid, ((), ()))[1]:
                 was = self._kept.get(s)
                 item = shape_item(replace(s, points=pts), 0.0, 0.0)
                 item.setData(KEY, key)
@@ -198,6 +196,28 @@ class BlockCanvasView(BlockCanvasBase):
                     self._quick_hidden.append(item)
         if lines & set(self.selected):  # the selection of a link glows on its quick line
             self.select(list(self.selected), emit=False)
+
+    def _lines_of(
+        self, d: Drawing
+    ) -> dict[str, tuple[tuple[tuple[float, float], ...], tuple[Line, ...]]]:
+        """The line of each link as the drawing `d` shows it (the band and the halo come first:
+        the points of the last), as points from its origin, and all its `Line` shapes; worked
+        out once per drawing (SPD-06: each drop went through the 137,000 points of the lines
+        of a diagram of 658 links)."""
+        last = self._quick_lines_of
+        if last is not None and last[0] is d:
+            return last[1]
+        ox, oy = d.origin
+        points: dict[str, tuple[tuple[float, float], ...]] = {}
+        shapes: dict[str, list[Line]] = {}
+        for s in d.shapes:
+            if isinstance(s, Line) and s.key is not None and kind_of(s.key) == "interface":
+                iid = name_of(s.key)
+                points[iid] = tuple((x - ox, y - oy) for x, y in s.points)
+                shapes.setdefault(iid, []).append(s)
+        out = {iid: (pts, tuple(shapes[iid])) for iid, pts in points.items()}
+        self._quick_lines_of = (d, out)
+        return out
 
     def items_of(self, key: str) -> list[QGraphicsItem]:
         """`BlockCanvasBase.items_of`, but the quick lines of `key` in place of the items that
