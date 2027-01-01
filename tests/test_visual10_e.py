@@ -132,31 +132,20 @@ def test_the_overview_pdf_on_a4_keeps_its_frame(tmp_path: Path) -> None:
 
 
 def _pdf_words(tmp_path: Path, data: bytes) -> str:
-    """The text of the PDF as pdftotext reads it, or the literal strings of its title frame."""
-    import shutil
-    import subprocess
+    """The text of the page content streams of the PDF: each string that a `Tj` shows (the title
+    frame, the disclaimer and the invisible text layer), read from the streams by their
+    `/Length`. No pdftotext (not on every runner) and no search through the picture data (a
+    regular expression over the decompressed pixels took minutes)."""
     import zlib
 
-    if shutil.which("pdftotext"):
-        pdf = tmp_path / "words.pdf"
-        pdf.write_bytes(data)
-        # UTF-8 both ways: on Windows pdftotext writes the code page by default and Python
-        # reads the output as UTF-8 only when told (the separator "·" broke the read)
-        done = subprocess.run(
-            ["pdftotext", "-enc", "UTF-8", str(pdf), "-"],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=True,
-        )
-        return " ".join(done.stdout.split())
+    del tmp_path  # kept for the callers
     texts = []
-    for stream in re.findall(rb"stream\n(.*?)\nendstream", data, re.S):
-        try:
-            texts.append(zlib.decompress(stream).decode("latin-1"))
-        except zlib.error:
-            continue
-    return " ".join(re.findall(r"\((.*?)\) Tj", " ".join(texts)))
+    head = re.compile(rb"<< /Length (\d+) /Filter /FlateDecode >>\nstream\n")
+    for m in head.finditer(data):
+        raw = data[m.end() : m.end() + int(m.group(1))]
+        content = zlib.decompress(raw).decode("latin-1")
+        texts += re.findall(r"\(((?:[^()\\]|\\.)*)\) Tj", content)
+    return " ".join(t.replace("\\(", "(").replace("\\)", ")") for t in texts)
 
 
 # ---- VIS10-25 (D5) ----------------------------------------------------------------------------
