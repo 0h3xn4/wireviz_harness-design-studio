@@ -41,7 +41,7 @@ def test_the_profiles() -> None:
     for s in PROFILE_SETTINGS[NAME]:
         assert s.source.startswith("ECSS-Q-ST-30-11_") and s.note
     for s in PROFILE_SETTINGS["mil-dtl-83513"]:
-        assert s.source.startswith("MIL-DTL-83513") and s.note
+        assert s.source.startswith("Glenair, Inc.") and "MIL-DTL-83513H" in s.source and s.note
 
 
 def test_table_6_41_and_6_42_values() -> None:

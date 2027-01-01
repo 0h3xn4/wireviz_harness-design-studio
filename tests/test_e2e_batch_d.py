@@ -79,7 +79,7 @@ def test_a_termination_merged_into_another_keeps_the_reference_of_the_other(fs: 
     assert text is not None and what in line
     data = json.loads(text)
     assert "crimp" not in data["references"] and "references.crimp" not in data["_sources"]
-    assert data["references"]["solder"].startswith("NASA-STD-8739.4A with Change 2, 13.3")
+    assert data["references"]["solder"].startswith("NASA-STD-8739.4A with Change 4, 13.3")
 
 
 def test_the_reference_of_a_kind_folder_follows_too_and_a_broken_file_is_named(fs: Path) -> None:

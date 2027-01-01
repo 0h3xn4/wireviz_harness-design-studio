@@ -22,7 +22,7 @@ from hds.meta import ConnectorMeta, PinMeta
 from hds.pin_rows import natural_key
 from hds.signal_names import BUILT_IN, LINE_ENDS, Naming, naming_of, partner_named, relation
 
-from .report import Finding, NotChecked, Severity
+from .report import Finding, NotChecked, RuleNote, Severity
 
 T = TypeVar("T")
 
@@ -77,18 +77,39 @@ class Out:
     rule: Rule
     hits: list[Finding] = field(default_factory=list)
     skips: list[NotChecked] = field(default_factory=list)
+    notes: list[RuleNote] = field(default_factory=list)
+    # the targets of the findings that another rule reports for this rule too, with both
+    # requirements (one finding for one overloaded wire, VAL1-14): the rule fails all the same
+    elsewhere: list[str] = field(default_factory=list)
 
-    def hit(self, target: str, message: str, severity: str | None = None, group: str = "") -> None:
+    def hit(
+        self,
+        target: str,
+        message: str,
+        severity: str | None = None,
+        group: str = "",
+        requirement: str | None = None,
+    ) -> None:
         """A finding on `target`; `group` (a part ID, a connector) is what the report groups the
-        findings of the rule by (R104 TPL-06), "" for the rule only."""
+        findings of the rule by (R104 TPL-06), "" for the rule only. `requirement`: the IDs that
+        this finding serves when they are more than the rule's own (one finding that stands for
+        two rules, VAL1-14); None: the rule's."""
         sev: Severity = "error" if (severity or self.rule.severity) == "error" else "warning"
         r = self.rule
-        self.hits.append(Finding(r.id, sev, target, message, r.requirement, fix=r.fix, group=group))
+        req = r.requirement if requirement is None else requirement
+        self.hits.append(Finding(r.id, sev, target, message, req, fix=r.fix, group=group))
 
     def skip(self, reason: str) -> None:
         n = NotChecked(self.rule.id, self.rule.requirement, reason)
         if n not in self.skips:
             self.skips.append(n)
+
+    def note(self, text: str) -> None:
+        """How the rule judged, where a reader must know it (VAL1-04): a note of the report, not
+        a not-checked entry, so the rule still passes when every value was there."""
+        n = RuleNote(self.rule.id, self.rule.requirement, text)
+        if n not in self.notes:
+            self.notes.append(n)
 
 
 @dataclass(frozen=True)

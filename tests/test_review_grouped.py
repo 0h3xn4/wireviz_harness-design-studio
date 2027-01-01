@@ -127,6 +127,8 @@ def _review_641(
                      f"{w.why} (reason given: {w.waiver.reason})"))  # fmt: skip
     for n in report.not_checked:
         rows.append(("not checked", "", n.rule_id, n.requirement, n.reason))
+    for m in report.notes:  # 6.46: the notes on the method, in a plan of 6.41 style too
+        rows.append(("note on the method", "", m.rule_id, m.requirement, m.text))
     for sheet, cell, heading in values:
         rows.append((OLD_VALUE_KIND, f"{sheet} {cell}", "", "", heading))
     for item, text in sources(view):

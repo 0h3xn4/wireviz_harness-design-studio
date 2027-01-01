@@ -143,7 +143,7 @@ def test_the_bom_quantity_is_the_one_of_wireviz(tmp_path: Path) -> None:
         (lambda p, m: p["parts"]["TIE-EX"].update({"mass_g_per_m": 2}) or
          p["parts"]["TIE-EX"].pop("mass_g"), "W1 accessory 3: Tie",
          "config/parts.json gives no mass_g for TIE-EX (it gives mass_g_per_m: the accessory is "
-         "counted in pieces; give it the unit mm, cm or m to count its length)"),
+         "counted in pieces; give it the unit mm, cm, m, km, in or ft to count its length)"),
         (lambda p, m: p["parts"]["HS-EX"].update({"mass_g": 1}) or
          p["parts"]["HS-EX"].pop("mass_g_per_m"), "W1 accessory 2: Heat shrink",
          "config/parts.json gives no mass_g_per_m for HS-EX (it gives mass_g: the accessory is "
