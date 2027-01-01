@@ -81,6 +81,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the words that YAML reads as something else (R167): the adapter, the library and the
     # block diagram check name them from the YAML nodes of a file
     ("yaml words", ("hds.yaml_words",)),
+    # the texts of connectors and cables that Graphviz cannot draw (E2E-H-04): the rules, the
+    # export and the Workbench name them
+    ("drawn texts", ("hds.drawn_texts",)),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     # what one thread prints, kept apart (R225): the adapter, the export and the harness writer
     # keep the warnings of WireViz while other threads read or draw harnesses
@@ -219,6 +222,11 @@ IO: dict[str, tuple[str, str]] = {
         "The text of a harness, a sidecar or a system.blocks.yaml",
         "The words written without quotes that YAML reads as something else, with line, column "
         "and fix; the text with them quoted",
+    ),
+    "hds.drawn_texts": (
+        "The connectors and cables of a WireViz dict; the dict before and after an edit",
+        "The texts with an `&`, `<` or `>` that Graphviz cannot draw, with the field and what to "
+        "type instead",
     ),
     "hds.harness_sides": (
         "The connectors, joints and wires of the view; the sidecar `plan_side` of a connector",

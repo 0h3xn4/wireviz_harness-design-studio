@@ -41,6 +41,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from hds.adapter import HarnessError, file_words
+from hds.drawn_texts import new_text_problems
 from hds.files import (
     PairError,
     autosave_paths,
@@ -62,6 +63,16 @@ T = TypeVar("T")
 
 #: The errors an edit can raise. `apply` reports them and changes nothing.
 EDIT_ERRORS = (DocError, HarnessError, MetaError, ValueError, KeyError)
+
+
+def refuse_undrawable(before: dict[str, Any], after: dict[str, Any]) -> None:
+    """A `DocError` when an edit gives a connector or cable a text that Graphviz cannot draw
+    (`Smith & Sons`, E2E-H-04): neither upstream WireViz nor the Preview could draw the harness
+    any more. A text that the file held already (written by hand) does not stop the edit; the
+    rule text-not-drawable names it."""
+    problems = new_text_problems(before, after)
+    if problems:
+        raise DocError(problems[0].message() + ".")
 
 
 def conn_id(cid: str) -> str:
@@ -369,6 +380,7 @@ class DocStore(QObject):
         work = before.doc()  # the copy to change
         try:
             result = edit(work)
+            refuse_undrawable(self._doc.data, work.data)
         except EDIT_ERRORS as exc:
             message = S.EDIT_FAILED.format(what=text, error=exc)
             self.message.emit(message)
