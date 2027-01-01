@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from hds import blocks, config, meta
-from hds.drc.parts import FIELDS, RATING_KEYS
+from hds.config import RATING_KEYS
+from hds.drc.parts import FIELDS
 from hds.files import atomic_write
 from hds.vocabulary import KIND_PATTERN, NAME_PATTERN, TYPES_FILE, types_json_schema
 

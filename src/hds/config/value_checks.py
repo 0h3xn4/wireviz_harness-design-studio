@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -23,6 +24,7 @@ from hds.config.base import (
     NOTES_LAYOUTS,
     PARTIAL_L,
     PARTS_KEYS,
+    PROFILE_SETTINGS,
     RULE_IDS,
     SOURCES_KEY,
     WORKMANSHIP_PROCESSES,
@@ -622,10 +624,15 @@ def file_keys(name: str) -> tuple[str, ...]:
     return ("placeholder", SOURCES_KEY, *own, *(PARTS_KEYS if name == "parts" else ()))
 
 
-def settable(name: str) -> dict[str, ValueCheck]:
+def settable(name: str, directory: Path | None = None) -> dict[str, ValueCheck]:
     """The keys of file `name` that `plan_edits` may set, with their checks. The table `parts`
     and `_imports` (`import-parts`) are written by a tool, not here. The source of a value
-    (`_sources.<key>`, `source_target`) is set next to its value and is not listed here."""
+    (`_sources.<key>`, `source_target`) is set next to its value and is not listed here.
+
+    `directory`, the config folder: `workmanship.references.<process>` is listed for each pin
+    termination of the project (`config/types.json`: IDC, ferrule, ...), each process that a
+    profile writes (forming) and each process the file already has, not only for the shipped
+    ones (REC-07: a process of the team's own could be set only as the whole map in JSON)."""
     if name == "library":
         return dict(LIBRARY_EDITS)
     out = {"placeholder": PLACEHOLDER}
@@ -633,9 +640,38 @@ def settable(name: str) -> dict[str, ValueCheck]:
     if name == "parts":
         out.update({f"_library.{k}": c for k, c in LIBRARY_CHECKS.items()})
     if name == "workmanship":  # one reference at a time (any other process: split_target)
-        processes = (*SHIPPED.termination_keys(), *WORKMANSHIP_PROCESSES)
+        processes = workmanship_processes(directory)
         out.update({f"references.{p}": REFERENCE_CHECK for p in processes})
     return out
+
+
+def workmanship_processes(directory: Path | None = None) -> tuple[str, ...]:
+    """The processes of `workmanship.json` `references` that the Config window offers, in
+    order: the pin terminations (of the project when `directory` is its config folder, with a
+    `types.json` that can be read), the fixed processes, those that a profile writes, and
+    those that the file of `directory` already names. No name twice."""
+    terminations = SHIPPED.termination_keys()
+    if directory is not None:
+        try:
+            terminations = project_types(directory).termination_keys()
+        except ConfigError:
+            pass  # the loader names the problem; the shipped ones are offered
+    profiled = [
+        s.key.partition(".")[2]
+        for settings in PROFILE_SETTINGS.values()
+        for s in settings
+        if s.file == "workmanship" and s.key.startswith("references.")
+    ]
+    own: list[str] = []
+    if directory is not None:
+        try:
+            data = json.loads((Path(directory) / "workmanship.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        refs = data.get("references") if isinstance(data, dict) else None
+        if isinstance(refs, dict):
+            own = [str(k) for k in refs if _name(k) and "." not in str(k)]
+    return tuple(dict.fromkeys((*terminations, *WORKMANSHIP_PROCESSES, *profiled, *own)))
 
 
 #: One entry of `workmanship.json` `references` (`workmanship.references.<process>`).

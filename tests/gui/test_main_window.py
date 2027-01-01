@@ -133,7 +133,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Parts of the project…",
             "Change register…",
         ],
-        "Help": ["Find command…", "User manual", "About"],
+        "Help": ["Find command…", "User manual", "Example and manual on the start card", "About"],
     }
     tools = [
         b.text() for b in window.toolbar.findChildren(QToolButton) if b.defaultAction() is not None
@@ -625,7 +625,8 @@ def test_config_dialog(window: MainWindow, tmp_path: Path) -> None:
     written = dialog.write_profile()  # makes the folder, when the person says so
     assert len(asked) == 2 and str(folder) in asked[0]  # create the folder? write the files?
     assert written and all(p.parent == folder for p in written)
-    assert window.config_dir is None  # a write does not switch the folder of the rules
+    # no folder was in use: the rules use the one just written (REC-03; before, only Use folder)
+    assert window.config_dir == folder
     assert "placeholder" in dialog.outcome.text()
     for p in written:
         assert '"placeholder": true' in p.read_text(encoding="utf-8")  # nothing reviewed
@@ -642,7 +643,7 @@ def test_config_dialog_imports_parts(window: MainWindow, tmp_path: Path) -> None
     assert dialog.import_parts(source) is not None
     assert (tmp_path / "config" / "parts.json").is_file()
     assert dialog.outcome.text().startswith("Parts: 1 added")
-    assert window.config_dir is None  # Use folder switches it, an import does not
+    assert window.config_dir == tmp_path / "config"  # none was in use: this one now (REC-03)
     bad = tmp_path / "bad.csv"
     bad.write_text("", encoding="utf-8")
     assert dialog.import_parts(bad) is None

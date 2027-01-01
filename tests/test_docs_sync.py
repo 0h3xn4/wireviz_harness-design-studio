@@ -22,7 +22,7 @@ from hds.adapter import parse_harness, view_of
 from hds.drc import ANALYSES, RULES, run_drc
 from hds.drc.context import ASSESSMENT_IDS, CHECKS
 from hds.drc.parts import FIELDS as PART_FIELDS
-from hds.drc.parts import RATING_KEYS
+from hds.config import RATING_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"

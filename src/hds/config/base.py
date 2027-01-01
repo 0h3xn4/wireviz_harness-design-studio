@@ -123,6 +123,19 @@ SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID:
 # each file that `import-parts` read (`hds.drc.parts`).
 PARTS_KEYS = ("parts", "_library", "_imports")
 LIBRARY_FIELDS = ("name", "version", "source", "date")
+# The ratings of a part that the tools read (`parts.json` `ratings` of a part and of a family,
+# the rules, `import-parts`). A team may name a rating of its own in `derating.json`
+# `contact_rating_key`.
+RATING_KEYS = (
+    "contact_current_a",
+    "rated_voltage_v",
+    "dielectric_withstand_v",
+    "max_temp_c",
+    "mating_cycles",
+    "shield_insulated",
+    "conductive_finish",
+    "resistance_ohm_per_km",
+)
 IMPORT_FIELDS = ("file", "sha256")
 # The shipped kinds of harness: the same tuple as `hds.meta.KINDS` (a test keeps them equal). A
 # project adds its own in `config/types.json` (`project_kinds`). The folder `config/kinds/<KIND>/`

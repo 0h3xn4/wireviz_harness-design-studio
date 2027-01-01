@@ -12,24 +12,22 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QEvent, QStringListModel, Qt, Signal
 from PySide6.QtGui import QCloseEvent, QResizeEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QCompleter,
-    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
     QWidget,
 )
 
 from hds.drc.parts import ImportResult, import_parts
 from hds.gui import strings as S
 from hds.gui.a11y import field_help, name_controls, tab_readable
+from hds.gui.config_parts_view import FamilyPickDialog, import_summary, library_text
 from hds.gui.dialogs import (
     Dialog,
     MessageBox,
@@ -37,59 +35,23 @@ from hds.gui.dialogs import (
     _FolderRow,
     ask_typed,
     note_label,
-    widen,
 )
 from hds.gui.theme import mark
 
 if TYPE_CHECKING:
-    from hds.family_gaps import FamilyGap
+    pass
 
 
 # ---- config and parts ---------------------------------------------------------------------------
-def edit_targets() -> list[str]:
+def edit_targets(folder: Path | None = None, kind: bool = False) -> list[str]:
     """Each FILE.KEY that the Config window can set, as `config --set` takes it (the config
-    files and `library.json`; the source of a value is set in its own field)."""
-    from hds.config import EDITABLE_FILES, settable
+    files and `library.json`; the source of a value is set in its own field). `folder`, the
+    config folder: the processes of its project are listed too (REC-07). `kind`: the keys of a
+    kind folder, which holds no `library.json`."""
+    from hds.config import CONFIG_FILES, EDITABLE_FILES, settable
 
-    return [f"{name}.{key}" for name in EDITABLE_FILES for key in settable(name)]
-
-
-def import_summary(result: ImportResult) -> str:
-    """One short text for the result of a parts import: the counts, the columns that it read
-    and those that it left out (R98: a list with other headings shows at once), and the first
-    row that it left out."""
-    counts = [
-        S.IMPORT_COUNT.format(n=len(names), what=key)
-        for key, names in (
-            ("added", result.added),
-            ("updated", result.updated),
-            ("unchanged", result.unchanged),
-        )
-    ]
-    text = S.IMPORT_SUMMARY.format(counts=", ".join(counts))
-    taken = ", ".join(f"{heading} -> {key}" for heading, key in result.columns)
-    left = ", ".join(result.left_out) or S.NO_COLUMNS
-    text += S.IMPORT_COLUMNS.format(taken=taken or S.NO_COLUMNS, left=left)
-    if result.problems:
-        text += S.IMPORT_LEFT_OUT.format(n=len(result.problems), first=result.problems[0])
-    if result.placeholder:
-        text += S.IMPORT_STILL_PLACEHOLDER
-    return text
-
-
-def library_text(folder: Path | None) -> str:
-    """The parts library of `parts.json` (`_library`, typed by a person) and the last file that
-    `import-parts` read (`_imports`), in one short text."""
-    from hds.config import library_record
-
-    lib, imports = library_record(folder)
-    parts = [f"{k} {lib[k]}" for k in ("name", "version", "source", "date") if k in lib]
-    text = S.LIBRARY_RECORD.format(record=", ".join(parts) if parts else S.LIBRARY_NOT_STATED)
-    if imports:
-        last = imports[-1]
-        more = S.N_IMPORTS.format(n=len(imports)) if len(imports) > 1 else ""
-        text += S.LAST_IMPORT.format(file=last["file"], sha=last["sha256"][:12], more=more)
-    return text
+    names = CONFIG_FILES if kind else EDITABLE_FILES
+    return [f"{name}.{key}" for name in names for key in settable(name, folder)]
 
 
 def value_hint(target: str) -> str:
@@ -103,16 +65,50 @@ def value_hint(target: str) -> str:
 
 
 def value_choices(target: str) -> list[str]:
-    """The named values that the value field offers as you type (the label formats)."""
+    """The named values that the value field offers as you type (the label formats; true and
+    false for a key that takes one of them)."""
     from hds.config import LABEL_FORMATS
 
-    return list(LABEL_FORMATS) if target == "plan.label_format" else []
+    if target == "plan.label_format":
+        return list(LABEL_FORMATS)
+    check = _check_of(target)
+    if check is not None and check.schema.get("type") == "boolean":
+        return ["true", "false"]
+    if check is not None and "enum" in check.schema:
+        return [str(v) for v in check.schema["enum"]]
+    return []
+
+
+def _check_of(target: str) -> Any:
+    """The `ValueCheck` of `FILE.KEY`, or None."""
+    from hds.config import ConfigError, split_target
+
+    try:
+        return split_target(target)[2]
+    except ConfigError:
+        return None
+
+
+def structured(target: str) -> bool:
+    """True when the value of `target` is a list or a mapping (Edit… opens it, REC-08)."""
+    from hds.gui.config_value_editor import shape_of
+
+    check = _check_of(target)
+    return check is not None and shape_of(check.schema) is not None
 
 
 def _config_module() -> Any:
     from hds import config
 
     return config
+
+
+def _same(a: Path, b: Path) -> bool:
+    """True when `a` and `b` name the same folder."""
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return a == b
 
 
 def _value_text(value: object) -> str:
@@ -137,86 +133,6 @@ class _Outcome(QLabel):
         self.setVisible(bool(text))
 
 
-class FamilyPickDialog(Dialog):
-    """Add MPNs to families: the family of each MPN that no family of parts.json matches (R104
-    TPL-28, VIS4-14). One row for each MPN with the connectors that carry it (a pattern of a
-    family matches the MPN wherever it is used), what makes them look like a family member, and
-    the choice of the family; every row starts at "leave out", so that pressing Add at once
-    adds nothing. Add is the question: it names the file, and Cancel is the default."""
-
-    def __init__(
-        self,
-        folder: Path,
-        families: list[str],
-        gaps: list[FamilyGap],
-        no_mpn: str = "",
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(S.FAMILY_GAPS_CONFIRM_TITLE, parent)
-        self.folder = folder
-        self.no_mpn = no_mpn  # the connectors without an MPN, named in the outcome
-        rows: dict[str, list[FamilyGap]] = {}
-        for g in gaps:
-            if g.pattern is not None:
-                rows.setdefault(g.pattern, []).append(g)
-        self.patterns = list(rows)
-        target = folder / "parts.json"
-        self.box.addWidget(note_label(S.FAMILY_GAPS_PICK_TEXT.format(file=target)))
-        self.table = QTableWidget(len(rows), len(S.FAMILY_GAPS_COLUMNS))
-        self.table.setHorizontalHeaderLabels(list(S.FAMILY_GAPS_COLUMNS))
-        self.table.verticalHeader().setVisible(False)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.table.setAccessibleName(S.FAMILY_GAPS_PICK_TABLE)
-        self.choices: list[QComboBox] = []
-        for n, (pattern, of) in enumerate(rows.items()):
-            why = ", ".join(dict.fromkeys(g.why for g in of))
-            for c, text in enumerate((", ".join(g.where for g in of), pattern, why)):
-                item = QTableWidgetItem(text)
-                item.setToolTip(text)
-                self.table.setItem(n, c, item)
-            combo = QComboBox()
-            combo.addItem(S.FAMILY_GAPS_LEAVE_OUT, None)
-            for family in families:
-                combo.addItem(family, family)
-            combo.setCurrentIndex(0)
-            combo.setAccessibleName(S.FAMILY_GAPS_FAMILY_OF.format(mpn=pattern))
-            combo.currentIndexChanged.connect(lambda _i: self._update())
-            self.table.setCellWidget(n, len(S.FAMILY_GAPS_COLUMNS) - 1, combo)
-            self.choices.append(combo)
-        self.table.resizeColumnsToContents()
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.box.addWidget(self.table, 1)
-        if no_mpn:
-            self.box.addWidget(note_label(no_mpn))
-        self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
-        )
-        self.add_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.add_button.setText(S.FAMILY_GAPS_ADD)
-        self.add_button.setAutoDefault(False)
-        self.add_button.setDefault(False)
-        cancel = self.buttons.button(QDialogButtonBox.StandardButton.Cancel)
-        cancel.setDefault(True)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
-        self.box.addWidget(self.buttons)
-        widen(self, 100)
-        self._update()
-
-    def _update(self) -> None:
-        self.add_button.setEnabled(any(c.currentData() is not None for c in self.choices))
-
-    def chosen(self) -> dict[str, list[str]]:
-        """Family -> the MPNs chosen for it (an MPN left out is not in it)."""
-        out: dict[str, list[str]] = {}
-        for pattern, combo in zip(self.patterns, self.choices, strict=True):
-            family = combo.currentData()
-            if family is not None:
-                out.setdefault(str(family), []).append(pattern)
-        return out
-
-
 class ConfigDialog(Dialog):
     """Choose the config folder, write an opt-in standard profile (the list `profile`), import a
     parts list, set or unset one key (the planner of `config --set`).
@@ -234,9 +150,12 @@ class ConfigDialog(Dialog):
         folder: Path | None = None,
         parent: QWidget | None = None,
         current: Callable[[], Path | None] | None = None,
+        project: Callable[[], Path | None] | None = None,
     ) -> None:
         super().__init__(S.CONFIG_TITLE, parent)
         self.current = current  # the folder the Workbench uses now (shown at each present)
+        self.project = project  # the project folder, for its config folder (REC-03)
+        self._placed: set[Path] = set()  # folders the person chose to write in anyway
         self.add_header(S.CONFIG_TEXT)  # the one header (VIS10-04)
         self.folder = _FolderRow(S.CONFIG_FOLDER)
         field_help(self.folder.edit, S.CONFIG_FOLDER_HELP)  # the intro is one sentence (A11YWIN-03)
@@ -269,12 +188,23 @@ class ConfigDialog(Dialog):
         self.box.addLayout(buttons)
         self.outcome = _Outcome()
         self.box.addWidget(self.outcome)
+        # REC-01/02: the kind whose own files a value goes into, from the kinds of the project
+        # (a typed kinds/<KIND> folder broke the config of the whole project)
+        self.kind = QComboBox()
+        self.kind.setAccessibleName(S.CONFIG_KIND)
+        field_help(self.kind, S.CONFIG_KIND_HELP)
+        self.kind.setToolTip(S.CONFIG_KIND_HELP)
         self.key = QComboBox()
-        self.key.addItems(edit_targets())
+        self.key.addItems(edit_targets(folder))
         self.key.setAccessibleName(S.KEY)
         self.value = QLineEdit()
         self.value.setPlaceholderText(S.VALUE_PLACEHOLDER)
         self.value.setAccessibleName(S.VALUE)
+        self.edit_button = QPushButton(S.VALUE_EDIT)  # a list or mapping in a table (REC-08)
+        self.edit_button.setToolTip(S.VALUE_EDIT_TIP)
+        self.edit_button.setAutoDefault(False)
+        self.edit_button.clicked.connect(lambda: self.edit_value())
+        self.value_editor: QWidget | None = None
         self.choices = QStringListModel(self.value)  # the named values of the key, as you type
         self.value.setCompleter(QCompleter(self.choices, self.value))
         self.source = QLineEdit()  # `_sources.<key>`: where the value comes from (G6)
@@ -288,8 +218,16 @@ class ConfigDialog(Dialog):
         fields = QWidget()
         form = QFormLayout(fields)
         form.setContentsMargins(0, 0, 0, 0)
+        form.addRow(S.CONFIG_KIND, self.kind)
         form.addRow(S.KEY, self.key)
-        form.addRow(S.VALUE, self.value)
+        value_row = QHBoxLayout()
+        value_row.setContentsMargins(0, 0, 0, 0)
+        value_row.addWidget(self.value, 1)
+        value_row.addWidget(self.edit_button)
+        form.addRow(S.VALUE, value_row)
+        label = form.labelForField(value_row)
+        if isinstance(label, QLabel):
+            label.setBuddy(self.value)
         form.addRow(S.SOURCE, self.source)
         self.box.addWidget(fields)
         self.hint = note_label()  # what the chosen key takes, with examples
@@ -301,8 +239,10 @@ class ConfigDialog(Dialog):
         self.unset_button.clicked.connect(self.unset_value)
         self._shown = ("", "", "")  # the key, value and source as the folder has them (HF6-17)
         self.key.currentTextChanged.connect(self._key_changed)
-        # the values of the folder in the field, not of the folder before (UX-FILES-07)
-        self.folder.edit.textChanged.connect(lambda _t: self.show_value())
+        self.kind.currentIndexChanged.connect(lambda _i: self._kind_changed())
+        # the values of the folder in the field, not of the folder before (UX-FILES-07); its
+        # kinds and the processes of its project (REC-07)
+        self.folder.edit.textChanged.connect(lambda _t: self._folder_changed())
         self.value.returnPressed.connect(lambda: self.set_value())  # Enter sets (UX-FILES-01)
         set_row = QWidget()
         row = _button_row(self.set_button, self.unset_button)
@@ -315,15 +255,89 @@ class ConfigDialog(Dialog):
         self.family_dialog: FamilyPickDialog | None = None
         self.box.addStretch(1)
         self.box.addLayout(_button_row(close))
+        self._fill_kinds()
         self.show_value()
 
     def present(self) -> None:
         if self.current is not None:  # the folder in use now, not the one of the last time
             folder = self.current()
+            proposed = folder is None and self.proposal() is not None
+            if proposed:  # REC-03: config next to the harnesses, not an empty field
+                folder = self.proposal()
             self.folder.edit.setText(str(folder) if folder is not None else "")
-            self.outcome.setText("")
+            self.outcome.setText(S.CONFIG_PROPOSED.format(folder=folder) if proposed else "")
             self.show_value()
         super().present()
+
+    def proposal(self) -> Path | None:
+        """The config folder of the project: `config` in the project folder (None: no project
+        folder is known)."""
+        project = self.project() if self.project is not None else None
+        return Path(project) / "config" if project is not None else None
+
+    # ---- the harness kind of the values (REC-01/02) -------------------------------------------
+    def chosen_kind(self) -> str | None:
+        """The kind whose own files the values go into, or None for all harnesses."""
+        data = self.kind.currentData()
+        return str(data) if data else None
+
+    def _fill_kinds(self) -> None:
+        """The kinds of the project of the folder in the field; the chosen one stays."""
+        from hds.config import KINDS_DIR, ConfigError, project_kinds
+
+        keep = self.chosen_kind()
+        folder = self.folder.folder()
+        try:
+            kinds = project_kinds(folder if folder is not None and folder.is_dir() else None)
+        except ConfigError:
+            kinds = ()  # types.json cannot be read: the loader says why
+        self.kind.blockSignals(True)
+        self.kind.clear()
+        self.kind.addItem(S.CONFIG_KIND_ALL, None)
+        for kind in kinds:
+            own = folder is not None and (folder / KINDS_DIR / kind).is_dir()
+            self.kind.addItem(S.CONFIG_KIND_OWN.format(kind=kind) if own else kind, kind)
+        at = self.kind.findData(keep) if keep else 0
+        self.kind.setCurrentIndex(max(at, 0))
+        self.kind.blockSignals(False)
+
+    def choose_kind(self, kind: str | None) -> None:
+        """Choose `kind` (None: all harnesses) in the kind list."""
+        at = self.kind.findData(kind) if kind else 0
+        if at >= 0:
+            self.kind.setCurrentIndex(at)
+
+    def _fill_keys(self) -> None:
+        """The keys of the folder (the processes of its project) and of the kind; the chosen
+        key stays when it is there."""
+        keep = self.key.currentText()
+        keys = edit_targets(self.folder.folder(), kind=self.chosen_kind() is not None)
+        if keys == [self.key.itemText(i) for i in range(self.key.count())]:
+            return
+        self.key.blockSignals(True)
+        self.key.clear()
+        self.key.addItems(keys)
+        if keep in keys:
+            self.key.setCurrentText(keep)
+        self.key.blockSignals(False)
+
+    def _folder_changed(self) -> None:
+        self._fill_kinds()
+        self._fill_keys()
+        self.show_value()
+
+    def _kind_changed(self) -> None:
+        self._fill_keys()
+        self.show_value()
+
+    def target(self) -> Path | None:
+        """The folder that the values go into: the config folder, or its folder of the chosen
+        kind (`kinds/<KIND>`)."""
+        from hds.config import KINDS_DIR
+
+        folder = self.folder.folder()
+        kind = self.chosen_kind()
+        return folder / KINDS_DIR / kind if folder is not None and kind else folder
 
     # ---- the size of the window (VIS4-20) -----------------------------------------------------
     def _fit_minimum(self) -> None:
@@ -365,12 +379,34 @@ class ConfigDialog(Dialog):
         return box.clickedButton() is yes
 
     def _folder(self, create: bool) -> Path | None:
-        """The folder of the field. `create`: a folder that does not exist is made when the
-        person says so (a typing mistake must not make a folder)."""
+        """The config folder of the field. `create`: a folder that does not exist is made when
+        the person says so (a typing mistake must not make a folder), and a folder that the
+        Workbench would not find again is written only when the person says so (REC-03).
+
+        A kind folder typed or chosen in the field (`config/kinds/Bench`) becomes its config
+        folder with the kind chosen in the kind list, when it is a kind of the project (also
+        in another case: `kinds/bench` for Bench); any other folder in `kinds` is refused, as
+        it stops the config of every harness from loading (REC-01, REC-02)."""
+        from hds.config import kind_folder_problem, kind_of_folder, matching_kind
+
         folder = self.folder.folder()
         if folder is None:
             self.outcome.setText(S.CHOOSE_A_FOLDER)
             return None
+        found = kind_of_folder(folder)
+        if found is not None:
+            config_dir, name = found
+            kind = matching_kind(config_dir, name)
+            if kind is None:
+                self.outcome.setText(kind_folder_problem(folder))
+                return None
+            self.folder.edit.setText(str(config_dir))
+            self.choose_kind(kind)
+            self.outcome.setText(S.CONFIG_KIND_CHOSEN.format(folder=folder, kind=kind))
+            folder = config_dir
+        if create and not self.placed(folder):
+            return None
+        folder = self.folder.folder() or folder  # the proposal may have been taken
         if folder.is_dir():
             return folder
         if not create or not self.confirm(
@@ -385,41 +421,132 @@ class ConfigDialog(Dialog):
             return None
         return folder
 
+    def placed(self, folder: Path) -> bool:
+        """True when values may be written into `folder`: it is the folder in use, it is a
+        folder of its own (not the project folder, no harness files in it), or the person says
+        so (REC-03: the project folder, the natural pick, wrote derating.json next to the
+        harnesses, and the values were not read after a reopen). The person may take the
+        proposed folder (`config` in the project folder) instead: the field then holds it."""
+        current = self.current() if self.current is not None else None
+        if current is not None and _same(current, folder):
+            return True
+        harnesses = folder.is_dir() and any(folder.glob("*.yml"))
+        project = self.project() if self.project is not None else None
+        if not harnesses and not (project is not None and _same(project, folder)):
+            return True  # a folder of its own: the team's or config/ itself
+        if any(_same(folder, p) for p in self._placed):
+            return True
+        proposal = self.proposal()
+        text = (S.CONFIG_PLACE_HARNESSES if harnesses else S.CONFIG_PLACE_TEXT).format(
+            folder=folder
+        )
+        answer = self.ask_place(text, proposal)
+        if answer == "here":
+            self._placed.add(folder)
+            return True
+        if answer == "proposal" and proposal is not None:
+            self.folder.edit.setText(str(proposal))
+            return True
+        self.outcome.setText(S.NOTHING_WRITTEN)
+        return False
+
+    def ask_place(self, text: str, proposal: Path | None) -> str:
+        """ "proposal", "here" or "cancel" for a folder that the Workbench would not find again
+        (the default is the proposed folder, else Cancel)."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.CONFIG_PLACE_TITLE)
+        box.setText(text)
+        take = None
+        if proposal is not None:
+            take = box.addButton(
+                S.CONFIG_PLACE_PROPOSE.format(folder=proposal), QMessageBox.ButtonRole.AcceptRole
+            )
+        here = box.addButton(S.CONFIG_PLACE_HERE, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        if take is not None:
+            box.setDefaultButton(take)
+        else:
+            box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        return (
+            "proposal"
+            if take is not None and clicked is take
+            else ("here" if clicked is here else "cancel")
+        )
+
     def _written(self, folder: Path, text: str) -> None:
-        """After a write: the outcome, and a note when the rules use another folder."""
+        """After a write into the config folder `folder` (also into one of its kinds): the
+        Workbench reads it again (and, when it uses no config folder yet, uses this one:
+        REC-03), then the outcome, with a note when the rules use another folder."""
+        self.config_written.emit(folder)
         current = self.current() if self.current is not None else folder
         if current is None:  # none in use: not "no config folder next to the harness" (WALK-05)
             text = f"{text} {S.FOLDER_NONE_IN_USE}"
         elif current.resolve() != folder.resolve():
             text = f"{text} {S.FOLDER_NOT_IN_USE.format(folder=current)}"
         self.outcome.setText(text)
-        self.config_written.emit(folder)
+        self._fill_kinds()  # a kind may have its own files now, or none any more
         self.show_value()
 
     def use_folder(self) -> Path | None:
+        """Use the config folder of the field for the rules. A kind folder in the field is not
+        used as the config of every harness (REC-02): its config folder is, with the kind
+        chosen for the values."""
         folder = self._folder(create=False)
         if folder is not None:
+            kinds_note = self.outcome.text()
             self.folder_changed.emit(folder)
-            self.outcome.setText(S.RULES_USE_FOLDER.format(folder=folder))
+            text = S.RULES_USE_FOLDER.format(folder=folder)
+            self.outcome.setText(f"{kinds_note} {text}".strip())
             self.show_value()
         return folder
 
     def show_value(self) -> None:
-        """The value of the chosen key in the folder and its source, and the parts library."""
+        """The value of the chosen key in the folder (of the chosen kind) and its source, and
+        the parts library."""
         from hds.config import current_value, source_target
 
-        folder = self.folder.folder()
+        folder = self.target()
         key = self.key.currentText()
         self.value.setText(_value_text(current_value(folder, key)))
         self.hint.setText(value_hint(key))
         field_help(self.value, value_hint(key))  # heard on the field it is about (A11YWIN-09)
         self.choices.setStringList(value_choices(key))
+        self.edit_button.setEnabled(structured(key))
         source = source_target(key)
         self.source.setEnabled(source is not None)
         self.source.setText(str(current_value(folder, source) or "") if source else "")
         self.source.setToolTip("" if source else S.SOURCE_NONE)
-        self.library.setText(library_text(folder))
+        self.library.setText(library_text(self.folder.folder()))
         self._shown = (key, self.value.text(), self.source.text())
+
+    # ---- Edit…: a list or mapping in a table (REC-08) -----------------------------------------
+    def edit_value(self) -> QWidget | None:
+        """Open the value of the chosen key in a table (or as JSON on several lines); its Set…
+        puts the value into the Value field and sets it (the same checks and question)."""
+        from hds.gui.config_value_editor import ValueEditor
+
+        key = self.key.currentText()
+        check = _check_of(key)
+        if check is None or not structured(key):
+            return None
+        if self.value_editor is not None:
+            self.value_editor.close()
+        editor = ValueEditor(key, check.schema, value_hint(key), self.value.text(), self)
+        editor.accepted.connect(lambda: self._edited(key, editor.text()))
+        self.value_editor = editor
+        editor.present()
+        return editor
+
+    def _edited(self, key: str, text: str) -> list[Path]:
+        if self.key.currentText() != key:
+            self._choose_key(key)
+            self.show_value()
+        self.value.setText(text)
+        return self.set_value()
 
     # ---- a typed value that is not set yet (HF6-17) -------------------------------------------
     @property
@@ -487,7 +614,7 @@ class ConfigDialog(Dialog):
         target = source_target(self.key.currentText())
         if target is None:
             return []
-        old = str(current_value(self.folder.folder(), target) or "")
+        old = str(current_value(self.target(), target) or "")
         new = "" if remove else self.source.text().strip()
         if new == old:
             return []
@@ -508,8 +635,12 @@ class ConfigDialog(Dialog):
         # what was typed is taken as seen: a refused or cancelled value does not ask again on
         # another key or on close (HF6-17); a written one shows the file again
         self._shown = (self.key.currentText(), self.value.text(), self.source.text())
-        folder = self._folder(create=True)
-        if folder is None:
+        base = self._folder(create=True)
+        folder = self.target() if base is not None else None
+        if base is None or folder is None:
+            return []
+        if folder != base and self.key.currentText().startswith("library."):
+            self.outcome.setText(S.CONFIG_KIND_LIBRARY)
             return []
         if self.key.currentText() == "library.folder" and text is not None and text.strip():
             text = self.library_value(folder, text.strip())
@@ -523,6 +654,7 @@ class ConfigDialog(Dialog):
             self.outcome.setText(S.NOT_CHANGED.format(error=exc))
             return []
         lines = [e.text()[:1].upper() + e.text()[1:] + "." for e in plan.edits]
+        lines += [S.CONFIG_KIND_REMOVED.format(file=p) for p in plan.removed()]
         changed = [e for e in plan.edits if e.changed]
         if changed:
             files = dict.fromkeys(str(folder / f"{e.file}.json") for e in changed)
@@ -540,7 +672,7 @@ class ConfigDialog(Dialog):
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.NOT_CHANGED.format(error=exc))
             return []
-        self._written(folder, " ".join(lines + plan.notes()))
+        self._written(base, " ".join(lines + plan.notes()))
         return written
 
     def library_value(self, folder: Path, text: str) -> str | None:

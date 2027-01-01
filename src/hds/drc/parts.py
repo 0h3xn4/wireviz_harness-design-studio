@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hds.config import PLAN_NO_KEY, ConfigError, check_file, write_json
+from hds.config import PLAN_NO_KEY, RATING_KEYS, ConfigError, check_file, write_json
 
 Table = list[list[str]]
 
@@ -93,16 +93,6 @@ UNVERIFIED_ALIASES = ("unverified", "exampledata")
 GENERIC_ALIASES = ("generic", "default", "placeholder", "genericpart", "defaultpart")
 _YES = ("true", "yes", "1", "x", "✓", "✔")  # a tick of a team list counts (HF6-20)
 _NO = ("false", "no", "0")
-RATING_KEYS = (
-    "contact_current_a",
-    "rated_voltage_v",
-    "dielectric_withstand_v",
-    "max_temp_c",
-    "mating_cycles",
-    "shield_insulated",
-    "conductive_finish",
-    "resistance_ohm_per_km",
-)
 _PLAIN = re.compile(r"[0-9]{1,15}(\.[0-9]{1,12})?")
 
 

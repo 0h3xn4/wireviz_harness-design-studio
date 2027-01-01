@@ -55,7 +55,8 @@ START_EXAMPLE_TIP: Final = (
 START_HELP: Final = "User manual"
 START_HIDE_LEARN: Final = "Hide"
 START_HIDE_LEARN_TIP: Final = (
-    "Hide this row. Open example… stays in the File menu, User manual in the Help menu."
+    "Hide this row. Open example… stays in the File menu, User manual in the Help menu; Help > "
+    "Example and manual on the start card shows the row again."
 )
 START_BLOCKS_TIP: Final = (
     "Choose a project folder: its block diagram (devices, subsystems and their links) shows on "
@@ -366,6 +367,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Open the user manual at the part about the tab or window you are in (F1 in any window)",
     ),
     "about": ("About", ""),
+    "learn_row": (
+        "Example and manual on the start card",
+        "Show the row Open example… and User manual on the start card, or hide it (Hide there)",
+    ),
     "import_tool": (
         "Harness from the tool format…",
         "Import a harness file of the tool format (pinlevel, pinfunction, templates) as a new "
@@ -1846,9 +1851,70 @@ CONFIG_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the folde
 )
 CONFIG_FOLDER: Final = "Config folder"
 CONFIG_FOLDER_HELP: Final = (
-    "The tool does not invent values: a rule without them is not checked. To give one harness "
-    "kind its own files, choose the folder kinds/<KIND> in the config folder."
+    "The tool does not invent values: a rule without them is not checked. The config folder is "
+    "the folder config next to the harnesses; to give one harness kind its own values, choose "
+    "the kind under For harness kind."
 )
+# REC-01/02: the kind whose own files a value goes into (config/kinds/<KIND>/), chosen from the
+# kinds of the project, not typed as a folder
+CONFIG_KIND: Final = "For harness kind"
+CONFIG_KIND_ALL: Final = "All harnesses"
+CONFIG_KIND_OWN: Final = "{kind} (has its own files)"
+CONFIG_KIND_HELP: Final = (
+    "All harnesses: the values go into the config folder. A kind: they go into kinds/<KIND> of "
+    "the config folder and apply only to the harnesses of that kind, in place of the file of the "
+    "same name. A new kind is made in Design > Types of the project… first."
+)
+CONFIG_KIND_CHOSEN: Final = (
+    "{folder} is the folder of the harness kind {kind}: the window shows the config folder and "
+    "the kind {kind} instead."
+)
+CONFIG_KIND_LIBRARY: Final = (
+    "library.json is not a file of a kind: choose All harnesses for the library keys."
+)
+CONFIG_KIND_REMOVED: Final = "Removes {file}: no value is left in it."
+# REC-03: the first config folder of a project
+CONFIG_PROPOSED: Final = (
+    "No config folder is in use: the window proposes {folder}, the folder config next to the "
+    "harnesses. It is made with the first value you set, and the rules use it at once."
+)
+CONFIG_PLACE_TITLE: Final = "Write the config here?"
+CONFIG_PLACE_TEXT: Final = (
+    "The Workbench finds a config folder by itself only when it is named config and lies next "
+    "to the harnesses. {folder} is the project folder itself, so its values are not read when "
+    "a harness opens again."
+)
+CONFIG_PLACE_HARNESSES: Final = (
+    "The Workbench finds a config folder by itself only when it is named config and lies next "
+    "to the harnesses. {folder} holds harness files itself, so its values are not read when a "
+    "harness opens again, and the config files mix with the harnesses."
+)
+CONFIG_PLACE_PROPOSE: Final = "Use {folder}"
+CONFIG_PLACE_HERE: Final = "Write here anyway"
+# REC-08: a structured value edited in a table, not typed as one line of JSON
+VALUE_EDIT: Final = "Edit…"
+VALUE_EDIT_TIP: Final = (
+    "Edit this value in a table (a list, pairs or a mapping) or as JSON on several lines, then Set"
+)
+VALUE_EDIT_TITLE: Final = "Edit {key}"
+VALUE_EDIT_TEXT: Final = "One row for each entry. {what}"
+VALUE_EDIT_JSON_TEXT: Final = "The value as JSON, on as many lines as you like. {what}"
+VALUE_EDIT_ADD: Final = "Add row"
+VALUE_EDIT_REMOVE: Final = "Remove row"
+VALUE_EDIT_SET: Final = "Set…"
+VALUE_EDIT_TABLE: Final = "Entries of {key}"
+VALUE_EDIT_COLUMNS: Final = {
+    "list": ("Entry",),
+    "pairs": ("First", "Second"),
+    "map": ("Name", "Value"),
+    "map_list": ("Name", "Values, separated by commas"),
+}
+VALUE_EDIT_JSON: Final = "Value as JSON"
+VALUE_EDIT_JSON_ERROR: Final = "Not JSON yet: {error}, line {line}, column {column}."
+VALUE_EDIT_NUMBER: Final = "Row {row}: {text!r} is not a number."
+VALUE_EDIT_HALF: Final = "Row {row}: give both cells, or remove the row."
+VALUE_EDIT_EMPTY: Final = "Add at least one row, or use Unset to remove the key."
+VALUE_EDIT_TWICE: Final = "Row {row}: {name!r} is in the table twice."
 USE_FOLDER: Final = "Use folder"
 WRITE_PROFILE: Final = "Write profile"
 WRITE_PROFILE_TIP: Final = (
