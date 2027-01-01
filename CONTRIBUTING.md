@@ -171,7 +171,7 @@ The Workbench must stay responsive at 20,000 wires. Obey these rules when you ch
 - Use a GitHub noreply address as the author address of your commits.
 - If an AI assistant wrote parts of your change, say so in the pull request. Say which tool you used and that you read and tested the result.
 - Code, text or data from another source must come with a licence that allows distribution under GPL-3.0-only. Name the source and the licence in the pull request.
-- A new source file starts with the two SPDX lines (`SPDX-FileCopyrightText` and `SPDX-License-Identifier: GPL-3.0-only`).
+- A new source file starts with the two SPDX lines: `SPDX-FileCopyrightText` with the year and the holder, and `SPDX-License-Identifier` with `GPL-3.0-only`. A file that cannot hold a comment gets its lines in `REUSE.toml`; `reuse lint` checks both.
 
 ## Propose a change
 

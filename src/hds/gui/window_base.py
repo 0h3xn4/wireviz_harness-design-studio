@@ -344,6 +344,7 @@ class WindowBase(QMainWindow):
     # the block types, models, interface types and harness kinds of the config folder
     types: Types
     types_problem: str | None  # why config/types.json cannot be read (UPG-09)
+    config_problem: str | None  # why the config of the harness cannot be read (V645-R-06)
     session_ending: bool  # the questions of a session end are up (UPG-16)
     roles: dict[str, str]  # the reviewed role_map of naming.json (REQ-GUI-19)
     pin_words: Any  # direction words and pin table headings of naming.json (R104 TPL-05)
@@ -506,6 +507,10 @@ class WindowBase(QMainWindow):
         path = self.store.path
         kind = self.store.doc.meta.harness.kind
         return config_line(self.config_dir, kind, harness=path, short=True)
+
+    def dialogs_follow_project(self) -> None:
+        """The open windows that write into the project follow a change of the project of the
+        open harness (`DialogCommands` does it; V645-R-02)."""
 
     @staticmethod
     def config_next_to(path: Path) -> Path | None:

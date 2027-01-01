@@ -192,7 +192,7 @@ def plan_link_id(folder: Path, old: str, new: str) -> Plan:
     `IF-9, IF-5`), so that the Workbench writes, undoes and redoes it as a Tie by id. A list
     that names `new` already keeps it once. A sidecar that cannot be read is listed and left
     alone. Writes nothing."""
-    plan = Plan()
+    plan = Plan(list_writer=with_implements)  # an undo after other edits (V645-R-03)
     if not old or new == old:
         return plan
     for path in sidecars(Path(folder)):

@@ -427,7 +427,7 @@ def test_the_linux_packages_hold_the_pdf_documents(tmp_path: Path) -> None:
     app = bi.fake_frozen(tmp_path / "app", False)
     root = bi.stage_deb(app, tmp_path / "deb", "1.2.3", docs)
     doc = root / "usr" / "share" / "doc" / "harness-design-studio"
-    assert sorted(p.name for p in doc.iterdir()) == sorted(["copyright", *names])
+    assert sorted(p.name for p in doc.iterdir()) == sorted(["changelog.gz", "copyright", *names])
     for name in names:
         assert (doc / name).read_bytes() == (tmp_path / "pdf" / name).read_bytes()
         assert (doc / name).stat().st_mode & 0o777 == 0o644
@@ -1547,20 +1547,16 @@ def test_the_lists_name_the_native_parts_of_the_wheels_and_the_freeze(tmp_path: 
     (windows / "harness-design-studio.exe").write_bytes(b"MZ")
     (windows / "_internal" / "PySide6" / "opengl32sw.dll").write_bytes(b"MZ")
     names = [c["name"] for c in fz.extra_components(windows, True, "6.22.3")]
-    assert names == [fz.PYINSTALLER_BOOTLOADER, fz.MESA]
+    assert names == [fz.PYINSTALLER_BOOTLOADER, fz.PYINSTALLER_HOOKS, fz.MESA]
     text = fz.sources_text("9.1.0", "3.14.2", [], {"platform": "linux", "components": list(
         comps.values())}, "6.22.3")  # fmt: skip
     assert f"- {fz.ICU} 73.2: https://github.com/unicode-org/icu" in text
     assert f"- {fz.PILLOW_LIBS}:" in text
-    doc = tmp_path / "doc"
-    (doc / "libfoo1").mkdir(parents=True)
-    (doc / "libfoo1" / "copyright").write_text(
-        "Format: ...\n\nFiles: *\nCopyright: someone\nLicense: LGPL-2.1+\n", encoding="utf-8"
-    )
-    assert fz._deb_licence("libfoo1", doc) == "LGPL-2.1+"
-    assert fz._deb_licence("libbar1", doc) == ""
+    # VAL3-06: the Ubuntu licences come from the reviewed table, as SPDX ids
+    assert fz.native_licences()["ubuntu"]["libfribidi0"]["licence"] == "LGPL-2.1-or-later"
     sbom = _tool("gen_sbom")
     boot = sbom.native_component(comps[fz.PYINSTALLER_BOOTLOADER], "ubuntu-24.04")
     assert boot["licenses"] == [{"expression": "GPL-2.0-or-later WITH Bootloader-exception"}]
-    deb = {"kind": "deb", "name": "libfoo1", "version": "1", "licence": "LGPL-2.1+", "files": []}
+    deb = {"kind": "deb", "name": "libfoo1", "version": "1", "licence": "LGPL-2.1-or-later",
+           "files": []}  # fmt: skip
     assert sbom.native_component(deb, "ubuntu-24.04")["licenses"]

@@ -1796,7 +1796,8 @@ EXPORT_PDF_TIP: Final = (
     "Also write <harness>.pdf for the cable maker: the WireViz drawing and the BOM on the chosen "
     "paper (portrait for a drawing taller than wide), with a title frame on every page (title, "
     "part number, revision, the own fields of the kind, the Git revision, page n of m and the "
-    "smallest text size). A drawing that would shrink below its natural size (or below the "
+    "height of the drawing's text). "
+    "A drawing that would shrink below its natural size (or below the "
     "team limit pdf_min_text_mm) is split over several sheets with overlap marks. Print it at "
     "100 % (actual size)."
 )
@@ -1919,6 +1920,27 @@ CONFIG_KIND_HELP: Final = (
 CONFIG_KIND_CHOSEN: Final = (
     "{folder} is the folder of the harness kind {kind}: the window shows the config folder and "
     "the kind {kind} instead."
+)
+CONFIG_KINDS_CHOSEN: Final = (
+    "{folder} holds the folders of the harness kinds: the window shows the config folder "
+    "{config}, and the values go into the folder of the kind {kind}."
+)
+CONFIG_KINDS_ALL: Final = (
+    "{folder} holds the folders of the harness kinds: the window shows the config folder "
+    "{config}, and the values are for all harnesses (choose a kind in For harness kind for "
+    "one kind)."
+)
+CONFIG_UNREAD: Final = (
+    "The config folder {folder} cannot be read, so the rules use none of its values: {error}"
+)
+CONFIG_PROJECT_CHANGED: Final = "The open harness is in {project} now: the window shows its config."
+CONFIG_NO_PROJECT: Final = "no project folder yet"
+TYPES_PROJECT_CHANGED: Final = (
+    "The open harness is in {project} now: the window shows the types of that project."
+)
+TYPES_OTHER_PROJECT: Final = (
+    "The open harness is in {project} now, but this window still shows the types of {folder}: "
+    "set or clear the typed prefix, then open Types of the project… again."
 )
 CONFIG_KIND_LIBRARY: Final = (
     "library.json is not a file of a kind: choose All harnesses for the library keys."
@@ -3759,6 +3781,13 @@ SYS_TO_FILL_TIP: Final = (
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
 BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
+BLK_DRAW_FAILED: Final = (
+    "The change is kept and written, but the drawing cannot show it ({error}). Undo (Ctrl+Z) "
+    "takes it back."
+)
+SYS_RELOADED_NOT_CARRIED: Final = (
+    "Your change that was not written is gone, and {files} stayed as they were."
+)
 BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
 # Export picture… with a highlight on (roadmap R140): the highlighted picture first
@@ -3909,6 +3938,11 @@ BLK_CHECK_HEAD_MORE: Final = " and {n} more"
 BLK_CHECK_HEAD_UNREAD: Final = "harnesses not compared"
 BLK_CHECK_HEAD_PORT: Final = "harness on a connector the device does not have"
 BLK_CHECK_HEAD_SHARED: Final = "{a} and {b} share a line"
+BLK_CHECK_HEAD_HIDDEN: Final = "{link} passes behind {block}"
+BLK_CHECK_HIDDEN: Final = (
+    "{link} passes behind {block} at {at}: it reads as a link to {block}. No way around was "
+    "found; move a block (blocks that touch leave none) or a bend point."
+)
 BLK_CHECK_DIAGRAM_CLEAN: Final = (
     "No problem in the diagram itself; the findings are in the harnesses below."
 )
@@ -5660,3 +5694,8 @@ ADD_TYPE_OPENED: Final = (
     "afterwards."
 )
 ADD_TYPE_WHAT: Final = {"terminations": "termination", "harness_kinds": "harness kind"}
+# VAL3-15: a settings file of the Workbench that cannot be read, said once at the start
+SETTINGS_DAMAGED: Final = (
+    "The settings file {file} is damaged: the settings that cannot be read use their defaults "
+    "(the recent files, the export choices). Each setting made again is saved."
+)

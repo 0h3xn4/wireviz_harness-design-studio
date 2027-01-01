@@ -18,7 +18,7 @@ from contextvars import ContextVar
 from dataclasses import fields
 from typing import Any
 
-from hds.adapter import HarnessView
+from hds.adapter import HarnessView, template_names
 from hds.config import RULE_IDS, config_record, release_blocker_problems
 from hds.provenance import stamp
 
@@ -210,6 +210,7 @@ def _run_drc(view: HarnessView, paper: str | None, drawing: bool) -> DrcReport:
         provenance=stamp(view),
         config=config_record(view.config),
         review_rules=tuple(r.id for r in REVIEW_RULES),
+        template_names=template_names(view.harness),
     )
     found: list[Finding] = []
     elsewhere: set[str] = set()  # rules whose findings another rule reports (VAL1-14)

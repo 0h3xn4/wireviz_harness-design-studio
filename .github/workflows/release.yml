@@ -254,7 +254,9 @@ jobs:
             echo "::error::Expected one package in dist, found: ${pkgs[*]:-none}"; exit 1
           fi
           pkg="${pkgs[0]}"
-          python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json" --package "$pkg"
+          # --strict: every component has an SPDX licence expression (VAL3-06)
+          python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json" --package "$pkg" \
+            --strict
       # The vulnerability scan of the SBOM. tools/check_vulnerabilities.py works offline on local
       # files: this CI step downloads them first (the PyPI advisories of osv.dev, and on Linux the
       # Ubuntu advisories for the bundled Ubuntu libraries; the product never downloads anything).

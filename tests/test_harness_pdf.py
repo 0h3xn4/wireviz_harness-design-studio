@@ -207,9 +207,9 @@ def test_the_pdf_holds_the_wireviz_png_the_bom_rows_and_a_title_frame(
             "Print at 100 % (actual size)",  # VIS6-18: the paper at 100 %, the drawing its own
         ):
             assert want in text, (page, want)
-        assert re.search(r"smallest text \d+\.\d mm", text)
+        assert re.search(r"drawing text \d+\.\d mm", text)  # VAL2-11: not the frame's
     line = result.sheet.line()
-    assert "smallest text" in line and "1 page," in line
+    assert "drawing text" in line and "1 page," in line
     assert re.search(r"drawing at \d+ % of its natural size", line)
 
 
@@ -306,7 +306,7 @@ def test_export_pdf_on_the_command_line(
     said = capsys.readouterr().out
     assert re.search(
         r"wrote .*W1\.pdf \(A4 landscape, \d pages?, drawing at \d+ % of its natural size"
-        r"( on \d sheets)?, smallest text \d+\.\d mm\)",
+        r"( on \d sheets)?, drawing text \d+\.\d mm\)",
         said,
     )
     assert Pdf((out / "W1.pdf").read_bytes()).media_box(0)[0] == pytest.approx(841.89, abs=0.01)
@@ -357,7 +357,7 @@ def test_the_smallest_text_follows_the_scale_of_the_picture() -> None:
     _, small, _ = sheet_pdf(grey_png((400, 200)), rows, _frame(), "A3", min_text_mm=0.1)
     data, large, _ = sheet_pdf(grey_png((8000, 4000)), rows, _frame(), "A3", min_text_mm=0.1)
     assert large[0] < small[0]
-    assert Pdf(data).text(0).count(f"smallest text {large[0]:.1f} mm")
+    assert Pdf(data).text(0).count(f"drawing text {large[0]:.1f} mm")
 
 
 def test_a_character_the_fonts_do_not_hold_is_named() -> None:
@@ -518,7 +518,7 @@ def test_the_result_line_says_how_far_the_drawing_was_shrunk(tmp_path: Path) -> 
     big = grey_png((8000, 4000))
     shrunk = write_sheet(tmp_path / "a.pdf", big, rows, _frame(), "A3", min_text_mm=0.1)
     assert shrunk.drawing_sheets == 1 and shrunk.scale < 0.25
-    assert f"drawing at {percent(shrunk.scale)} of its natural size, smallest" in shrunk.line()
+    assert f"drawing at {percent(shrunk.scale)} of its natural size, drawing text" in shrunk.line()
     assert split_note(shrunk) is None
     split = write_sheet(tmp_path / "b.pdf", big, rows, _frame(), "A3")
     assert split.drawing_sheets > 1 and split.scale == 1.0

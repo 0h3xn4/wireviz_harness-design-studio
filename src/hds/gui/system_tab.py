@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 from hds.blocks import BlocksError, Diagram, blocks_path
 from hds.gui import gc_quiet
 from hds.gui import strings as S
+from hds.gui.a11y import set_text
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_base import ALL, CutStore
 from hds.gui.icons import icon
@@ -281,7 +282,7 @@ class SystemTab(QWidget):
 
     def _show_note(self, text: str, button: str, second: bool = False) -> None:
         self.note_label.setText(text)
-        self.note_button.setText(button)
+        set_text(self.note_button, button)  # the name a screen reader says too (VAL3-11)
         self.second_button.setVisible(second)
         self.pages.setCurrentWidget(self.note)
         self.editor_changed.emit()

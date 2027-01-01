@@ -176,6 +176,50 @@ def _open_points(d: _Structure) -> Iterator[Problem]:
             yield Problem("warning", "no-common-model", i.id, no_common_model_text(d, i) + ".")
 
 
+def _touching_blocks(d: _Structure) -> Iterator[Problem]:
+    """The warning `blocks-touch`: two drawn blocks at the places of the file that touch or
+    overlap (`blocks-one-place` when they have the very same box, VAL3-13). A line to a block
+    between them, or around them, then has no way around and passes behind a block, where it
+    reads as a link to it (VAL3-03). Only when the drawing uses the places of the file (every
+    block and subsystem has one)."""
+    if not d.has_layout():
+        return
+    drawn = sorted(
+        (b for b in d.blocks if b.box is not None and d.fold_of(b.name) is None),
+        key=lambda b: (b.box.x, b.box.y, b.name) if b.box is not None else (0.0, 0.0, b.name),
+    )
+    for n, a in enumerate(drawn):
+        ra = a.box
+        assert ra is not None
+        for b in drawn[n + 1 :]:
+            rb = b.box
+            assert rb is not None
+            if rb.x > ra.x + ra.width:
+                break  # sorted by x: no later block reaches back to `a`
+            if rb.y > ra.y + ra.height or ra.y > rb.y + rb.height:
+                continue
+            if (ra.x, ra.y, ra.width, ra.height) == (rb.x, rb.y, rb.width, rb.height):
+                yield Problem(
+                    "warning",
+                    "blocks-one-place",
+                    f"{a.name} / {b.name}",
+                    f"the blocks {a.name} and {b.name} are on one place: they look like one "
+                    "block, and a link between them cannot be seen; move one of them.",
+                )
+                continue
+            over = min(ra.x + ra.width, rb.x + rb.width) > max(ra.x, rb.x) and min(
+                ra.y + ra.height, rb.y + rb.height
+            ) > max(ra.y, rb.y)
+            what = "overlap" if over else "touch"
+            yield Problem(
+                "warning",
+                "blocks-touch",
+                f"{a.name} / {b.name}",
+                f"the blocks {a.name} and {b.name} {what}: a line can pass behind a block there "
+                "and read as a link to it; leave a gap between them.",
+            )
+
+
 def _unknown_names(d: _Structure) -> Iterator[Problem]:
     """The warnings about a block type, model or interface type that no list of the project has
     (shipped or `config/types.json`): a new name works, and a typing mistake shows."""

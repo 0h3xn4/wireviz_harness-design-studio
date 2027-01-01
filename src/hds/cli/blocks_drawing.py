@@ -209,15 +209,21 @@ def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> in
 
 def _shared_notices(diagram: Any, subsystem: str | None) -> None:
     """`blocks export` of the whole diagram: a notice for each pair of lines that share a track
-    (a safety net for lines through bend points: the router keeps its lines apart, HF3-09)."""
+    (a safety net for lines through bend points: the router keeps its lines apart, HF3-09), and
+    for each line that passes behind a block because no way around was found (VAL3-01)."""
     if subsystem:
         return
-    from hds.block_outputs import shared_tracks
+    from hds.block_outputs import hidden_lines, shared_tracks
 
     for a, b, at in shared_tracks(diagram):
         _out(
             f"notice: {a} and {b} share a line at {at}: they read as one link. Move a block or "
             "a bend point."
+        )
+    for link, block, at in hidden_lines(diagram):  # VAL3-01, VAL3-03
+        _out(
+            f"notice: {link} passes behind {block} at {at}: it reads as a link to {block}. No "
+            "way around was found; move a block (blocks that touch leave none) or a bend point."
         )
 
 

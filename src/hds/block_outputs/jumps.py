@@ -14,15 +14,17 @@ from typing import Any
 from hds.block_outputs.base import Point, Points, stop_point
 from hds.block_outputs.lanes import SHARED_GAP
 from hds.block_outputs.placement import layout
-from hds.block_outputs.router import _runs
+from hds.block_outputs.router import _run_hides, _runs
 from hds.block_outputs.routes import _lines
-from hds.blocks import Diagram
+from hds.blocks import RIGHT_ANGLE, Box, Diagram
 
 # ---- line jumps: where two lines cross, one jumps over the other, so that a crossing is never
 # read as a junction of the two links (Burki, 2026-12-16) -------------------------------------
 JUMP = 5.0  # the radius of a jump
 JUMP_STEPS = 8  # the runs of the half circle (the canvas, the SVG and the PNG draw polylines)
 CROSS_EPS = 0.5  # a crossing nearer than this to the end of a run is a touch, not a crossing
+JUMP_CLEAR = 1.0  # a jump keeps this far off the outline of a block (VAL3-02)
+JUMP_LEAST = 2.0  # the least radius of a jump made smaller to keep off a block
 
 
 def _crossing(p: Point, q: Point, r: Point, s: Point) -> tuple[float, float] | None:
@@ -75,6 +77,34 @@ def shared_tracks(diagram: Diagram) -> list[tuple[str, str, str]]:
             hit = _shared_at(mine, runs[m])
             if hit is not None:
                 out.append((i.id, found[m][0].id, f"{round(hit[0])}, {round(hit[1])}"))
+    return out
+
+
+def hidden_lines(diagram: Diagram) -> list[tuple[str, str, str]]:
+    """The lines that pass behind a block in the drawing, where the router found no way around
+    (blocks that touch or overlap, or a channel that is full): (link id, block, where, as `x, y`
+    of the middle of the hidden part), in the order of the links. A line behind a block reads as
+    a link to that block (VAL3-01, VAL3-03). Right-angle lines only: a straight line runs from
+    block to block by design."""
+    if diagram.lines != RIGHT_ANGLE:
+        return []
+    boxes = layout(diagram)
+    blocks = [(b.name, boxes[b.name]) for b in diagram.blocks if b.name in boxes]
+    out: list[tuple[str, str, str]] = []
+    for i, pts, _ in _lines(diagram, boxes):
+        seen: set[str] = {i.from_block, i.to_block}  # behind its own blocks: no other link
+        for run in _runs(pts):
+            if not _upright_or_level(run, pts):
+                continue  # a straight line between two blocks (not right-angle lines)
+            flat, at, lo, hi = run
+            for name, box in blocks:
+                if name in seen or not _run_hides(run, box):
+                    continue
+                seen.add(name)
+                a, b = (box.x, box.x + box.width) if flat else (box.y, box.y + box.height)
+                mid = (max(lo, a) + min(hi, b)) / 2
+                x, y = (mid, at) if flat else (at, mid)
+                out.append((i.id, name, f"{round(x)}, {round(y)}"))
     return out
 
 
@@ -231,21 +261,57 @@ def _merged(hops: list[tuple[float, float]]) -> list[tuple[float, float, float]]
     return out
 
 
-def _jump_points(p: Point, q: Point, hops: list[tuple[float, float]]) -> list[Point]:
+def _arc(p: Point, u: Point, n: Point, a: float, b: float, h: float) -> list[Point]:
+    """The points of one half circle over `a` to `b` along the run from `p` (unit `u`), `h`
+    high toward the normal `n`."""
+    c, w = (a + b) / 2, (b - a) / 2
+    out = []
+    for k in range(JUMP_STEPS + 1):
+        phi = math.pi * k / JUMP_STEPS
+        along, off = c - w * math.cos(phi), h * math.sin(phi)
+        out.append((p[0] + u[0] * along + n[0] * off, p[1] + u[1] * along + n[1] * off))
+    return out
+
+
+def _in_block(points: Sequence[Point], blocks: Sequence[Box]) -> bool:
+    """True when a point of a jump (not its two feet on the run) comes nearer than `JUMP_CLEAR`
+    to a block, or into it."""
+    m = JUMP_CLEAR
+    for x, y in points[1:-1]:
+        for b in blocks:
+            if b.x - m < x < b.x + b.width + m and b.y - m < y < b.y + b.height + m:
+                return True
+    return False
+
+
+def _jump_points(
+    p: Point, q: Point, hops: list[tuple[float, float]], blocks: Sequence[Box] = ()
+) -> list[Point]:
     """The points of the jumps on the run `p`-`q` (without `p` and `q`): half circles to the
-    top of the page (to the left on an upright run)."""
+    top of the page (to the left on an upright run). A jump that would come into a block beside
+    the run (or nearer than `JUMP_CLEAR` to it) jumps to the other side; where neither side is
+    clear, it is made lower, down to `JUMP_LEAST` (VAL3-02). `blocks`: those near the run."""
     length = math.dist(p, q)
     ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
     nx, ny = uy, -ux  # a normal of the run; turn it to the top, or to the left
     if ny > 1e-9 or (abs(ny) <= 1e-9 and nx > 0):
         nx, ny = -nx, -ny
+    u, n, back = (ux, uy), (nx, ny), (-nx, -ny)
     out: list[Point] = []
     for a, b, h in _merged(hops):
-        c, w = (a + b) / 2, (b - a) / 2
-        for k in range(JUMP_STEPS + 1):
-            phi = math.pi * k / JUMP_STEPS
-            along, off = c - w * math.cos(phi), h * math.sin(phi)
-            out.append((p[0] + ux * along + nx * off, p[1] + uy * along + ny * off))
+        arc = _arc(p, u, n, a, b, h)
+        if blocks and _in_block(arc, blocks):
+            tries = [(side, h) for side in (back,)]
+            height = h
+            while height * 0.75 >= JUMP_LEAST:
+                height *= 0.75
+                tries += [(n, height), (back, height)]
+            for side, height in tries:
+                other = _arc(p, u, side, a, b, height)
+                if not _in_block(other, blocks):
+                    arc = other
+                    break
+        out += arc
     return out
 
 
@@ -254,18 +320,24 @@ _JUMPED_KEEP = 4  # the jumps and crossings of this many drawings are kept
 _JUMPED_LOCK = threading.Lock()
 
 
-def jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> list[Points]:
+def jumped(
+    lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = (), blocks: Sequence[Box] = ()
+) -> list[Points]:
     """The points of the lines with a jump wherever two of them cross (`dashed`: which lines
-    are drawn with gaps). Lines that cross no other line keep their points. The jumps of the
-    same lines are worked out once (LAG-01: a redraw that moved no line, such as the halo of a
-    harness or a changed field, looked for them again)."""
-    key = (tuple(tuple(tuple(p) for p in pts) for pts in lines), tuple(dashed))
+    are drawn with gaps). Lines that cross no other line keep their points. A jump keeps off the
+    `blocks` (VAL3-02). The jumps of the same lines are worked out once (LAG-01: a redraw that
+    moved no line, such as the halo of a harness or a changed field, looked for them again)."""
+    key = (
+        tuple(tuple(tuple(p) for p in pts) for pts in lines),
+        tuple(dashed),
+        tuple((b.x, b.y, b.width, b.height) for b in blocks),
+    )
     with _JUMPED_LOCK:
         known = _JUMPED.get(key)
         if known is not None:
             _JUMPED.move_to_end(key)
             return [list(pts) for pts in known]
-    out = _jumped(lines, dashed)
+    out = _jumped(lines, dashed, blocks)
     with _JUMPED_LOCK:
         _JUMPED[key] = [list(pts) for pts in out]
         while len(_JUMPED) > _JUMPED_KEEP:
@@ -273,7 +345,19 @@ def jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> lis
     return out
 
 
-def _jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool]) -> list[Points]:
+def _near_blocks(p: Point, q: Point, blocks: Sequence[Box]) -> list[Box]:
+    """The blocks that a jump on the run `p`-`q` may reach (within `JUMP` and `JUMP_CLEAR`)."""
+    m = JUMP + JUMP_CLEAR + 1.0
+    x0, x1 = min(p[0], q[0]) - m, max(p[0], q[0]) + m
+    y0, y1 = min(p[1], q[1]) - m, max(p[1], q[1]) + m
+    return [
+        b for b in blocks if b.x < x1 and b.x + b.width > x0 and b.y < y1 and b.y + b.height > y0
+    ]
+
+
+def _jumped(
+    lines: Sequence[Sequence[Point]], dashed: Sequence[bool], blocks: Sequence[Box] = ()
+) -> list[Points]:
     jumps = _find_jumps(lines, dashed)
     out: list[Points] = []
     for a, pts in enumerate(lines):
@@ -281,7 +365,8 @@ def _jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool]) -> list[Po
         new: Points = [pts[0]] if pts else []
         for m, (p, q) in enumerate(zip(pts, pts[1:], strict=False)):
             if (a, m) in jumps:
-                new += _jump_points(p, q, jumps[(a, m)])
+                near = _near_blocks(p, q, blocks) if blocks else []
+                new += _jump_points(p, q, jumps[(a, m)], near)
             new.append(q)
         out.append(new)
     return out

@@ -83,6 +83,13 @@ jobs:
           python -m mypy src/hds
           python -m mypy --platform win32 src/hds
           python -m mypy tools packaging/frozen_entry.py
+      # VAL3-08: every file of the repository has its copyright and licence (the SPDX lines of the
+      # file or REUSE.toml), and LICENSES/ holds the text of each licence that they name
+      - name: REUSE (Ubuntu 24.04)
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          python -m pip install reuse==6.3.0
+          reuse lint
       - name: Pytest (includes the src/wireviz hash check) (Windows)
         if: runner.os == 'Windows'
         run: python -m pytest -n auto
@@ -406,6 +413,15 @@ jobs:
         run: python -m pytest -n auto
       - name: Build the packages
         run: python tools/build_installer.py
+      # VAL3-05: lintian, the checker of Debian packages, finds no error and no warning in the
+      # .deb; the tags that the design of the package brings are overridden in the package, each
+      # with its reason (tools/build_installer.py LINTIAN_OVERRIDES)
+      - name: Lintian on the .deb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y lintian
+          lintian --version
+          lintian --fail-on error,warning --info dist/*_amd64.deb
       - name: Check the packages
         shell: bash
         run: |
@@ -435,7 +451,8 @@ jobs:
             echo "::error::Expected one package in dist, found: ${pkgs[*]:-none}"; exit 1
           fi
           pkg="${pkgs[0]}"
-          python tools/gen_sbom.py -o "dist/sbom.cdx.json" --package "$pkg"
+          # --strict: every component has an SPDX licence expression (VAL3-06)
+          python tools/gen_sbom.py -o "dist/sbom.cdx.json" --package "$pkg" --strict
       # The source step of the release build (release.yml), here too, so that a release PR and a
       # PR with the label `package` download and check every source archive before the tag is
       # made. The archive is not kept.

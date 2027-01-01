@@ -536,7 +536,10 @@ def kicad_unticked_reason(
 ) -> str | None:
     """Why `kicad_default_selection` leaves the part unticked, in words, or None when it starts
     ticked: the `exclude` list of `library.json` names it, `exclude_footprints` matches its
-    footprint, or it has no `select_field`."""
+    footprint, it has no `select_field`, or it has no pin (a mounting hole: a device connector
+    needs a pin, so the default import would stop on it, VAL2-10)."""
+    if not connector.pins:
+        return "no pin"
     if is_excluded(connector.ref, exclude):
         return "exclude of library.json"
     fp = connector.footprint or ""
@@ -552,9 +555,9 @@ def kicad_default_selection(
 ) -> list[str]:
     """The reference designators of the parts that start ticked, in the order of the board: not
     matched by `exclude` (the `exclude` patterns of `library.json`, matched on the reference),
-    not matched by `settings.exclude_footprints`, and, when `settings.select_field` is set, with
-    that field set (not empty, not no, false or 0; case is ignored). A pre-set only: a person
-    decides which connectors go off the board."""
+    not matched by `settings.exclude_footprints`, with a pin, and, when `settings.select_field`
+    is set, with that field set (not empty, not no, false or 0; case is ignored). A pre-set
+    only: a person decides which connectors go off the board."""
     return [c.ref for c in board.connectors if kicad_unticked_reason(c, settings, exclude) is None]
 
 

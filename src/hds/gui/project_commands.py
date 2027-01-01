@@ -19,6 +19,7 @@ from shiboken6 import isValid
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.example_copy import Example, ExampleError, copy_example, list_examples
+from hds.files import same_file
 from hds.gui import strings as S
 from hds.gui import window_base
 from hds.gui.block_editor import BlockEditor
@@ -281,6 +282,45 @@ class ProjectCommands(FileCommands):
             tip = S.BLOCKS_TIP_OPEN.format(folder=folder)
         if act.toolTip() != tip:
             act.setToolTip(tip)
+
+    # ---- the windows that write into the project follow it (V645-R-02) ----------------------
+    def takes_config(self, folder: Path) -> bool:
+        """True when the written config folder `folder` becomes the config of the open harness:
+        it uses none yet, and `folder` is `config` of its project (or the project folder itself,
+        as the person chose in the Config window: REC-03), or no project is known. A window
+        left open across Save As wrote into the old project, and the new harness took that
+        config (V645-R-02)."""
+        if self.config_dir is not None or not folder.is_dir():
+            return False
+        project = self.project_folder() or self.system.folder
+        if project is None:
+            return True
+        return any(same_file(folder, p) for p in (project / "config", project))
+
+    #: the project that the open Config and Types windows write into
+    _windows_project: Path | None = None
+
+    def dialogs_follow_project(self) -> None:
+        """When the project of the open harness changed (Open, New, Save As into another
+        folder), the open Config window shows the config folder of the new project, and the
+        open Types window the types of the new project (unless a prefix typed there waits to be
+        set: it then says which project it shows). Both wrote into the old project
+        (V645-R-02)."""
+        project = self.project_folder() or self.system.folder
+        if project == self._windows_project:
+            return
+        old, self._windows_project = self._windows_project, project
+        if old is None:
+            return  # the first project: no window was aimed at another one
+        from hds.gui.types_dialog import TypesDialog
+
+        config = self.dialogs.get("config")
+        if isinstance(config, ConfigDialog) and config.isVisible():
+            where = str(project) if project is not None else S.CONFIG_NO_PROJECT
+            config.retarget(S.CONFIG_PROJECT_CHANGED.format(project=where))
+        types = self.dialogs.get("types")
+        if project is not None and isinstance(types, TypesDialog) and types.isVisible():
+            types.follow_project(project, self.config_dir or project / "config")
 
     # ---- the harness and the block diagram of its project (R26) -------------------------------
     def project_folder(self) -> Path | None:

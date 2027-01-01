@@ -137,9 +137,13 @@ def start_size(window: QWidget, width: int, height: int) -> QSize:
 def create_window(path: str | Path | None = None) -> MainWindow:
     """The main window, with the file `path` open when one is given."""
     from hds.gui.main_window import MainWindow
+    from hds.gui.recent import settings_problem
 
+    damaged = settings_problem()  # before the window writes a setting; said once (VAL3-15)
     window = MainWindow()
     window.resize(start_size(window, 1280, 800))
+    if damaged:
+        window.show_message(damaged)
     if path is not None:
         window.open_file(path)
     return window

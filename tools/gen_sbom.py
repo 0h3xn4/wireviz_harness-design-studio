@@ -10,8 +10,11 @@ The output is deterministic: components and dependencies are sorted by name, the
 timestamp unless SOURCE_DATE_EPOCH is set, and the serial number is derived from the content.
 
 Usage: python tools/gen_sbom.py [-o FILE] [--no-extras] [--allow-missing] [--package FILE]
+                                [--strict]
   --package: a .tar.gz, .zip or .deb release package, or the frozen folder itself
-Exit code: 0 written, 1 a runtime dependency is not installed (the SBOM would be incomplete).
+  --strict: every component must have an SPDX licence expression (the release uses it)
+Exit code: 0 written, 1 a runtime dependency is not installed (the SBOM would be incomplete) or,
+with --strict, a component has no SPDX licence expression (the SBOM is written all the same).
 """
 
 from __future__ import annotations
@@ -47,6 +50,11 @@ SPDX_IDS = (ALLOWED - {"BSD"}) | {
         # the native parts of the wheels and the freeze (LIC-06: ICU, Mesa with LLVM, the
         # PyInstaller bootloader)
         "Unicode-3.0", "NCSA", "Bootloader-exception",
+        # the Ubuntu packages and the pillow.libs libraries (VAL3-06:
+        # packaging/licences/native-licences.toml, each id checked on the SPDX list 3.28)
+        "AFL-2.1", "BSD-1-Clause", "GPL-2.0-only", "HPND-sell-variant", "IJG", "LGPL-2.1-only",
+        "Libpng", "libpng-1.6.35", "libpng-2.0", "libselinux-1.0", "libtiff", "MIT-Modern-Variant",
+        "MIT-open-group", "NTP", "TCL", "TekHVC", "X11", "X11-no-permit-persons", "bzip2-1.0.6",
     )
 }  # fmt: skip
 OPERATORS = {"AND", "OR", "WITH", "(", ")"}
@@ -142,6 +150,12 @@ def native_component(comp: dict[str, Any], distro: str) -> dict[str, Any]:
     files = [str(f) for f in comp.get("files", [])]
     if files:
         props.append({"name": "hds:files", "value": ", ".join(files)})
+    # where the licence was read, and what that source does not settle (VAL3-06)
+    for key, prop in (("licence_basis", "hds:licence-basis"), ("licence_note", "hds:licence-note")):
+        if comp.get(key):
+            props.append({"name": prop, "value": str(comp[key])})
+    if comp.get("kind") == "deb":
+        props.append({"name": "hds:licence-text", "value": f"LICENSES/ubuntu/{name}.copyright"})
     if props:
         out["properties"] = props
     return out
@@ -194,6 +208,18 @@ def build_sbom(
     return sbom, closure.missing
 
 
+def not_spdx(sbom: dict[str, Any]) -> list[str]:
+    """The components whose licence is empty or a name, not an SPDX expression (VAL3-06): the
+    release stops on them (--strict), as a tool that reads the SBOM would report them as unknown."""
+    bad = []
+    for comp in [sbom["metadata"]["component"], *sbom["components"]]:
+        lic = comp.get("licenses") or []
+        if not lic or any("expression" not in entry for entry in lic):
+            shown = lic[0]["license"].get("name", "") if lic and "license" in lic[0] else ""
+            bad.append(f"{comp['name']} {comp.get('version', '')}".strip() + f": {shown or 'none'}")
+    return bad
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="CycloneDX SBOM of the runtime dependencies")
     ap.add_argument("-o", "--output", type=Path, help="the JSON file (default: standard output)")
@@ -202,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
         "--allow-missing", action="store_true", help="write it even if a dependency is missing"
     )
     ap.add_argument("--package", type=Path, help="add the native parts of this release package")
+    ap.add_argument(
+        "--strict", action="store_true", help="exit 1 when a licence is not an SPDX expression"
+    )
     args = ap.parse_args(argv)
     native = None
     if args.package:
@@ -215,6 +244,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"gen_sbom: {m} is required but not installed", file=sys.stderr)
     if missing and not args.allow_missing:
         return 1
+    bad = not_spdx(sbom) if args.strict else []
+    for line in bad:
+        print(f"gen_sbom: no SPDX licence expression: {line}", file=sys.stderr)
     text = json.dumps(sbom, indent=2, ensure_ascii=False) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -222,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {args.output} ({len(sbom['components'])} components)")
     else:
         sys.stdout.write(text)
-    return 0
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

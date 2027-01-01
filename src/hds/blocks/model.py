@@ -34,6 +34,7 @@ from hds.blocks.problems import (
     _picture_problems,
     _requirement_problems,
     _subsystem_problems,
+    _touching_blocks,
     _unknown_names,
 )
 from hds.blocks.structure import _Structure
@@ -461,6 +462,7 @@ class Diagram(_Structure):
                 *_interface_problems(self),
                 *_library_problems(self, library),
                 *_open_points(self),
+                *_touching_blocks(self),
                 *_unknown_names(self),
             )
             after = (*_requirement_problems(self, requirements), *_field_problems(self))

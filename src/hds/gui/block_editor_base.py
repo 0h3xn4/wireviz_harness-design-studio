@@ -220,13 +220,77 @@ def library_names(config: Path) -> DeviceNames:
     return DeviceNames((d.name for d in devices(lib)), unreadable)
 
 
+def write_plan(
+    editor: EditorBase, plan: project_rename.Plan, again: bool, back: bool, tie: bool = False
+) -> None:
+    """Write the sidecars of a rename (R43), or of a Tie by id (`tie`, R54): `again` after an
+    Undo, `back` the Undo itself. A file that changed since is left as it is, and the person is
+    told (the status bar; a message box for the files left)."""
+    try:
+        if back:
+            done, left = project_rename.undo(plan)
+        elif again:
+            done, left = project_rename.redo(plan)
+        else:
+            done, left = project_rename.apply(plan), []
+    except OSError as exc:
+        where = Path(getattr(exc, "path", None) or exc.filename or editor.folder)
+        editor.show_message(S.CARRY_FAILED.format(error=disk_message(exc, where)))
+        return
+    names = [p.name for p in done]
+    if names and tie:
+        editor.show_message(
+            S.BLK_TIE_UNDONE.format(files=files_text(names))
+            if back
+            else S.BLK_TIE_DONE.format(n=len(names), files=files_text(names))
+        )
+    elif names:
+        old = plan.changes[0].old
+        editor.show_message(
+            S.CARRY_UNDONE.format(files=files_text(names), old=old)
+            if back
+            else S.CARRY_DONE.format(files=files_text(names))
+        )
+    if left:
+        text = S.BLK_TIE_FILES_LEFT if tie else S.CARRY_LEFT
+        editor.warn_files(text.format(files=files_text([p.name for p in left])))
+    editor.read_harnesses(force=True)
+    changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
+    if changes:
+        editor.sidecars_written.emit(changes)
+
+
+def write_waiting(editor: EditorBase) -> None:
+    """The diagram was written (or did not change): the sidecars of the steps done or undone
+    since are written now, in the order of the steps (V645-E-01: they were written before the
+    save, which another program's change could refuse)."""
+    waiting, editor.files_waiting = editor.files_waiting, []
+    wrote = [step.write_files() for step in dict.fromkeys(waiting)]
+    if any(wrote):  # the status compares the sidecars as they are now
+        _drawn(editor, editor.diagram, list(editor.canvas.selected))
+
+
+def drop_waiting(editor: EditorBase) -> list[str]:
+    """The diagram of the editor is dropped unwritten (read again from the file): the sidecars
+    of its waiting steps are not written either; the names of those files."""
+    waiting, editor.files_waiting = editor.files_waiting, []
+    steps = [s for s in dict.fromkeys(waiting) if s.want != s.carried and s.files is not None]
+    return sorted({name for s in steps if s.files is not None for name in s.files.files})
+
+
 class DiagramStep(QUndoCommand):
     """One change of the diagram: the window shows `before` on undo and `after` on redo.
 
     The step keeps the selection too (UX-CANVAS-07): Undo selects again what was selected when
     the change was made (after Undo of a delete: the items that came back), Redo what was
     selected when the step was undone; both bring those items into view when they are out of
-    it. The first redo (the push) selects `selected` (None: what is still there)."""
+    it. The first redo (the push) selects `selected` (None: what is still there).
+
+    The sidecars that follow the step (`files`, R43) are written only after the diagram: the
+    step waits in `files_waiting` until the editor wrote it (`write_waiting`), so that a save
+    that is refused leaves every harness file as it was (V645-E-01)."""
+
+    tie = False  # the sidecars are those of a Tie by id (R54)
 
     def __init__(
         self,
@@ -240,24 +304,49 @@ class DiagramStep(QUndoCommand):
         self.editor, self.before, self.after = window, before, after
         self.selected: list[str] | None = None
         self.selected_before = list(window.canvas.selected)
-        # the sidecars that follow a rename (R43): written with the step, written back on Undo
         self.files = files
+        self.want = False  # the sidecars should hold the change (the step is done)
+        self.carried = False  # the sidecars on the disk hold it
+        self._applied = False  # written once: a later write is a redo of the plan
         self._pushed = False
 
-    def redo(self) -> None:
+    def write_files(self) -> bool:
+        """Write the sidecars to what the step wants, when they do not hold it yet (True)."""
+        if self.files is None or self.want == self.carried:
+            return False
+        write_plan(self.editor, self.files, self._applied, not self.want, self.tie)
+        self._applied = True
+        self.carried = self.want
+        return True
+
+    def _wait(self, want: bool) -> None:
         if self.files is not None:
-            self.editor.carry_files(self.files, again=self._pushed)
-        self.editor._show(self.after, self.selected)
+            self.want = want
+            self.editor.files_waiting.append(self)
+
+    def redo(self) -> None:
+        self._wait(True)
+        _drawn(self.editor, self.after, self.selected)
         if self._pushed:
             self.editor.canvas.reveal(self.editor.canvas.selected)
         self._pushed = True
 
     def undo(self) -> None:
-        if self.files is not None:
-            self.editor.carry_files(self.files, back=True)
+        self._wait(False)
         self.selected = list(self.editor.canvas.selected)
-        self.editor._show(self.before, self.selected_before)
+        _drawn(self.editor, self.before, self.selected_before)
         self.editor.canvas.reveal(self.editor.canvas.selected)
+
+
+def _drawn(editor: EditorBase, diagram: Diagram, selected: list[str] | None) -> None:
+    """Show `diagram` in the editor. A drawing that fails still leaves the diagram in the
+    editor, so that the save that follows the step writes it (VAL3-13: an error of the drawing
+    inside an undo step stopped the save, and the change was lost without a word)."""
+    try:
+        editor._show(diagram, selected)
+    except Exception as exc:  # noqa: BLE001 (any error of the drawing: the data goes first)
+        editor.diagram = diagram
+        editor.show_message(S.BLK_DRAW_FAILED.format(error=f"{type(exc).__name__}: {exc}"))
 
 
 class TieStep(DiagramStep):
@@ -266,19 +355,7 @@ class TieStep(DiagramStep):
     left them, each only while it holds what the step left (a sidecar saved since is left as
     it is, and a message box says so)."""
 
-    def redo(self) -> None:
-        if self.files is not None:
-            self.editor.tie_files(self.files, again=self._pushed)
-        files, self.files = self.files, None
-        super().redo()
-        self.files = files
-
-    def undo(self) -> None:
-        if self.files is not None:
-            self.editor.tie_files(self.files, back=True)
-        files, self.files = self.files, None
-        super().undo()
-        self.files = files
+    tie = True
 
 
 class PortStep(DiagramStep):
@@ -473,6 +550,7 @@ class EditorBase(QWidget):
     _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
     _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
     _carrying: bool  # the question of a rename is open (R43)
+    files_waiting: list[DiagramStep]  # steps whose sidecars wait for the save (V645-E-01)
     # a run of arrow keys (R86): its undo step (None: no run), the stack index after it, how
     # far it moved in all, the first press being pushed (not written yet) and the pause timer
     _nudge_step: DiagramStep | None
@@ -1058,65 +1136,6 @@ class EditorBase(QWidget):
         """True when the person changes the sidecars that name `old` too, False for *Only
         here*, None for *Cancel* (Esc): the change is taken back (HF7-10)."""
         return ask_carry(self, plan, old, new, why)
-
-    def carry_files(
-        self, plan: project_rename.Plan, again: bool = False, back: bool = False
-    ) -> None:
-        """Write the sidecars of a rename (`again`: after an Undo; `back`: the Undo itself).
-        A file that changed since is left as it is; the status bar says so."""
-        try:
-            if back:
-                done, left = project_rename.undo(plan)
-            elif again:
-                done, left = project_rename.redo(plan)
-            else:
-                done, left = project_rename.apply(plan), []
-        except OSError as exc:
-            where = Path(getattr(exc, "path", None) or exc.filename or self.folder)
-            self.show_message(S.CARRY_FAILED.format(error=disk_message(exc, where)))
-            return
-        names = [p.name for p in done]
-        changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
-        if names:
-            old = plan.changes[0].old
-            self.show_message(
-                S.CARRY_UNDONE.format(files=files_text(names), old=old)
-                if back
-                else S.CARRY_DONE.format(files=files_text(names))
-            )
-        if left:
-            self.warn_files(S.CARRY_LEFT.format(files=files_text([p.name for p in left])))
-        self.read_harnesses(force=True)
-        if changes:
-            self.sidecars_written.emit(changes)
-
-    def tie_files(self, plan: project_rename.Plan, again: bool = False, back: bool = False) -> None:
-        """Write the sidecars of a Tie by id (`again`: after an Undo; `back`: the Undo itself).
-        A sidecar that changed since is left as it is, and a message box says so."""
-        try:
-            if back:
-                done, left = project_rename.undo(plan)
-            elif again:
-                done, left = project_rename.redo(plan)
-            else:
-                done, left = project_rename.apply(plan), []
-        except OSError as exc:
-            where = Path(getattr(exc, "path", None) or exc.filename or self.folder)
-            self.show_message(S.CARRY_FAILED.format(error=disk_message(exc, where)))
-            return
-        names = [p.name for p in done]
-        if names:
-            self.show_message(
-                S.BLK_TIE_UNDONE.format(files=files_text(names))
-                if back
-                else S.BLK_TIE_DONE.format(n=len(names), files=files_text(names))
-            )
-        if left:
-            self.warn_files(S.BLK_TIE_FILES_LEFT.format(files=files_text([p.name for p in left])))
-        self.read_harnesses(force=True)
-        changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
-        if changes:
-            self.sidecars_written.emit(changes)
 
     def _lines_wanted(self) -> str:
         return RIGHT_ANGLE if self.actions_["right_angle"].isChecked() else STRAIGHT

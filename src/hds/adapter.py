@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, fields
 from difflib import get_close_matches
 from functools import cached_property
@@ -139,6 +139,41 @@ def tool_format_error(path: Path, text: str, data: object = None) -> ToolFormatE
 def pin_key(pin: object) -> str:
     """A pin or wire number as text: 1 and "1" are the same pin."""
     return str(pin)
+
+
+def normal_designator(name: str, taken: Callable[[str], bool]) -> str:
+    """The name of a part that WireViz made from a template (`__F_1` for the first `F.`) in the
+    normal form: the template and the instance number, `F1`, or `F1-1` when the template ends
+    with a digit (`F1` and 1 would give `F11`, a name like F11). When that name is `taken`, the
+    instance number with a separator (`S-1` next to an `S1` of the file), then `S-1-2` and on:
+    never a name that only looks like another (AUD-51). Other names stay."""
+    if not (name.startswith("__") and "_" in name[2:]):
+        return name
+    template, number = name[2:].rsplit("_", 1)
+    first = f"{template}-{number}" if template[-1:].isdigit() else f"{template}{number}"
+    candidates = [first, f"{template}-{number}"]
+    for new in candidates:
+        if not taken(new):
+            return new
+    n = 2
+    while taken(f"{template}-{number}-{n}"):
+        n += 1
+    return f"{template}-{number}-{n}"
+
+
+def template_names(harness: Harness) -> dict[str, str]:
+    """The connectors that WireViz made from a template (`__F_1`) -> their normal name (`F1`),
+    as the writer, the Workbench and `hds.verify_icd.normal_names` give them (VAL3-14)."""
+    given: set[str] = set()
+    out: dict[str, str] = {}
+    for name in harness.connectors:
+        new = normal_designator(
+            name, lambda n: n in harness.connectors or n in harness.cables or n in given
+        )
+        given.add(new)
+        if new != name:
+            out[name] = new
+    return out
 
 
 def parse_harness(data: dict[str, Any] | str | Path, base_dir: Path | None = None) -> Harness:

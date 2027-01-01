@@ -211,6 +211,7 @@ class MainWindow(WindowActions):
         self.store.types = lambda: self.types  # the pigtail colour codes of new wires (R94)
         # why config/types.json cannot be read (UPG-09): the edits that name things from it wait
         self.types_problem: str | None = None
+        self.config_problem: str | None = None
         self.session_ending = False  # True while the questions of a session end are up (UPG-16)
         self.store.types_problem = self._types_problem_now
         self.roles = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
