@@ -1,0 +1,39 @@
+name: verify645-win
+# THROWAWAY (audit "Confirm all fixes in HDS 6.45.0", 2027-01-01), never merged: the PUBLISHED
+# Windows setups of 6.43.1 and 6.45.0, an update over an old install, the old project in the new
+# version, the E2E command-line repros on the installed program, uninstall. Findings only.
+on:
+  push:
+    branches: [claude/project-thread-p3ipfg]
+    paths: [".github/verify645-win/**", ".github/workflows/verify645-win.yml"]
+permissions:
+  contents: read
+jobs:
+  win:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: "3.13"
+      - name: Download the published setups and check them
+        shell: pwsh
+        run: |
+          foreach ($v in "6.43.1", "6.45.0") {
+            gh release download "v$v" -R $env:GITHUB_REPOSITORY -D "C:\rel\$v" -p "harness-design-studio-$v-windows-x86_64-setup.exe" -p SHA256SUMS
+            Push-Location "C:\rel\$v"
+            foreach ($line in Get-Content SHA256SUMS) { $h, $n = $line -split '\s+', 2; if (Test-Path $n) { if ((Get-FileHash $n -Algorithm SHA256).Hash.ToLower() -ne $h) { throw "checksum $n" } else { "OK $n" } } }
+            Pop-Location
+          }
+      - name: Update, old project, repros, uninstall
+        shell: powershell
+        run: |
+          & "$env:GITHUB_WORKSPACE\.github\verify645-win\steps.ps1" -Rel "C:\rel" -Work "$env:RUNNER_TEMP\v645" -Py "${{ steps.py.outputs.python-path }}"
