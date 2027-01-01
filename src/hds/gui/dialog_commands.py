@@ -108,8 +108,7 @@ class DialogCommands(EditCommands):
 
         self.commit_edits()  # compare what the person sees
         if path is None:
-            start = self.store.path.parent if self.store.path is not None else None
-            path = ask_compare_file(self, start)
+            path = ask_compare_file(self, self.store.path.parent if self.store.path else None)
             if path is None:
                 return None
 

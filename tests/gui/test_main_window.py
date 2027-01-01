@@ -80,6 +80,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Project report…",
             "Retest list…",
             "Changes in the project since…",
+            "Compare with file…",
             "Quit",
         ],
         "Edit": [

@@ -189,6 +189,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Project report…** | `drc --project DIR --export FILE.ods`, `wires --project DIR --export FILE.ods`, `wires --project DIR --trace FILE` and `blocks verify DIR`, in one spreadsheet file with a sheet *Report* first. |
 | **File > Retest list…** | `plan FILE --retest` (the tests to repeat after a change; **Choose…** for another plan is `plan FILE --retest --plan PLAN`) |
 | **File > Changes in the project since…** | `diff --project DIR --rev REV` (the harnesses, the block diagram and the change register rows added since a Git tag); **Export…** is `diff --project DIR --rev REV --export FILE` |
+| **File > Compare with file…** | `diff OLD NEW` (the open harness, with its unsaved changes, as OLD; **Copy** gives the report of the command) |
 | **File > Quit** | No command: a command stops when it is done. |
 | **Edit > Undo** | No command: the command line does not edit a harness. |
 | **Edit > Redo** | No command: the command line does not edit a harness. |
