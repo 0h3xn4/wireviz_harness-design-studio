@@ -38,14 +38,16 @@ import contextvars
 import os
 import threading
 from collections.abc import Callable, Iterator, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from hds.export import (
+    DEFAULT_FORMATS,
     KEPT_PLAN_NO_OVERVIEW,
     OVERVIEW_SUFFIX,
+    RENDER_FORMATS,
     ExportResult,
     export_harness,
     names_overview,
@@ -80,6 +82,13 @@ DOT_RETRY_HARNESSES = 2
 #: threads run meanwhile; measured 2027-01-01 (30 harnesses, 4 cores): 1 thread 30.8 s, 2 threads
 #: 20.4 s, 3 threads 17.8 s. More threads gain little and hold more harnesses in memory.
 EXPORT_THREADS = 3
+#: the ends of the files that WireViz writes in an export (`.svg`, `.png`, `.html`, `.bom.tsv`)
+RENDER_SUFFIXES = tuple(RENDER_FORMATS[f] for f in DEFAULT_FORMATS)
+#: the line of a harness that an export did not start because it was stopped (V645-S-06)
+STOPPED_LINE = "not exported, stopped before its turn"
+#: how long the caller of `export_items` waits at a time for the next harness: a Ctrl+C is
+#: handled between two waits also on Windows, where a wait without a limit takes none
+WAIT_STEP = 0.25
 
 
 def export_threads() -> int:
@@ -174,12 +183,13 @@ class ItemDone:
     rules: dict[str, int] | None = None  # the counts of a skipped harness, when they were run
     release: Any = None  # the release check of a skipped harness, when it was run
     unnamed_overview: str = ""
+    stopped: bool = False  # not started: the export was stopped before its turn (V645-S-06)
 
     @property
     def failed(self) -> bool:
         """True when the harness could not be read or exported, the export refused to replace a
         changed output, a step failed or the plan check failed."""
-        if self.skipped:
+        if self.skipped or self.stopped:
             return False
         return self.error is not None or self.result is None or not self.result.ok
 
@@ -200,6 +210,8 @@ class ItemDone:
         open errors`, `W104.yml: wrote 7 files; plan kept as people filled it in (2 written test
         results)` ... (one line, the file name first)."""
         name = self.item.file
+        if self.stopped:
+            return f"{name}: {STOPPED_LINE}"
         if self.error is not None:
             return f"{name}: {self.error}"
         if self.skipped:
@@ -324,6 +336,7 @@ class ProjectListing:
         wrote = [d for d in done if d.result is not None and d.result.ok]
         skipped = [d for d in done if d.skipped]
         failed = [d.item.file for d in done if d.failed]
+        stopped = [d.item.file for d in done if d.stopped]
         not_run = [i.file for i in self.items if all(d.item.file != i.file for d in done)]
         not_run = [f for f in not_run if f not in unsaved]
         n = len(self.items)
@@ -332,6 +345,8 @@ class ProjectListing:
             parts.append(f"{len(skipped)} current, skipped")
         if failed:
             parts.append(f"{len(failed)} failed{listed(failed)}")
+        if stopped:
+            parts.append(f"{len(stopped)} not exported, stopped{listed(stopped)}")
         if unsaved:
             parts.append(f"{len(unsaved)} not exported, unsaved changes{listed(unsaved)}")
         if not_run:
@@ -604,6 +619,33 @@ class Exported:
     retry: bool
 
 
+def _wireviz_names(stem: str) -> set[str]:
+    """The files that WireViz writes for the harness `stem`, also for a while only (the Graphviz
+    sources `<stem>` and `<stem>.tmp`, the drawing `<stem>.tmp.svg` before it is moved), and the
+    other outputs of an export."""
+    from hds.provenance import OPTIONAL_SUFFIXES
+
+    ends = ("", ".tmp", ".tmp.svg", *RENDER_SUFFIXES, *OPTIONAL_SUFFIXES)
+    return {f"{stem}{end}" for end in ends}
+
+
+def wireviz_clashes(items: Sequence[ProjectItem]) -> dict[int, list[int]]:
+    """For each of `items` whose files clash with those of harnesses before it in the same
+    output folder (`X.yml` draws through `X.tmp.svg`, the drawing of `X.tmp.yml`, V645-S-04):
+    its number and theirs. `export_items` starts such a harness only after those ended."""
+    seen: dict[tuple[str, str], list[int]] = {}
+    found: dict[int, list[int]] = {}
+    for k, item in enumerate(items):
+        folder = os.path.normcase(str(item.out_dir.resolve()))
+        keys = [(folder, name) for name in _wireviz_names(item.stem)]
+        before = sorted({j for key in keys for j in seen.get(key, ())})
+        if before:
+            found[k] = before
+        for key in keys:
+            seen.setdefault(key, []).append(k)
+    return found
+
+
 def export_items(
     items: Sequence[ProjectItem],
     *,
@@ -611,44 +653,68 @@ def export_items(
     started: Callable[[int, ProjectItem], None] | None = None,
     dot_retry: bool = True,
     export: Callable[..., ItemDone] | None = None,
+    stop: threading.Event | None = None,
     **options: Any,
 ) -> Iterator[Exported]:
     """`export(item, **options)` (default `export_item`) of each of `items`, by `threads`
     threads at a time
     (default `export_threads()`), in the order of `items` (SPD-07). Each harness is exported as
-    alone: its files and its messages are the ones of an export one after another. With
+    alone: its files and its messages are the ones of an export one after another. A harness
+    whose files clash with those of one before it (`wireviz_clashes`, V645-S-04) starts after
+    that one ended. With
     `dot_retry`, a stopped drawing is tried once more until `DOT_RETRY_HARNESSES` harnesses
     before it were stopped on both tries (CHKH-02). `started(k, item)` is called from the thread
     that starts the `k`-th harness. The context of the caller (a `folder_run` of the rules) is
-    the one of each thread. Closing the iterator early waits for the harnesses that run."""
+    the one of each thread. Once `stop` is set, no other harness starts: each one left is given
+    as `stopped` (V645-S-06); the ones that run end as they are. The output folders are locked
+    for the whole run (`hds.export.locked_folders`, V645-S-05): ExportBusy on the first
+    `next()` when another export writes into one. Closing the iterator early waits for the
+    harnesses that run."""
+    from hds.export import holding_locks, locked_folders
+
     count = _RetryCount(len(items))
     context = contextvars.copy_context()
+    clashes = wireviz_clashes(items)
+    ended = [threading.Event() for _ in items]
 
     def one(k: int, item: ProjectItem) -> ItemDone:
-        if started is not None:
-            started(k, item)
-        retry: bool | Callable[[], bool] = (lambda: count.ask(k)) if dot_retry else False
         try:
-            call: Callable[..., ItemDone] = export or export_item
-            done = context.copy().run(call, item, dot_retry=retry, **options)
-        except BaseException:
-            count.done(k, ItemDone(item, error="failed"))  # never leaves the others waiting
-            raise
-        count.done(k, done)
-        return done
+            for j in clashes.get(k, ()):
+                ended[j].wait()
+            if stop is not None and stop.is_set():
+                done = ItemDone(item, stopped=True)
+                count.done(k, done)
+                return done
+            if started is not None:
+                started(k, item)
+            retry: bool | Callable[[], bool] = (lambda: count.ask(k)) if dot_retry else False
+            try:
+                call: Callable[..., ItemDone] = export or export_item
+                done = context.copy().run(call, item, dot_retry=retry, **options)
+            except BaseException:
+                count.done(k, ItemDone(item, error="failed"))  # never leaves the others waiting
+                raise
+            count.done(k, done)
+            return done
+        finally:
+            ended[k].set()
 
     n = max(1, threads if threads is not None else export_threads())
-    with ThreadPoolExecutor(n, thread_name_prefix="hds-export") as pool:
-        futures: list[Future[ItemDone]] = [
-            pool.submit(one, k, item) for k, item in enumerate(items)
-        ]
-        try:
-            for k, future in enumerate(futures):
-                done = future.result()
-                yield Exported(done, dot_retry and count.tried_again(k))
-        finally:
-            for future in futures:
-                future.cancel()
+    with locked_folders(*{i.out_dir for i in items if i.readable}) as held:
+        holding_locks(context, held)
+        with ThreadPoolExecutor(n, thread_name_prefix="hds-export") as pool:
+            futures: list[Future[ItemDone]] = [
+                pool.submit(one, k, item) for k, item in enumerate(items)
+            ]
+            try:
+                for k, future in enumerate(futures):
+                    while not future.done():  # a Ctrl+C is handled between two waits
+                        wait([future], timeout=WAIT_STEP)
+                    done = future.result()
+                    yield Exported(done, dot_retry and count.tried_again(k))
+            finally:
+                for future in futures:
+                    future.cancel()
 
 
 __all__ = [
@@ -656,6 +722,7 @@ __all__ = [
     "CURRENT",
     "DOT_RETRY_HARNESSES",
     "EXPORT_THREADS",
+    "STOPPED_LINE",
     "FAILED",
     "KEPT_PLAN_NO_OVERVIEW",
     "MISSING",
@@ -677,4 +744,5 @@ __all__ = [
     "harness_files",
     "list_project",
     "names_overview",
+    "wireviz_clashes",
 ]

@@ -1757,6 +1757,16 @@ PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
 PEXP_CANCELLED: Final = "Nothing was exported."
+# Stop in Export project (V645-S-06)
+PEXP_STOP: Final = "Stop"
+PEXP_STOP_HELP: Final = (
+    "Stop the export: the harnesses that are being exported are finished, no other is started. "
+    "Closing the window stops it too."
+)
+PEXP_STOPPING_BUTTON: Final = "Stopping…"
+PEXP_STOPPING: Final = (
+    "Stopping: the harnesses that are being exported are finished, no other is started."
+)
 # outputs changed by hand and filled-in plans are never replaced without a word (HF3-04, HF4-01)
 PEXP_REPLACE_TITLE: Final = "Replace changed outputs?"
 PEXP_REPLACE_TEXT: Final = (
