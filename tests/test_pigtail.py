@@ -149,8 +149,8 @@ def test_a_project_adds_changes_hides_and_renames_codes() -> None:
     )
     own = types.colour_code("EX-4")
     assert own is not None and own.colours == ("BK", "BN", "RD", "WHBK") and not own.shipped
-    assert types.offered_colour_codes() == ("EX-4",)
-    assert types.offered_colour_codes(["MIL-STD-681"]) == ("MIL-STD-681", "EX-4")
+    assert types.offered_colour_codes() == ("MIL-DTL-83513/3", "EX-4")  # the hidden one is not
+    assert types.offered_colour_codes(["MIL-STD-681"]) == ("MIL-STD-681", "MIL-DTL-83513/3", "EX-4")
     assert own_entries(types) == {
         "colour_codes": {
             "MIL-STD-681": {"hidden": True},
@@ -313,7 +313,7 @@ def test_an_unknown_code_and_a_pin_without_a_number_are_reported(harness: Path) 
     hits = drc_hits(harness, "pigtail-colour")
     assert hits == [
         "J1: the pigtail colour code MIL-STD-68 is not a code of the project (config/types.json "
-        "colour_codes: MIL-STD-681); its wires are not checked"
+        "colour_codes: MIL-STD-681 and MIL-DTL-83513/3); its wires are not checked"
     ]
     assert skips(harness, "pigtail-colour") == [
         "The colour of the wire on P3:A was not checked against the pigtail colour code "
@@ -380,7 +380,12 @@ def test_the_types_command_lists_adds_and_sets_codes(
 ) -> None:
     folder = str(harness.parent)
     assert main(["types", "list", folder]) == 0
-    assert "MIL-STD-681: MIL-STD-681 (micro-D pigtail); 100 pins" in capsys.readouterr().out
+    listed_text = capsys.readouterr().out
+    table_i = "MIL-STD-681: MIL-STD-681 Table I order, as printed by Glenair (no repeat); 100 pins"
+    assert table_i in listed_text
+    assert "MIL-DTL-83513/3: MIL-DTL-83513/3 note 5 (cavity number minus 1, repeats every 10)" in (
+        listed_text
+    )
     assert main(["types", "add", "colour_codes", "EX-3", folder, "--colours", "BK BN RD",
                  "--source", "EXAMPLE"]) == 0  # fmt: skip
     assert main(["types", "code", "EX-3", "BK, BN, WHRD", folder]) == 0
@@ -389,5 +394,5 @@ def test_the_types_command_lists_adds_and_sets_codes(
     capsys.readouterr()
     assert main(["types", "list", folder, "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)
-    assert [c["key"] for c in listed["colour_codes"]] == ["MIL-STD-681", "EX-3"]
+    assert [c["key"] for c in listed["colour_codes"]] == ["MIL-STD-681", "MIL-DTL-83513/3", "EX-3"]
     assert listed["own"]["colour_codes"]["EX-3"]["colours"] == ["BK", "BN", "WHRD"]

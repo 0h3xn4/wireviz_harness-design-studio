@@ -348,7 +348,7 @@ The profile adds one family to `families` of `parts.json` (see [Contact ratings 
 
 | File | Key | Value | Requirement ID | Source in the standard |
 | --- | --- | --- | --- | --- |
-| `parts.json` | `families.Micro-D (MIL-DTL-83513)` | `match` `["M83513/*"]`, `ratings` `contact_current_a`: 3 | Glenair, Inc., *Micro-D Performance Specifications* (*High Performance Micro-D Connectors and Cables*), page A-12, Rev. 12.07.20, 3.1.5 Current rating | 3.0 A per contact, continuous duty from -55 °C to +150 °C, tested to EIA-364-70 |
+| `parts.json` | `families.Micro-D (MIL-DTL-83513)` | `match` `["M83513/*"]`, `ratings` `contact_current_a`: 3 | Glenair, Inc., Micro-D Performance Specifications (High Performance Micro-D Connectors and Cables), page A-12, Rev. 12.07.20, 3.1.5 Current rating; not a value of MIL-DTL-83513H, which gives no contact current rating | 3.0 A per contact, continuous duty from -55 °C to +150 °C, tested to EIA-364-70 |
 
 The 3 A is a maker's rating, not a value of the specification: MIL-DTL-83513H w/Amendment 2 and its sheets /1J and /3K give no current rating for a contact (only a 2.5 A test current for the contact resistance, Table III). The source written into `_sources` of `parts.json` says so. A team that buys from another maker checks that maker's rating and changes the value.
 
