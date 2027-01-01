@@ -123,7 +123,7 @@ def last_revision(metadata: Any) -> str | None:
     return f"{key}, {date}" if _given(date) else str(key)
 
 
-def _logo(folder: Path, company: Any) -> tuple[Image.Image | None, list[str]]:
+def company_logo(folder: Path, company: Any) -> tuple[Image.Image | None, list[str]]:
     """The first picture of `metadata.company` that Pillow can read, as RGB on white, and the
     warnings on the ones it cannot (an SVG picture, a missing file)."""
     from hds.adapter import company_logos, logo_path
@@ -189,7 +189,7 @@ def title_frame(view: HarnessView, yml: Path | None = None) -> tuple[TitleFrame,
     cells.append(("Git revision", revision or "not in Git"))
     title = metadata.get("title")
     folder = yml.parent if yml is not None else Path.cwd()
-    logo, warnings = _logo(folder, metadata.get("company"))
+    logo, warnings = company_logo(folder, metadata.get("company"))
     frame = TitleFrame(
         title=str(title) if _given(title) else TO_FILL,
         cells=tuple(cells),
@@ -581,6 +581,7 @@ __all__ = [
     "Placement",
     "SheetLayout",
     "TitleFrame",
+    "company_logo",
     "drawing_revision",
     "drawing_kept",
     "drawing_size",

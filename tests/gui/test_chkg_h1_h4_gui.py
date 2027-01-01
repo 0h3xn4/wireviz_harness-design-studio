@@ -25,6 +25,7 @@ from hds.gui import strings as S
 from hds.gui.go_to import PART
 from hds.gui.main_window import MainWindow
 from hds.gui.signal_rename_dialog import SignalRenameDialog, plan_lines
+from hds.gui.window_header import WindowHeader
 from hds.signal_rename import plan_rename
 
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
@@ -151,7 +152,9 @@ def test_folder_outcome_and_list_follow_a_frameless_box_and_the_folder_comes_fir
     dialog = _dialog(window)
     for line in (dialog.folder_label, dialog.outcome, dialog.places):
         box = _before(dialog, line)
-        assert box is not None and type(box) is QWidget  # a plain box: UIA group (P-W5)
+        # a plain box: UIA group (P-W5); the window header (VIS10-04) is a plain QWidget to Qt's
+        # accessibility too (no accessible interface of its own)
+        assert box is not None and type(box) in (QWidget, WindowHeader)
     assert _next_stop(dialog.folder_label) is dialog.old  # A11Y-92
     dialog.old.setText("+BAT")
     dialog.new.setText("+28V_BAT")

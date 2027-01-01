@@ -25,6 +25,8 @@ from __future__ import annotations
 
 # the helpers that hds.ods.verify shares (not public names of the package)
 from hds.ods.verify53.base import (
+    A3_LANDSCAPE_MM,
+    A3_PAGE_HEIGHT_MM,
     CHAR_MM,
     CON_HEAD,
     DEVICE_HEAD,
@@ -122,6 +124,8 @@ __all__ = [
     "Node",
     "OVERVIEW_LINE",
     "PAD_MM",
+    "A3_LANDSCAPE_MM",
+    "A3_PAGE_HEIGHT_MM",
     "PAGE_HEIGHT_MM",
     "PORTRAIT_MM",
     "POWER",

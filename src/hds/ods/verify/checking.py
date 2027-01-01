@@ -15,6 +15,7 @@ from xml.etree.ElementTree import Element
 from hds import __version__ as HDS_VERSION
 from hds.adapter import HarnessView, snapshot
 from hds.ods.verify.base import (
+    A3_LANDSCAPE,
     A4_LANDSCAPE,
     BREAK_SHEETS,
     COLOUR_SHEETS,
@@ -298,20 +299,24 @@ def _front_print_rows(t: _Table, want: Expect) -> Iterable[str]:
 def _front_page(
     t: _Table, want: Expect, widths: dict[str, str], pages: dict[str, Element | None]
 ) -> Iterable[str]:
-    """The page of a 5.3 sheet: A4 in its orientation, a fixed scale that fits the scale
-    columns on one page width, and the page breaks before the blocks that do not fit."""
+    """The page of a 5.3 sheet: A4 in its orientation (the harness sheet: A3 landscape,
+    VIS10-20), a fixed scale that fits the scale columns on one page width, and the page breaks
+    before the blocks that do not fit."""
     sheet = want.name
     page = pages.get(t.style)
     if page is None:
         yield f"{sheet}: has no page layout"
         return
-    a4 = A4_LANDSCAPE if want.landscape else ("210mm", "297mm", "portrait")
+    if want.paper == "A3":
+        need_page = A3_LANDSCAPE
+    else:
+        need_page = A4_LANDSCAPE if want.landscape else ("210mm", "297mm", "portrait")
     got_page = tuple(
         page.get(_q(*a), "")
         for a in (("fo", "page-width"), ("fo", "page-height"), ("style", "print-orientation"))
     )
-    if got_page != a4:
-        yield f"{sheet}: the page is {' '.join(got_page)}, not A4 {a4[2]}"
+    if got_page != need_page:
+        yield f"{sheet}: the page is {' '.join(got_page)}, not {want.paper} {need_page[2]}"
     if page.get(_q("style", "scale-to-pages")) is not None:
         yield f"{sheet}: is fitted to pages; the plan prints at a fixed scale"
     mm: list[float] = []

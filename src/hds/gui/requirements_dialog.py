@@ -87,9 +87,9 @@ class RequirementsDialog(Dialog):
         self.readable = True
         self.history: list[_Step] = []
         self.future: list[_Step] = []
-        text = note_label(S.REQS_TEXT)
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
-        self.box.addWidget(text)
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        head = self.add_header(S.REQS_TEXT, S.REQS_MORE)
+        head.setMinimumWidth(head.line.fontMetrics().averageCharWidth() * 70)
         self.file_label = note_label()
         self.box.addWidget(self.file_label)
         self.table = CellTable(

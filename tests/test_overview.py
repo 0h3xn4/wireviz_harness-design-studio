@@ -33,7 +33,7 @@ from hds.overview_pdf import (
     CLASS_COLOURS,
     colour_of,
     overview_drawing,
-    overview_heading,
+    overview_frame,
     overview_pages,
     write_overview_pdf,
 )
@@ -250,17 +250,25 @@ def test_the_pdf_is_the_same_for_the_same_harness(tmp_path: Path) -> None:
     assert a == b and title.startswith("Connection overview")
 
 
-def test_the_title_line_names_harness_revision_git_and_date(tmp_path: Path) -> None:
+def test_the_title_frame_names_harness_revision_git_and_date(tmp_path: Path) -> None:
+    """The title frame of the PDF for print, on the overview too (VIS10-21): the title, the
+    harness, its part number, revision, Sub-Version (VIS5-09, D2), Git revision and the date."""
     view = load_harness(FLATSAT / "W201.yml", None, FLATSAT / "config")
-    line = overview_heading(view, DAY, "abc1234")
-    assert line.split("  ·  ") == [
-        "Connection overview",
-        "Harness W201",
-        "Revision A, SV002",  # the latest Sub-Version of its change register (VIS5-09, D2)
-        "Git abc1234",
-        "2026-12-19",
+    frame = overview_frame(view, DAY, "abc1234")
+    assert frame.title.startswith("Connection overview  ·  W201 ")
+    cells = dict(frame.cells)
+    assert [name for name, _ in frame.cells] == [
+        "Harness",
+        "Part number",
+        "Revision",
+        "Sub-Version",
+        "Git revision",
+        "Date",
     ]
-    assert "not in Git" in overview_heading(view, DAY, None)
+    assert cells["Harness"] == "W201" and cells["Git revision"] == "abc1234"
+    assert cells["Sub-Version"].startswith("SV002") and cells["Date"] == "2026-12-19"
+    assert frame.company == "EXAMPLE Flatsat Team" and frame.logo is not None
+    assert dict(overview_frame(view, DAY, None).cells)["Git revision"] == "not in Git"
 
 
 def test_the_overview_pages_go_through_the_one_pdf_writer_of_r91() -> None:

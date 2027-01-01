@@ -94,7 +94,7 @@ class _HarnessSheet:
         self.view, self.name, self.mates, self.cons = view, name, mates, cons
         self.labels: dict[str, str] = {}
         self.overview = overview
-        self.e = Expect(name, landscape=True, heading=(5, 8))
+        self.e = Expect(name, landscape=True, heading=(5, 8), paper="A3")
         self.splices = {c.id for c in view.connectors() if c.is_splice}
         self.wires = sorted(view.wires(), key=_order)
         self.groups = _groups(self.wires, self.splices)

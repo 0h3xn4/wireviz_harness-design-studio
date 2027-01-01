@@ -1476,7 +1476,7 @@ def strip_of(ctype: str) -> float:
     return STRIP_BY_TYPE.get(ctype, STRIP[TYPES[ctype][6]])
 
 
-LOGO = "logo/example-logo.png"  # a neutral placeholder picture, never a real company logo
+LOGO = "logo/example-logo.png"  # an invented placeholder logo, never a real company logo
 METADATA = {
     "company": f'<img src="{LOGO}" height="40" alt="logo"> EXAMPLE Flatsat Team',
     "description": "A harness of the flatsat example project of Harness Design Studio",
@@ -1980,21 +1980,92 @@ def write_workmanship() -> None:
 # ---- the other inputs: what the team got from elsewhere and imported ---------------------------
 
 
+# the letters of the placeholder logo, 5 x 7 cells each ("#" inked): drawn here, so that the
+# picture is the same on every machine (a font drawn by FreeType differs between versions)
+LOGO_GLYPHS = {
+    "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "C": (".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."),
+    "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+    "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+    "G": (".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".####"),
+    "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+    "M": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
+    "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
+    "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+    "X": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
+    " ": (".....",) * 7,
+}
+LOGO_SIZE = (576, 160)  # pixels; the HTML page shows it 40 high (height="40"), the PDF sharp
+# the palette (2 bits a pixel): paper, a light grey, the slate of the words, a muted blue
+LOGO_PALETTE = ((255, 255, 255), (214, 218, 225), (52, 62, 80), (46, 110, 170))
+
+
+def _logo_pixels() -> list[list[int]]:
+    """The placeholder logo as palette indexes, row by row: on the left an invented mark (the
+    face of a round connector: a ring with a key gap at the top and three pins), on the right
+    the words EXAMPLE and PLACEHOLDER LOGO. It reads as a logo on the title frame of a PDF and
+    says that it is none (visual audit 10, VIS10-25: the grey box looked like a picture that
+    failed to load). Never a real company logo."""
+    import math
+
+    w, h = LOGO_SIZE
+    px = [[0] * w for _ in range(h)]
+    cx, cy, outer, inner = 80.0, 80.0, 62.0, 48.0
+    pins = [
+        (cx + 24 * math.cos(a), cy + 24 * math.sin(a))
+        for a in (-math.pi / 2, math.pi / 6, 5 * math.pi / 6)
+    ]
+    for y in range(h):
+        for x in range(w // 4):
+            # four samples a pixel: the colour of the most of them (no shade in between)
+            votes = [0, 0, 0, 0]
+            for sy in (0.25, 0.75):
+                for sx in (0.25, 0.75):
+                    fx, fy = x + sx, y + sy
+                    r = math.hypot(fx - cx, fy - cy)
+                    gap = abs(fx - cx) < 9 and fy < cy  # the key at the top of the ring
+                    if inner <= r <= outer and not gap:
+                        votes[2] += 1
+                    elif any(math.hypot(fx - a, fy - b) <= 10 for a, b in pins):
+                        votes[3] += 1
+                    elif r < inner:
+                        votes[1] += 1
+                    else:
+                        votes[0] += 1
+            px[y][x] = max(range(4), key=lambda i: (votes[i], i))
+
+    def words(text: str, left: int, top: int, cell: int, ink: int) -> None:
+        for n, ch in enumerate(text):
+            for row, line in enumerate(LOGO_GLYPHS[ch]):
+                for col, mark in enumerate(line):
+                    if mark != "#":
+                        continue
+                    x0, y0 = left + (n * 6 + col) * cell, top + row * cell
+                    for y in range(y0, y0 + cell):
+                        px[y][x0 : x0 + cell] = [ink] * cell
+
+    words("EXAMPLE", 172, 30, 8, 2)  # 56 pixels high
+    words("PLACEHOLDER LOGO", 172, 102, 4, 3)  # 28 pixels high
+    return px
+
+
 def write_logo() -> None:
-    """A neutral placeholder picture (never a real company logo): Inspector > Logo… A grey box
-    with a dark frame, 160 x 40 pixels, as a PNG: the HTML page shows it in its title block and
-    the PDF for print (`export --pdf`, R91) in its title frame. The PNG is written byte by byte
+    """The placeholder logo (never a real company logo, `_logo_pixels`): Inspector > Logo... The
+    HTML page shows it in its title block and the PDF for print (`export --pdf`, R91) in its
+    title frame. The PNG (a palette of four colours, 2 bits a pixel) is written byte by byte
     with stored (uncompressed) deflate blocks, so every zlib gives the same file."""
     import struct
     import zlib
 
-    w, h = 160, 40
-    fill, edge = b"\xf2\xf2\xf2", b"\x80\x80\x80"
+    w, h = LOGO_SIZE
     rows = bytearray()
-    for y in range(h):
+    for line in _logo_pixels():
         rows += b"\x00"  # no filter
-        for x in range(w):
-            rows += edge if x < 2 or y < 2 or x >= w - 2 or y >= h - 2 else fill
+        for x in range(0, w, 4):
+            a, b, c, d = line[x : x + 4]
+            rows.append(a << 6 | b << 4 | c << 2 | d)
     raw = bytes(rows)
     blocks = bytearray(b"\x78\x01")
     for at in range(0, len(raw), 65535):
@@ -2007,9 +2078,11 @@ def write_logo() -> None:
         crc = zlib.crc32(kind + data) & 0xFFFFFFFF
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
 
+    palette = b"".join(bytes(c) for c in LOGO_PALETTE)
     png = (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 2, 3, 0, 0, 0))
+        + chunk(b"PLTE", palette)
         + chunk(b"IDAT", bytes(blocks))
         + chunk(b"IEND", b"")
     )

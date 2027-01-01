@@ -118,10 +118,9 @@ class DeviceWindow(Dialog):
         # what was typed until it is closed
         self.drafts: list[NewDeviceDialog] = []
         self.kicad_dialog: KicadImportDialog | None = None
-        text = note_label(S.DEVICES_TEXT)
+        head = self.add_header(S.DEVICES_TEXT)  # the one header (VIS10-04)
         # a line of about 70 characters; a width in characters follows the font and the scale
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
-        self.box.addWidget(text)
+        head.setMinimumWidth(head.line.fontMetrics().averageCharWidth() * 70)
         self.folder = _FolderRow(S.LIBRARY_FOLDER)
         self.box.addWidget(self.folder)
         self.device_list = _tree(S.DEVICE_COLUMNS, S.DEVICE_LIST)

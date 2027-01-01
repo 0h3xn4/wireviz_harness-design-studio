@@ -769,8 +769,10 @@ SELECT_TO_DELETE_SHOWN: Final = (
 
 # solder joint
 JOINT_TITLE: Final = "Add solder joint"
-JOINT_TEXT: Final = (
-    "A solder joint joins input wires to output wires at one point. Its pins are IN1, IN2, … "
+# the header line (VIS10-04); the rest is on How this works (F1)
+JOINT_TEXT: Final = "A solder joint joins input wires to output wires at one point."
+JOINT_MORE: Final = (
+    "Its pins are IN1, IN2, … "
     "and OUT (one output) or OUT1, OUT2, … (several outputs). Give 1 to 64 of each, and at least "
     "3 pins in all. The rules and the harness plan take all its pins as one electrical node."
 )
@@ -2435,8 +2437,10 @@ DEVICE_IN_DEVICES: Final = (
 
 # New harness
 NEW_TITLE: Final = "New harness"
-NEW_TEXT: Final = (
-    "Choose the kind of the harness. The kind goes into the sidecar (harness.kind) and chooses "
+# the header line (VIS10-04); the rest is on How this works (F1)
+NEW_TEXT: Final = "Choose the kind of the harness."
+NEW_MORE: Final = (
+    "The kind goes into the sidecar (harness.kind) and chooses "
     "the config files of the kind. You can change it later: click an empty place of the canvas "
     "and use the panel on the right."
 )
@@ -2537,9 +2541,13 @@ IMPORT: Final = "Import"
 NEW_DEVICE_TITLE: Final = "New device"
 EDIT_DEVICE_TITLE: Final = "Edit device {name}"
 SAVE_AS_DEVICE_TITLE: Final = "Save as device"
+# the header line (VIS10-04); the rest is on How this works (F1)
 NEW_DEVICE_TEXT: Final = (
-    "Give the device a name and its connectors. Select a connector to type its pins. Type in "
-    "the empty last row to add a row; clear the first cell of a row to remove it. Ctrl+V pastes "
+    "Give the device a name and its connectors; select a connector to type its pins."
+)
+NEW_DEVICE_MORE: Final = (
+    "Type in the empty last row to add a row; clear the first cell of a row to remove it. "
+    "Ctrl+V pastes "
     'a block from a spreadsheet. An empty cell means "not given". The tables scroll to the '
     "right: the box connector, the part and the ICD of each connector, and the signal, role and "
     "current of each pin."
@@ -2672,10 +2680,14 @@ DEVICE_UPDATED: Final = (
 
 # Design > Parts of the project… (R99)
 PPARTS_TITLE: Final = "Parts of the project"
+# the header line (VIS10-04); the rest is on How this works (F1)
 PPARTS_TEXT: Final = (
-    "The part numbers that the saved harnesses of the project folder use (the open harness as "
-    "it is now), added up from their WireViz bills of materials; the generic parts of the "
-    "materials list come first. Choose a row, pick or type the actual part, then Replace…: "
+    "The part numbers that the saved harnesses of the project folder use, added up from their "
+    "WireViz bills of materials."
+)
+PPARTS_HOW: Final = (
+    "The open harness counts as it is now; the generic parts of the materials list come first. "
+    "Choose a row, pick or type the actual part, then Replace…: "
     "the list of changes per harness comes first, and nothing is written before you say yes."
 )
 PPARTS_TABLE: Final = "Part numbers in use"
@@ -2736,8 +2748,12 @@ PPARTS_NOT_A_PART: Final = (
 
 # Design > Requirements…
 CHG_TITLE: Final = "Change register"
+# the header line of the window (VIS10-04): one sentence; the rest is on How this works (F1)
 CHG_TEXT: Final = (
-    "What changed in this harness, for the cable maker: one row per version, the oldest first. "
+    "What changed in this harness, for the cable maker: one row per version, the oldest first."
+)
+CHG_HEAD: Final = "Change register of {name}"
+CHG_MORE: Final = (
     "The plan prints the rows on its sheet Change_Register and the latest version on its Cover; "
     "the PDF of the drawing shows the latest version. Add change gives a row with the next "
     "version and today's date; type in the empty last row or paste rows from a spreadsheet "
@@ -2866,11 +2882,14 @@ CHG_PATTERN: Final = "New versions: {pattern}."
 # VIS6-12: the version a new row gets comes first, the pattern and where it comes from after it
 CHG_NEXT_VERSION: Final = "A new row gets {version} (then {then}, …)."
 REQS_TITLE: Final = "Requirements"
+# the header line (VIS10-04); the rest is on How this works (F1)
 REQS_TEXT: Final = (
-    "The requirement IDs that the project knows, as your requirement tool lists them. The rule "
-    "req-unknown names an ID in a harness or the block diagram that is not here. Type in the "
-    "empty last row to add one; clear the ID to remove it. Ctrl+V pastes the ID and title "
-    "columns from a spreadsheet. Each change is saved at once; Ctrl+Z takes it back."
+    "The requirement IDs that the project knows, as your requirement tool lists them."
+)
+REQS_MORE: Final = (
+    "The rule req-unknown names an ID in a harness or the block diagram that is not here. "
+    "Type in the empty last row to add one; clear the ID to remove it. Ctrl+V pastes the ID "
+    "and title columns from a spreadsheet. Each change is saved at once; Ctrl+Z takes it back."
 )
 REQS_TABLE: Final = "Requirements of the project"
 REQS_COLUMNS: Final = ("ID", "Title")
@@ -3854,10 +3873,9 @@ BLK_HEAD_PROBLEMS: Final = "{n} with a problem"
 SYS_STATUS_TIP: Final = "Links: {status}"
 BLK_SELECT_LINKS: Final = "Select one or more interfaces first."
 BLK_NEW_TITLE: Final = "New harness from the block diagram"
-BLK_NEW_INTRO: Final = (
-    "A new harness for {ids}: only its end connectors. Wires, cable and pins stay for you to "
-    "build, as for any harness."
-)
+# the header line (VIS10-04); the rest is on How this works (F1)
+BLK_NEW_INTRO: Final = "A new harness for {ids}: only its end connectors."
+BLK_NEW_MORE: Final = "Wires, cable and pins stay for you to build, as for any harness."
 BLK_NEW_KIND: Final = "Harness kind (model)"
 BLK_NEW_END: Final = "End at {block}"
 BLK_NEW_DEVICE: Final = "Connectors of the library device {device}:"
@@ -3877,9 +3895,11 @@ BLK_NEW_CREATE: Final = "Create"
 BLK_NEW_FAILED: Final = "No new harness: {error}"
 # New harnesses… for several links at once (R70)
 BLK_MANY_TITLE: Final = "New harnesses from the block diagram"
-BLK_MANY_INTRO: Final = (
-    "Each ticked link gets its own new harness file in {folder}, with its end connectors from "
-    "the library devices and no wires, as New harness… makes one. A link that a harness of the "
+# the header line (VIS10-04); the rest is on How this works (F1)
+BLK_MANY_INTRO: Final = "Each ticked link gets its own new harness file in {folder}."
+BLK_MANY_MORE: Final = (
+    "It has its end connectors from the library devices and no wires, as New harness… makes "
+    "one. A link that a harness of the "
     "kind builds already starts unticked. No file is overwritten."
 )
 BLK_MANY_MODEL: Final = "For model"
@@ -4191,9 +4211,13 @@ BLK_INSERTED: Final = (
 
 # ---- Types of the project (hds.gui.types_dialog) ---------------------------------------------
 TYPES_TITLE: Final = "Types of the project"
+# the header line (VIS10-04); the rest is on How this works (F1)
 TYPES_NOTE: Final = (
     "The shipped names are defaults: add your own, change their text and colour, hide the ones "
-    "you do not use. Rename and Remove change every file of the project that uses the name (the "
+    "you do not use."
+)
+TYPES_MORE: Final = (
+    "Rename and Remove change every file of the project that uses the name (the "
     "block diagram, the harness sidecars with their kinds, pin terminations and pigtail codes, "
     "the kind folders). The names are kept in "
     "{config}/types.json."
@@ -4624,11 +4648,15 @@ TYPES_PICTURE_THERE: Final = (
 
 # ---- Team standards (Design > Team standards…, hds.gui.standards_dialog) ----
 STD_TITLE: Final = "Team standards"
+# the header line (VIS10-04); the rest is on How this works (F1)
 STD_NOTE: Final = (
-    "A team standard is the config folder of a project saved under a name: the config files, "
-    "the types of the project, the kind folders and the library settings. Start each project "
-    "from it, so that the whole team works alike. Keep the standards folder on a shared drive "
-    "or in a Git working copy of the team."
+    "A team standard is the config folder of a project saved under a name, so that the whole "
+    "team works alike."
+)
+STD_MORE: Final = (
+    "It holds the config files, the types of the project, the kind folders and the library "
+    "settings. Start each project from it. Keep the standards folder on a shared drive or in a "
+    "Git working copy of the team."
 )
 STD_FOLDER: Final = "Standards folder: {folder}"
 STD_FOLDER_TITLE: Final = "Choose the standards folder of the team"
@@ -5316,3 +5344,9 @@ SIGREN_CLOSED_AUTOSAVE: Final = (
     "it has unsaved changes in an autosave copy, which come back when it opens."
 )
 SIGREN_FAILED: Final = "Nothing was renamed: {why}"
+
+# ---- VIS10-04, VIS10-14 (decision D2): the one header of a window (R-VIS10-20 to -29) ----------
+HEAD_HELP: Final = "How this works (F1)"
+# the tooltip and description of How this works when the window gives no text of its own
+HEAD_HELP_TIP: Final = "Opens the part of the user manual about this window."
+ABOUT_HEAD: Final = "Version {version}  ·  WireViz {wireviz}  ·  GPL-3.0-only"

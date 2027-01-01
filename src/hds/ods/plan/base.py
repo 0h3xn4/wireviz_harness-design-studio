@@ -378,12 +378,13 @@ def _not_splices(view: HarnessView) -> list[ConnectorView]:
     )
 
 
-def print_scale(widths: Sequence[float]) -> int:
-    """The largest whole percent, from 10 to 100, at which the columns print one page wide."""
+def print_scale(widths: Sequence[float], room: float = PAGE_WIDTH_MM) -> int:
+    """The largest whole percent, from 10 to 100, at which the columns print one page wide;
+    `room`: the printable width of the page in mm (A4 landscape unless given)."""
     total = sum(widths)
     if total <= 0:
         return 100
-    return min(100, max(10, math.floor(PAGE_WIDTH_MM * 100 / total)))
+    return min(100, max(10, math.floor(room * 100 / total)))
 
 
 def search_formula(c: int, box_row: int = 2, first_row: int = 4) -> str:
@@ -514,12 +515,13 @@ def page_breaks(
     heading: tuple[int, int],
     blocks: Sequence[tuple[int, int]],
     scale: int,
+    height: int = PAGE_HEIGHT_MM,
 ) -> tuple[int, ...]:
     """The rows before which a page starts: the first row of a block (`blocks`: first and last
     row) that does not fit on what is left of the page, unless the page holds nothing yet. A page
-    holds `PAGE_HEIGHT_MM` at `scale` percent, less the heading rows printed at its top; a block
-    longer than a page is split where it falls."""
-    room = Fraction(PAGE_HEIGHT_MM * 100, scale) - sum(heights[heading[0] : heading[1] + 1])
+    holds `height` mm (`PAGE_HEIGHT_MM`, A4 landscape, unless given) at `scale` percent, less the
+    heading rows printed at its top; a block longer than a page is split where it falls."""
+    room = Fraction(height * 100, scale) - sum(heights[heading[0] : heading[1] + 1])
     sizes = {first: sum(heights[first : last + 1], Fraction(0)) for first, last in blocks}
     out: list[int] = []
     used = Fraction(0)

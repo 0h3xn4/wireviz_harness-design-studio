@@ -112,6 +112,8 @@ LEAD_LINE = (
 )
 PORTRAIT_MM, LANDSCAPE_MM = 189, 276  # the printable widths, as the plan states them
 PAGE_HEIGHT_MM = 175
+# the harness sheet prints on A3 landscape (VIS10-20): its printable width and height
+A3_LANDSCAPE_MM, A3_PAGE_HEIGHT_MM = 399, 262
 LINE_MM = Fraction("4.52")
 CHAR_MM = Fraction("1.9")
 PAD_MM = Fraction(2)
@@ -271,6 +273,7 @@ class Expect:
     name: str
     landscape: bool
     cells: Cells = field(default_factory=dict)
+    paper: str = "A4"  # "A4" or "A3" (the harness sheet, landscape, VIS10-20)
     opened: dict[tuple[int, int], str] = field(default_factory=dict)  # `to fill in` -> what
     print_range: str = ""  # without the sheet name: "A2:F40"
     heading: tuple[int, int] | None = None
@@ -302,7 +305,12 @@ class Expect:
         return [(self.name, _a(r, c), w) for (r, c), w in sorted(self.opened.items())]
 
     def page_mm(self) -> int:
+        if self.paper == "A3":
+            return A3_LANDSCAPE_MM
         return LANDSCAPE_MM if self.landscape else PORTRAIT_MM
+
+    def page_height_mm(self) -> int:
+        return A3_PAGE_HEIGHT_MM if self.paper == "A3" else PAGE_HEIGHT_MM
 
     def heights(self, mm: list[float]) -> list[Fraction]:
         """The estimated height of each row in mm at 100 %."""
@@ -326,7 +334,7 @@ class Expect:
         if not self.blocks or self.heading is None:
             return []
         hs = self.heights(mm)
-        room = Fraction(PAGE_HEIGHT_MM * 100, scale) - sum(
+        room = Fraction(self.page_height_mm() * 100, scale) - sum(
             hs[self.heading[0] : self.heading[1] + 1]
         )
         size = {a: sum(hs[a : b + 1], Fraction(0)) for a, b in self.blocks}

@@ -92,7 +92,9 @@ shows 0). All other cells are values, the title in H8 too: no formula stands in 
 that print on every page, where LibreOffice shows 0 for it (VIS4-02).
 
 Print (visual audit 4): the cover is one A4 portrait page wide at 100 % (its title wraps, its
-value column is as wide as its longest value, `cover_widths`); on the harness sheet each column is
+value column is as wide as its longest value, `cover_widths`); the harness sheet prints on A3
+landscape (`HARNESS_PAPER`, visual audit 10 VIS10-20: on A4 it printed at about 5 pt), one page
+wide at a fixed scale; on the harness sheet each column is
 as wide as the longest word of its headings and of its wrapped texts, a colour of the near blocks
 is on one line, and a text with a value to its right wraps (`fit_columns`, `wrap_cells`); column
 A of a `CON_...` sheet is as wide as its longest label. The sheets write the height of each row
@@ -161,7 +163,10 @@ from hds.ods.layout53.base import (
     GROUP_WIDTH,
     HARNESS_HEAD,
     HARNESS_HEADING,
+    HARNESS_HEIGHT_MM,
+    HARNESS_PAPER,
     HARNESS_PREFIX,
+    HARNESS_WIDTH_MM,
     HEAD,
     HEAD_WRAP,
     LAST_UPDATE,
@@ -352,6 +357,9 @@ __all__ = [
     "GROUP_WIDTH",
     "HARNESS_HEAD",
     "HARNESS_HEADING",
+    "HARNESS_HEIGHT_MM",
+    "HARNESS_PAPER",
+    "HARNESS_WIDTH_MM",
     "HARNESS_PREFIX",
     "HEAD",
     "HEAD_WRAP",
