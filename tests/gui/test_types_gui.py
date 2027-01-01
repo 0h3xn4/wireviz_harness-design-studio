@@ -18,6 +18,7 @@ from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import pin_id
 from hds.gui.edit_dialogs import NewHarnessDialog
+from hds.gui.inspector_fields import ADD_TYPE
 from hds.gui.main_window import MainWindow
 from hds.gui.types_dialog import TypesDialog
 from hds.meta import load_meta
@@ -195,6 +196,7 @@ def test_the_inspector_offers_the_terminations_of_the_project(folder: Path, qtbo
         ("crimp", "crimp"),
         ("solder", "solder"),
         (S.TERMINATION_ITEM.format(key="IDC", name="insulation displacement"), "IDC"),
+        (S.ADD_TYPE_ITEM, ADD_TYPE),  # to the Types window (REC-17)
     ]
     box.setCurrentIndex(box.findData("IDC"))
     box.activated.emit(box.currentIndex())

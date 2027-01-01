@@ -2562,11 +2562,6 @@ NEW_CONNECTOR_COLUMNS: Final = (
     "Part number", "Manufacturer", "MPN", "Part ID", "ICD document", "ICD version", "ICD link",
     "Depth (mm)", "Length measured to", "Max mating cycles", "Pin rows", "Pigtail code",
 )  # fmt: skip
-# the Pigtail column of a library device (REC-16)
-DEVICE_PIGTAIL_TIP: Final = (
-    "The pigtail colour code (a name of the project's types, such as MIL-STD-681) of a "
-    "connector that comes with flying leads; each harness that adds the device takes it."
-)
 #: the tooltips of the headers of the connector table (by column)
 NEW_CONNECTOR_TIPS: Final[dict[int, str]] = {
     0: "The name of the connector on the device, such as J1",
@@ -2586,7 +2581,9 @@ NEW_CONNECTOR_TIPS: Final[dict[int, str]] = {
     14: "The point a length is measured to: front or rear",
     15: "The number of matings the connector is made for",
     16: 'The rows of pins on the face, such as "1:5 / 6:9"',
-    17: DEVICE_PIGTAIL_TIP,
+    # the Pigtail column of a library device (REC-16)
+    17: "The pigtail colour code of a connector with flying leads, such as MIL-STD-681 (a code "
+    "of the project's types); each harness that adds the device takes it",
 }
 NEW_PIN_COLUMNS: Final = (
     "Pin", "Signal", "Function", "Direction", "Level", "Role", "Current (A)", "Description",

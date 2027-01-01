@@ -119,6 +119,7 @@ def test_a_new_splice_shows_its_termination(window: MainWindow, tmp_path: Path) 
         S.NOT_SET,
         "crimp splice",
         "solder joint",
+        S.ADD_TYPE_ITEM,  # to the Types window (REC-17)
     ]
     assert box.currentIndex() == 0
     _choose(box, "solder")
