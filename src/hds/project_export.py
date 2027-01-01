@@ -667,7 +667,8 @@ def export_items(
     that starts the `k`-th harness. The context of the caller (a `folder_run` of the rules) is
     the one of each thread. Once `stop` is set, no other harness starts: each one left is given
     as `stopped` (V645-S-06); the ones that run end as they are. The output folders are locked
-    for the whole run (`hds.export.locked_folders`, V645-S-05): ExportBusy on the first
+    for the whole run (`hds.export.locked_folders`, V645-S-05; one that does not exist yet is
+    made first): ExportBusy on the first
     `next()` when another export writes into one. Closing the iterator early waits for the
     harnesses that run."""
     from hds.export import holding_locks, locked_folders
@@ -700,7 +701,13 @@ def export_items(
             ended[k].set()
 
     n = max(1, threads if threads is not None else export_threads())
-    with locked_folders(*{i.out_dir for i in items if i.readable}) as held:
+    folders = {i.out_dir for i in items if i.readable}
+    for folder in folders:  # a new output folder is locked too, before a thread makes it
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass  # the export of each harness names the folder in plain words
+    with locked_folders(*folders) as held:
         holding_locks(context, held)
         with ThreadPoolExecutor(n, thread_name_prefix="hds-export") as pool:
             futures: list[Future[ItemDone]] = [

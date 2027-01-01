@@ -209,7 +209,7 @@ def test_the_project_export_tries_once_more_by_itself(
 
 
 def test_the_project_export_tries_once_only_after_two_harnesses_stopped_twice(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """As `export --project` (CHKH-02): after DOT_RETRY_HARNESSES harnesses whose drawing was
     stopped on both tries, the rest are tried once, so a `dot` that never answers costs one
@@ -242,6 +242,9 @@ def test_the_project_export_tries_once_only_after_two_harnesses_stopped_twice(
 
     class _Item:
         file = "W001.yml"
+        stem = "W001"
+        out_dir = tmp_path  # the run locks it (V645-S-05)
+        readable = True
 
     monkeypatch.setattr(ped, "export_item", export_item)
     job = ped._ExportJob(_Relay(), _Listing(), [_Item()] * 4, force=False)  # type: ignore[arg-type]

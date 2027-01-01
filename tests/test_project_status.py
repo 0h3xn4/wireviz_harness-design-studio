@@ -24,7 +24,14 @@ from hds import provenance as prov
 from hds.adapter import load_harness
 from hds.cli import main
 from hds.drc import release_check, run_drc
-from hds.project_status import COLUMNS, ProjectError, read_status, status_ods, write_status
+from hds.project_status import (
+    COLUMNS,
+    EXPORT_SUFFIXES,
+    ProjectError,
+    read_status,
+    status_ods,
+    write_status,
+)
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
 
@@ -80,11 +87,12 @@ def rows(status: Any) -> dict[str, dict[str, str]]:
 
 
 def export(folder: Path, name: str, out: Path | None = None) -> Path:
-    """A provenance file for `name` with two outputs, as `export` writes it (without WireViz)."""
+    """A provenance file for `name` with the outputs of every export, as `export` writes it
+    (without WireViz; a provenance that lacks one calls it missing, V645-S-05)."""
     out = out or folder
     out.mkdir(parents=True, exist_ok=True)
     view = load_harness(folder / f"{name}.yml", config_dir=folder / "config")
-    made = [out / f"{name}.ods", out / f"{name}.svg"]
+    made = [out / f"{name}{suffix}" for suffix in EXPORT_SUFFIXES]
     for p in made:
         p.write_text(f"output {p.name}\n", encoding="utf-8")
     return prov.write_provenance(view, out, made)
