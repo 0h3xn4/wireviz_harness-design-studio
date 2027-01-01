@@ -270,6 +270,11 @@ def _cell(v: Value) -> Cell:
     return Cell(v, FILL if v == TO_FILL else CELL)
 
 
+def forget_kept_cells() -> None:
+    """Empty the cache of the cells of values (`_cell`; `hds.ods.forget_kept_texts`)."""
+    _cell.cache_clear()
+
+
 def _cells(values: Sequence[Value]) -> tuple[Cell, ...]:
     return tuple(_cell(v) for v in values)
 

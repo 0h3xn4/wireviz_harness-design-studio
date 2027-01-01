@@ -303,6 +303,7 @@ from hds.ods.plan.base import (
     colour_style,
     fit_columns,
     fitted_heights,
+    forget_kept_cells,
     has_emc_class,
     has_leads,
     lead_colour,
@@ -390,6 +391,7 @@ from hds.ods.plan.workbook import (
 )
 
 __all__ = [
+    "forget_kept_cells",
     "cells_count",
     "value_groups",
     "BAND",

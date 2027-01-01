@@ -14,7 +14,7 @@ from dataclasses import replace
 
 from hds.ods.fit import CELL_PAD_MM, height_mm, lines, word_mm
 from hds.ods.odf import Cell, Page, Sheet, Style, Workbook, write_ods
-from hds.ods.plan import print_scale
+from hds.ods.plan import forget_kept_cells, print_scale
 
 # CELL_PAD_MM: mm between the text of a cell and its left and right border: printed, the text
 # sat on the grid line ("│0" read as "10" in a narrow column; visual audit 7 VIS7-16, D2)
@@ -129,6 +129,20 @@ def table_ods(
 ) -> bytes:
     """The `.ods` bytes of one sheet (`table_sheet`)."""
     return write_ods(Workbook(title, (table_sheet(title, sheet, header, rows, widths),)))
+
+
+def forget_kept_texts() -> None:
+    """Empty the caches of the texts of cells (their widths, lines and elements, the natural
+    sort keys, the cells of a plan). A project report fills them with the texts of a whole
+    project, and the Workbench held them, and the memory around them, until it closed (SPD-09:
+    0.2 GB after a report of 150 harnesses). They fill again with the next plan; the texts and
+    files are the same with or without them."""
+    from hds.ods import fit, odf
+    from hds.pin_rows import natural_key
+
+    for kept in (fit._units, fit.word_mm, fit.lines, odf._kept_paragraphs, natural_key):
+        kept.cache_clear()
+    forget_kept_cells()
 
 
 def tables_ods(title: str, sheets: Sequence[Sheet]) -> bytes:

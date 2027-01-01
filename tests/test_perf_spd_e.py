@@ -20,7 +20,6 @@ import io
 import random
 import shutil
 import threading
-import time
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -121,16 +120,23 @@ def _item(k: int) -> Any:
 
 
 def test_export_items_uses_threads_and_gives_the_list_order() -> None:
-    """Before: one harness after another in one thread."""
+    """Before: one harness after another in one thread. The first harness ends only after the
+    third ended (in another thread), yet its result comes first."""
     seen: list[str] = []
+    third_done = threading.Event()
+    waited: list[bool] = []
 
     def export(item: Any, **_kw: Any) -> Any:
         seen.append(threading.current_thread().name)
-        time.sleep(0.05 if item.file.endswith(("1.yml", "4.yml")) else 0.01)  # out of order
+        if item.file == "W000.yml":
+            waited.append(third_done.wait(timeout=30))
+        if item.file == "W002.yml":
+            third_done.set()
         return SimpleNamespace(item=item, result=None)
 
     items = [_item(k) for k in range(8)]
     got = list(pe.export_items(items, threads=3, export=export))
+    assert waited == [True]
     assert [g.done.item for g in got] == items
     assert len(set(seen)) > 1 and all(name.startswith("hds-export") for name in seen)
 
@@ -156,19 +162,19 @@ def test_the_retry_count_by_threads_is_that_of_one_after_another() -> None:
     for _ in range(40):
         n = r.randint(1, 9)
         stops = [(r.random() < 0.5, r.random() < 0.7) for _ in range(n)]
-        delays = [r.random() * 0.01 for _ in range(n)]
+        work = [r.randint(0, 200_000) for _ in range(n)]  # the harnesses end in any order
         asked: dict[int, bool] = {}
 
         def export(
             item: Any,
             dot_retry: Any,
-            delays: list[float] = delays,
+            work: list[int] = work,
             stops: list[tuple[bool, bool]] = stops,
             asked: dict[int, bool] = asked,
             **_kw: Any,
         ) -> Any:
             k = int(item.file[1:4])
-            time.sleep(delays[k])
+            sum(range(work[k]))
             first, second = stops[k]
             end = False
             if first:
