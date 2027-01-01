@@ -34,8 +34,13 @@ from pathlib import Path
 
 mode = os.environ["HDS_DOT_STAND_IN"]
 marker = Path(os.environ["HDS_DOT_STAND_IN_MARK"])
-with open(marker.with_name("stand_in_calls"), "a", encoding="utf-8") as calls:
-    calls.write(" ".join(sys.argv[1:]) + "\\n")  # each start of `dot`, for the count (CHKH-02)
+# each start of `dot` leaves its own file, for the count (CHKH-02): a project export runs up to
+# three harnesses at once (SPD-07), and appends to one file from several processes can lose a
+# line on Windows
+calls = marker.with_name("stand_in_calls")
+calls.mkdir(exist_ok=True)
+call = calls / f"{os.getpid()}-{time.perf_counter_ns()}"
+call.write_text(" ".join(sys.argv[1:]), encoding="utf-8")
 if mode == "hold":
     # exit at once, but leave a process that holds the output pipes open
     subprocess.Popen(
@@ -98,7 +103,7 @@ def stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 def dot_calls(stand_in: Path) -> int:
     """How many times the stand-in was started."""
     calls = stand_in.with_name("stand_in_calls")
-    return len(calls.read_text(encoding="utf-8").splitlines()) if calls.is_file() else 0
+    return len(list(calls.iterdir())) if calls.is_dir() else 0
 
 
 @pytest.fixture
