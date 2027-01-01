@@ -1,0 +1,97 @@
+name: verify645-speed
+# THROWAWAY (audit "Confirm all fixes in HDS 6.45.0", 2027-01-01), never merged: the rows of the
+# speed audit of 6.43.1 on the Windows runners, 6.43.1 against 6.45.0 in the same job, from the
+# PUBLISHED release files: the setup.exe (command line rows) and the wheels (Workbench rows,
+# probe code needs a Python). EXAMPLE data only (tests/project_generator.py).
+on:
+  push:
+    branches: [claude/project-thread-p3ipfg]
+    paths: [".github/verify645-speed/**", ".github/workflows/verify645-speed.yml"]
+permissions:
+  contents: read
+jobs:
+  speed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    env:
+      PYTHONUTF8: "1"
+      QT_QPA_PLATFORM: windows
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Machine
+        run: Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+      - name: Download the published files
+        run: |
+          New-Item -ItemType Directory C:\rel -Force | Out-Null
+          foreach ($v in "6.43.1", "6.45.0") {
+            gh release download "v$v" -R $env:GITHUB_REPOSITORY -D "C:\rel\$v" -p "harness-design-studio-$v-windows-x86_64-setup.exe" -p "harness_design_studio-$v-py3-none-any.whl" -p SHA256SUMS
+            Push-Location "C:\rel\$v"
+            foreach ($line in Get-Content SHA256SUMS) {
+              $h, $n = $line -split '\s+', 2
+              if (Test-Path $n) { if ((Get-FileHash $n -Algorithm SHA256).Hash.ToLower() -ne $h) { throw "checksum $n" } else { Write-Host "OK $n" } }
+            }
+            Pop-Location
+          }
+      - name: Install each setup.exe (silent, current user), keep a copy, uninstall
+        run: |
+          foreach ($v in "6.43.1", "6.45.0") {
+            $app = "C:\inst-$v"
+            $p = Start-Process -FilePath "C:\rel\$v\harness-design-studio-$v-windows-x86_64-setup.exe" -Wait -PassThru `
+              -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$app", "/LOG=$env:RUNNER_TEMP\setup-$v.log"
+            if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup-$v.log"; throw "setup $v exit $($p.ExitCode)" }
+            Copy-Item -Recurse $app "C:\hds-$v"
+            & "C:\hds-$v\harness-design-studio.exe" --version
+            $u = Start-Process -FilePath "$app\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          }
+      - name: Graphviz (for the wheels)
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: The published wheels in two venvs
+        run: |
+          foreach ($v in "6.43.1", "6.45.0") {
+            git show "v${v}:packaging/constraints.txt" > "C:\c-$v.txt"
+            python -m venv "C:\v-$v"
+            & "C:\v-$v\Scripts\python" -m pip install -q -c "C:\c-$v.txt" "C:\rel\$v\harness_design_studio-$v-py3-none-any.whl[gui]"
+            & "C:\v-$v\Scripts\python" -c "import hds; print(hds.__version__, hds.__file__)"
+          }
+      - name: Projects (6.43.1 generator and plans)
+        run: |
+          git worktree add C:\wt643 v6.43.1
+          & "C:\v-6.43.1\Scripts\python" .github/verify645-speed/make_projects.py C:\wt643 C:\p s030 m150 l400 w2000
+      - name: Command line (installed setup.exe copies), 3 rounds interleaved
+        continue-on-error: true
+        env:
+          BIN643: C:\hds-6.43.1\harness-design-studio.exe
+          BIN645: C:\hds-6.45.0\harness-design-studio.exe
+          PROJ: C:\p
+        run: |
+          New-Item -ItemType Directory C:\out -Force | Out-Null
+          python .github/verify645-speed/bench_cli_win.py C:\out\cli-times.json 3
+      - name: Workbench (published wheels), 3 rounds interleaved
+        continue-on-error: true
+        env:
+          PY643: C:\v-6.43.1\Scripts\python.exe
+          PY645: C:\v-6.45.0\Scripts\python.exe
+          PROJ: C:\p
+          OUT: C:\out
+        run: python .github/verify645-speed/gui_bench_win.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify645-${{ matrix.os }}
+          path: C:\out
