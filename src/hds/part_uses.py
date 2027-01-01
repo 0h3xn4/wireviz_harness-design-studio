@@ -38,6 +38,7 @@ from fnmatch import fnmatchcase
 from typing import Any
 
 from hds.adapter import HarnessView
+from hds.give_way import give_way
 from hds.pin_rows import natural_key
 
 COLUMNS = (
@@ -284,6 +285,7 @@ def part_uses(views: Sequence[tuple[str, HarnessView]]) -> list[PartUse]:
     order = {name: n for n, (name, _) in enumerate(views)}
     out: list[PartUse] = []
     for harness, view in views:
+        give_way()  # a worker of the Workbench may let other work go first (V645-S-01)
         # the colours of a bundle are BOM rows of their own: one row per item, kind and part
         first: dict[tuple[str, str, str], PartUse] = {}
         for u in _bom_uses(harness, view):

@@ -68,6 +68,7 @@ from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import Diagram
 from hds.device_pins import DevicePin, ProjectPins
 from hds.drc import items_with_reqs
+from hds.give_way import give_way
 from hds.gui import strings as S
 from hds.gui.command_search import ListSearch
 from hds.gui.dialogs import NoteLabel, note_label
@@ -113,7 +114,8 @@ KIND_ICONS = {
 MAX_ROWS = 300  # a longer list is cut; the note says to type more
 
 
-@dataclass(frozen=True)
+# slots: a project of 400 harnesses has about 130,000 rows, kept while it is open (V645-S-03)
+@dataclass(frozen=True, slots=True)
 class Target:
     """One row of Go to…: what it is, the one line that the list shows, where it is (a path
     under the project folder) and where Enter goes."""
@@ -214,6 +216,11 @@ class GoToCache:
         self._pins: tuple[ProjectPins, Path, list[Target]] | None = None
         self._lock = threading.Lock()
 
+    def clear(self) -> None:
+        """Forget everything (the project was closed, V645-S-03)."""
+        with self._lock:
+            self._folder, self._known, self._pins = None, {}, None
+
     def _for(self, folder: Path) -> None:
         if folder != self._folder:
             self._folder, self._known, self._pins = folder, {}, None
@@ -296,7 +303,9 @@ def pin_targets(pins: ProjectPins) -> list[Target]:
     chosen; `path` and `items` are its first harness and wires, for a folder without a block
     diagram."""
     out: list[Target] = []
+    paths = _Paths(pins.connections.folder)
     for device in pins.devices():
+        give_way()  # the worker that makes Go to… ready lets other work go first (V645-S-01)
         by_pin: dict[tuple[str, str], list[DevicePin]] = {}
         for row in pins.of(device):
             if row.box_connector and row.pin:
@@ -317,9 +326,9 @@ def pin_targets(pins: ProjectPins) -> list[Target]:
                     PIN,
                     f"{device} {connector} {pin}",
                     text,
-                    ", ".join(harnesses) or S.GO_TO_PIN_LIBRARY,
+                    paths.text(", ".join(harnesses) or S.GO_TO_PIN_LIBRARY),
                     words,
-                    path=pins.connections.folder / first.harness if first is not None else None,
+                    path=paths.of(first.harness) if first is not None else None,
                     items=first.items() if first is not None else (),
                     pin=(device, connector, pin),
                 )
@@ -330,46 +339,62 @@ def pin_targets(pins: ProjectPins) -> list[Target]:
 def signal_targets(rows: Sequence[SignalRow], folder: Path) -> list[Target]:
     """One row per wire that carries a signal name (R169), named by its signal: Enter opens its
     harness with the wire selected. A wire without a name is left out (Edit > Find)."""
-    return [
-        Target(
-            SIGNAL,
-            r.signal,
-            S.GO_TO_SIGNAL.format(row=r.text()),
-            r.harness,
-            _words(*r.names, r.harness, r.kind or "", r.wire, r.start, r.end),
-            path=folder / r.harness,
-            items=r.items(),
-            said=S.GO_TO_SIGNAL_SAID.format(
-                signal=r.signal,
-                wire=r.wire,
-                harness=r.harness.removesuffix(".yml"),
-                start=r.start,
-                end=r.end,
-            ),
+    out: list[Target] = []
+    paths = _Paths(folder)
+    for r in rows:
+        give_way()  # the worker that makes Go to… ready lets other work go first (V645-S-01)
+        if not r.names:
+            continue
+        said = S.GO_TO_SIGNAL_SAID.format(
+            signal=r.signal,
+            wire=r.wire,
+            harness=r.harness.removesuffix(".yml"),
+            start=r.start,
+            end=r.end,
         )
-        for r in rows
-        if r.names
-    ]
+        words = _words(*r.names, r.harness, r.kind or "", r.wire, r.start, r.end)
+        text = S.GO_TO_SIGNAL.format(row=r.text())
+        path = paths.of(r.harness)
+        items = r.items()
+        out.append(Target(SIGNAL, r.signal, text, r.harness, words, path, items=items, said=said))
+    return out
 
 
 def part_targets(rows: Sequence[PartUse], folder: Path) -> list[Target]:
     """One row per item of a harness that holds a part (R182), named by its part: Enter opens
     its harness with the item selected (the harness alone for a row that names no item)."""
-    return [
-        Target(
-            PART,
-            r.part,
-            S.GO_TO_PART.format(row=r.text()),
-            r.harness,
-            _words(*r.words()),
-            path=folder / r.harness,
-            items=r.select,
-            said=(S.GO_TO_PART_SAID if r.item else S.GO_TO_PART_SAID_NONE).format(
-                part=r.part, item=r.item_text(), harness=r.harness.removesuffix(".yml")
-            ),
+    out: list[Target] = []
+    paths = _Paths(folder)
+    for r in rows:
+        give_way()  # the worker that makes Go to… ready lets other work go first (V645-S-01)
+        said = (S.GO_TO_PART_SAID if r.item else S.GO_TO_PART_SAID_NONE).format(
+            part=r.part, item=r.item_text(), harness=r.harness.removesuffix(".yml")
         )
-        for r in rows
-    ]
+        text = S.GO_TO_PART.format(row=r.text())
+        path = paths.of(r.harness)
+        words = _words(*r.words())
+        out.append(Target(PART, r.part, text, r.harness, words, path, items=r.select, said=said))
+    return out
+
+
+class _Paths:
+    """One `Path` object per harness of the rows, and one text per `where` of the rows: a Path
+    and a text made again for each of the 130,000 rows of a project of 400 harnesses took
+    about 40 MB (V645-S-03); the rows are the same."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self._paths: dict[str, Path] = {}
+        self._texts: dict[str, str] = {}
+
+    def of(self, harness: str) -> Path:
+        found = self._paths.get(harness)
+        if found is None:
+            found = self._paths[harness] = self.folder / harness
+        return found
+
+    def text(self, text: str) -> str:
+        return self._texts.setdefault(text, text)
 
 
 def _diagram_targets(diagram: Diagram, built: Mapping[str, Sequence[str]]) -> list[Target]:

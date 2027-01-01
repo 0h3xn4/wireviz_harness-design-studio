@@ -69,6 +69,18 @@ _switching = [0, 0.0]  # the workers that count now, and the interval of before 
 # the stalls of the window after a big project opened tripled, for no gain (one Python runs at a
 # time anyway).
 _one_worker = threading.Lock()
+# The work that nobody waits for (the Go to… warm-up, `low_priority`) takes `_one_worker` only
+# while no other worker wants it, and lets it go at its next `hds.give_way` point when one does
+# (V645-S-01/02: it held it for 1.3 s after each save of a 150-harness project, 4 s with 400, and
+# the lines after a drop and the count of the head waited for it). It starts again only LOW_AFTER_S
+# after the last other worker let it go: between two harnesses of the count the window thread
+# starts the next one within some milliseconds, so the warm-up starts after the whole count.
+LOW_AFTER_S = 0.25
+LOW_POLL_S = 0.01  # how often the work that gave way looks whether it may go on
+_wanted = [0]  # the other workers that wait for `_one_worker` now
+_wanted_lock = threading.Lock()
+_freed = [0.0]  # time.monotonic() when another worker let `_one_worker` go last
+_needed = [0]  # the window thread waits for the work of low priority now (`window_needs_low`)
 
 
 # While the person works in the window (a tab, a click, a drag, the focus moving), the readers in
@@ -222,15 +234,109 @@ def _window_first(waits: bool = True) -> Iterator[None]:
     while True:
         if waits:
             _wait_quiet()
-        _one_worker.acquire()
+        _take_one_worker()
         if not waits or _quiet_until[0] <= time.monotonic():
             break
-        _one_worker.release()  # the window was used while this reader waited for the worker
+        _let_one_worker_go()  # the window was used while this reader waited for the worker
     try:
         with _switched():
             yield
     finally:
-        _one_worker.release()
+        _let_one_worker_go()
+
+
+def _take_one_worker() -> None:
+    """Take `_one_worker`; the work of low priority sees meanwhile that it is wanted."""
+    with _wanted_lock:
+        _wanted[0] += 1
+    try:
+        _one_worker.acquire()
+    finally:
+        with _wanted_lock:
+            _wanted[0] -= 1
+
+
+def _let_one_worker_go() -> None:
+    _freed[0] = time.monotonic()
+    _one_worker.release()
+
+
+class CalledOff(BaseException):  # noqa: N818 (not an error: the work is not wanted any more)
+    """Raised at a `hds.give_way` point of the work of low priority that was called off. A
+    BaseException, so that no `except Exception` of the loops takes it for a problem."""
+
+
+class _Low:
+    """The state of one work of low priority (`low_priority`)."""
+
+    def __init__(self, called_off: Callable[[], bool]) -> None:
+        self.called_off = called_off
+        self.held = False  # it holds `_one_worker`
+
+    @staticmethod
+    def _may_go_on() -> bool:
+        """No other worker wants `_one_worker`, no drawing is waited for, and the person has
+        not worked in the window a moment ago (`window_in_use`)."""
+        return not _wanted[0] and not _drawings[0] and _quiet_until[0] <= time.monotonic()
+
+    def give_way(self) -> None:
+        """At a point of the work: go on, or let `_one_worker` go and wait until the other
+        work is done; raise `CalledOff` when the work is not wanted any more. While the window
+        waits for the work (`window_needs_low`) it goes on at once, with `_one_worker` or
+        without."""
+        if self.called_off():
+            raise CalledOff
+        if _needed[0] or (self.held and self._may_go_on()):
+            return
+        if self.held:
+            self.held = False
+            _one_worker.release()  # not `_freed`: that is the time of the other workers
+        while True:
+            if self.called_off():
+                raise CalledOff
+            if _needed[0]:
+                return
+            started = time.monotonic() - _freed[0] >= LOW_AFTER_S
+            if started and self._may_go_on() and _one_worker.acquire(blocking=False):
+                if self._may_go_on():
+                    self.held = True
+                    return
+                _one_worker.release()  # another worker came meanwhile
+            time.sleep(LOW_POLL_S)
+
+    def end(self) -> None:
+        if self.held:
+            self.held = False
+            _one_worker.release()
+
+
+@contextmanager
+def low_priority(called_off: Callable[[], bool]) -> Iterator[Callable[[], None]]:
+    """For work in a worker that nobody waits for (the Go to… warm-up, V645-S-01): it starts
+    when no other worker wants `_one_worker` and the window is quiet, and gives the call that
+    its `hds.give_way` points make (`_Low.give_way`). `called_off()` true: it raises
+    `CalledOff` at the next point."""
+    work = _Low(called_off)
+    with _switched():
+        try:
+            work.give_way()
+            yield work.give_way
+        finally:
+            work.end()
+
+
+@contextmanager
+def window_needs_low() -> Iterator[None]:
+    """The window thread waits for the work of low priority (Go to… opens, the project goes):
+    it gives way no more until the wait is over, so that the window does not wait for the
+    count or a drawing as well."""
+    with _wanted_lock:
+        _needed[0] += 1
+    try:
+        yield
+    finally:
+        with _wanted_lock:
+            _needed[0] -= 1
 
 
 @contextmanager
