@@ -7,4 +7,9 @@ pins:
     "1": {direction: in, role: signal}
     "2": {direction: in, role: signal}
 waivers:
-  - {rule_id: pair-untwisted, target: "W1:1+W1:2", reason: "Short lead for a lab test only (EXAMPLE)."}
+  - rule_id: pair-untwisted
+    target: "W1:1+W1:2"
+    reason: "Short lead for a lab test only (EXAMPLE)."
+    finding: "Wires W1:1 (SYNC+) and W1:2 (SYNC-) are a pair by their names but are not twisted together (no common twisted_group in the sidecar)"
+    waived_by: EXAMPLE lab lead
+    waived_on: "2026-12-16"

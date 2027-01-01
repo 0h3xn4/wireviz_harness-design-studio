@@ -26,7 +26,7 @@ connectors:
     box_gender: male
     part_id: FS-MD09-F
     manufacturer: EXAMPLE
-    depth_mm: 6.0
+    depth_mm: 6
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
@@ -56,7 +56,7 @@ connectors:
     box_gender: female
     part_id: FS-MD09-M
     manufacturer: EXAMPLE
-    depth_mm: 6.0
+    depth_mm: 6
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
@@ -85,7 +85,7 @@ connectors:
     box_gender: male
     part_id: FS-MD09-F
     manufacturer: EXAMPLE
-    depth_mm: 6.0
+    depth_mm: 6
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
@@ -114,7 +114,7 @@ connectors:
     box_gender: male
     part_id: FS-MD09-F
     manufacturer: EXAMPLE
-    depth_mm: 6.0
+    depth_mm: 6
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
@@ -149,36 +149,36 @@ wires:
       part_id: FS-STP24
       label: W104-C1-1
       emc_class: DATA
-      strip_a_mm: 3.0
-      strip_b_mm: 3.0
+      strip_a_mm: 3
+      strip_b_mm: 3
       twisted_group: TP1
       reqs: [REQ-FS-021]
     '2':
       part_id: FS-STP24
       label: W104-C1-2
       emc_class: DATA
-      strip_a_mm: 3.0
-      strip_b_mm: 3.0
+      strip_a_mm: 3
+      strip_b_mm: 3
       twisted_group: TP1
       reqs: [REQ-FS-021]
-    '3': {part_id: FS-STP24, label: W104-C1-3, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0}
+    '3': {part_id: FS-STP24, label: W104-C1-3, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3}
     s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360}
   C2:
     '1':
       part_id: FS-STP24
       label: W104-C2-1
       emc_class: DATA
-      strip_a_mm: 3.0
-      strip_b_mm: 3.0
+      strip_a_mm: 3
+      strip_b_mm: 3
       twisted_group: TP1
       reqs: [REQ-FS-021]
     '2':
       part_id: FS-STP24
       label: W104-C2-2
       emc_class: DATA
-      strip_a_mm: 3.0
-      strip_b_mm: 3.0
+      strip_a_mm: 3
+      strip_b_mm: 3
       twisted_group: TP1
       reqs: [REQ-FS-021]
-    '3': {part_id: FS-STP24, label: W104-C2-3, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0}
+    '3': {part_id: FS-STP24, label: W104-C2-3, emc_class: DATA, strip_a_mm: 3, strip_b_mm: 3}
     s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360}

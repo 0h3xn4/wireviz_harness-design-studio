@@ -44,9 +44,9 @@ cables:
   W2:
     category: bundle
     type: Single wire
-    pn: [FS-W26]
-    manufacturer: [EXAMPLE]
-    mpn: [EX-W26]
+    pn: FS-W26
+    manufacturer: EXAMPLE
+    mpn: EX-W26
     wirecount: 1
     colors: [BK]
     gauge: 26 AWG

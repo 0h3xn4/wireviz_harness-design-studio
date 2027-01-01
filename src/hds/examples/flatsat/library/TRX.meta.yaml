@@ -35,7 +35,7 @@ connectors:
     box_gender: female
     part_id: FS-SMA-M
     manufacturer: EXAMPLE
-    depth_mm: 8.0
+    depth_mm: 8
     length_to: rear
     max_mating_cycles: 500
     rows: '1'

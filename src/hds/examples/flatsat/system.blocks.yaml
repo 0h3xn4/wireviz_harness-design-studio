@@ -13,32 +13,32 @@ subsystems:
   Payload: {parent: Flatsat table, x: 900, y: 330, width: 320, height: 170}
   EGSE bench: {notes: Test equipment around the flatsat (EXAMPLE), x: 0, y: 600, width: 1240, height: 170}
 blocks:
-  PCDU: {type: pcdu, models: [Flatsat], subsystem: Power, library: PCDU, reqs: [REQ-FS-010], fields: {Part number: FS-PCDU-EM, Supplier: Example Power Ltd (EXAMPLE), Power: 6.5}, notes: Power conditioning and distribution unit (EXAMPLE), x: 45, y: 120, width: 150, height: 340}
+  PCDU: {type: pcdu, models: [Flatsat], subsystem: Power, library: PCDU, reqs: [REQ-FS-010], fields: {Part number: FS-PCDU-EM, Supplier: Example Power Ltd (EXAMPLE), Power: 6.5}, notes: Power conditioning and distribution unit (EXAMPLE), x: 40, y: 120, width: 150, height: 340}
   ADCS: {type: adcs, models: [Flatsat], subsystem: AOCS, library: ADCS, fields: {Part number: FS-ADCS-EM, Supplier: Example AOCS GmbH (EXAMPLE), Power: 4.2}, notes: Attitude determination and control unit (EXAMPLE), x: 330, y: 110, width: 150, height: 70}
   RW1: {type: wheel, models: [Flatsat], subsystem: AOCS, library: RW1, fields: {Part number: FS-RW-EM, Supplier: Example AOCS GmbH (EXAMPLE), Power: 9}, notes: Reaction wheel 1 (EXAMPLE), x: 680, y: 110, width: 150, height: 70}
   TRX: {type: radio, models: [Flatsat], subsystem: Avionics, library: TRX, fields: {Part number: FS-TRX-EM, Supplier: Example Radio AB (EXAMPLE), Power: 12}, notes: S-band transceiver (EXAMPLE), x: 330, y: 390, width: 150, height: 70}
   OBC: {type: obc, models: [Flatsat], subsystem: Avionics, library: OBC, reqs: [REQ-FS-001], fields: {Part number: FS-OBC-EM, Supplier: Example Avionics SAS (EXAMPLE), Power: 5.5}, notes: On-board computer (EXAMPLE), x: 680, y: 390, width: 150, height: 70}
-  CAMERA: {type: camera, models: [Flatsat], subsystem: Payload, library: CAMERA, fields: {Part number: FS-CAM-EM}, notes: Payload camera (EXAMPLE), x: 985, y: 390, width: 150, height: 70}
+  CAMERA: {type: camera, models: [Flatsat], subsystem: Payload, library: CAMERA, fields: {Part number: FS-CAM-EM}, notes: Payload camera (EXAMPLE), x: 990, y: 390, width: 150, height: 70}
   SAS: {type: simulator, subsystem: EGSE bench, library: SAS, reqs: [REQ-FS-060], notes: Solar array simulator (EXAMPLE), x: 20, y: 660, width: 150, height: 70}
   BOB: {type: breakout, subsystem: EGSE bench, library: BOB, reqs: [REQ-FS-061], notes: Breakout box on the battery line (EXAMPLE), x: 180, y: 660, width: 150, height: 70}
-  BATSIM: {type: simulator, subsystem: EGSE bench, library: BATSIM, reqs: [REQ-FS-061], notes: Battery simulator (EXAMPLE), x: 345, y: 660, width: 150, height: 70}
+  BATSIM: {type: simulator, subsystem: EGSE bench, library: BATSIM, reqs: [REQ-FS-061], notes: Battery simulator (EXAMPLE), x: 350, y: 660, width: 150, height: 70}
   RF-TESTER: {type: egse, subsystem: EGSE bench, library: RF-TESTER, reqs: [REQ-FS-050], notes: RF test set (EXAMPLE), x: 510, y: 660, width: 150, height: 70}
   SCOE: {type: egse, subsystem: EGSE bench, library: SCOE, reqs: [REQ-FS-070], notes: Check-out EGSE (EXAMPLE), x: 680, y: 660, width: 150, height: 70}
   JTAG-PROBE: {type: lab, subsystem: EGSE bench, library: JTAG-PROBE, reqs: [REQ-FS-080], notes: JTAG debug probe (EXAMPLE), x: 860, y: 660, width: 150, height: 70}
 interfaces:
-- {id: IF-1, from: PCDU, to: OBC, name: 28 V power OBC, type: power, reqs: [REQ-FS-010], fields: {Power: 5.5}, route: [[240, 285], [775, 285]]}
+- {id: IF-1, from: PCDU, to: OBC, name: 28 V power OBC, type: power, reqs: [REQ-FS-010], fields: {Power: 5.5}, route: [[240, 280], [780, 280]]}
 - {id: IF-2, from: PCDU, to: TRX, name: 28 V power TRX, type: power, reqs: [REQ-FS-010], fields: {Power: 12}, route: [[250, 410]]}
 - {id: IF-3, from: PCDU, to: ADCS, name: 28 V power ADCS, type: power, reqs: [REQ-FS-010], fields: {Power: 4.2}, route: [[250, 130]]}
-- {id: IF-4, from: PCDU, to: RW1, name: 28 V power wheel, type: power, reqs: [REQ-FS-010], fields: {Power: 9}, route: [[240, 230], [755, 230]]}
+- {id: IF-4, from: PCDU, to: RW1, name: 28 V power wheel, type: power, reqs: [REQ-FS-010], fields: {Power: 9}, route: [[240, 230], [760, 230]]}
 - {id: IF-5, from: PCDU, to: CAMERA, name: 28 V power camera, type: power, reqs: [REQ-FS-010], route: [[240, 260], [1060, 260]]}
-- {id: IF-6, from: OBC, to: PCDU, name: CAN bus, type: can, reqs: [REQ-FS-020, REQ-FS-021], fields: {Bit rate: 1000}, route: [[735, 308], [240, 308]]}
-- {id: IF-7, from: PCDU, to: ADCS, name: CAN bus, type: can, reqs: [REQ-FS-020, REQ-FS-021], fields: {Bit rate: 1000}, route: [[250, 165]]}
+- {id: IF-6, from: OBC, to: PCDU, name: CAN bus, type: can, reqs: [REQ-FS-020, REQ-FS-021], fields: {Bit rate: 1000}, route: [[730, 310], [240, 310]]}
+- {id: IF-7, from: PCDU, to: ADCS, name: CAN bus, type: can, reqs: [REQ-FS-020, REQ-FS-021], fields: {Bit rate: 1000}, route: [[250, 160]]}
 - {id: IF-8, from: OBC, to: TRX, name: RS422 TM/TC, type: data, reqs: [REQ-FS-030], fields: {Data rate: 2, Protocol: UART 8N1 (EXAMPLE)}}
 - {id: IF-9, from: ADCS, to: RW1, name: RS422 wheel data, type: data, reqs: [REQ-FS-031], fields: {Data rate: 0.115}}
 - {id: IF-10, from: OBC, to: CAMERA, name: SpaceWire, type: spacewire, reqs: [REQ-FS-040], fields: {Data rate: 100}}
-- {id: IF-11, from: TRX, to: RF-TESTER, name: S-band RF, type: rf, reqs: [REQ-FS-050], route: [[405, 560], [585, 560]]}
+- {id: IF-11, from: TRX, to: RF-TESTER, name: S-band RF, type: rf, reqs: [REQ-FS-050], route: [[410, 560], [590, 560]]}
 - {id: IF-12, from: SAS, to: PCDU, name: Solar array input, type: power, reqs: [REQ-FS-060], route: [[90, 560]]}
 - {id: IF-13, from: BATSIM, to: BOB, name: Battery line, type: power, reqs: [REQ-FS-061]}
-- {id: IF-14, from: BOB, to: PCDU, name: Battery line, type: power, redundant_with: IF-12, reqs: [REQ-FS-061], route: [[255, 560], [170, 560]]}
+- {id: IF-14, from: BOB, to: PCDU, name: Battery line, type: power, redundant_with: IF-12, reqs: [REQ-FS-061], route: [[260, 560], [170, 560]]}
 - {id: IF-15, from: SCOE, to: OBC, name: Umbilical, type: umbilical, reqs: [REQ-FS-070], notes: Two harnesses joined at the table bracket (W204 P2 - W205 J1) (EXAMPLE)}
-- {id: IF-16, from: JTAG-PROBE, to: OBC, name: JTAG debug, type: debug, reqs: [REQ-FS-080], notes: Lab use only; unplug before a test run (EXAMPLE), route: [[935, 575], [800, 575]]}
+- {id: IF-16, from: JTAG-PROBE, to: OBC, name: JTAG debug, type: debug, reqs: [REQ-FS-080], notes: Lab use only; unplug before a test run (EXAMPLE), route: [[940, 580], [800, 580]]}
