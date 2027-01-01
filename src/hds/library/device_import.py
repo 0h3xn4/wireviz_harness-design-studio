@@ -556,8 +556,8 @@ def kicad_default_selection(
     """The reference designators of the parts that start ticked, in the order of the board: not
     matched by `exclude` (the `exclude` patterns of `library.json`, matched on the reference),
     not matched by `settings.exclude_footprints`, with a pin, and, when `settings.select_field`
-    is set, with that field set (not empty, not no, false or 0; case is ignored). A pre-set only: a person
-    decides which connectors go off the board."""
+    is set, with that field set (not empty, not no, false or 0; case is ignored). A pre-set
+    only: a person decides which connectors go off the board."""
     return [c.ref for c in board.connectors if kicad_unticked_reason(c, settings, exclude) is None]
 
 

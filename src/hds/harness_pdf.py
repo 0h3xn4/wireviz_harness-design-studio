@@ -940,10 +940,10 @@ def coarse_warning(result: SheetResult) -> str | None:
     if result.shrink >= 1.0:
         return None
     return (
-        f"{result.path.name}: Graphviz drew the picture of this harness at {percent(result.shrink)} "
-        f"of its size (it makes no PNG over {CAIRO_MAX_PX} pixels). The PDF prints the drawing at "
-        f"its true size, but coarse ({result.ppi:.0f} dots per inch): for sharp text print the "
-        "SVG, or split the harness."
+        f"{result.path.name}: Graphviz drew the picture of this harness at "
+        f"{percent(result.shrink)} of its size (it makes no PNG over {CAIRO_MAX_PX} pixels). The "
+        f"PDF prints the drawing at its true size, but coarse ({result.ppi:.0f} dots per inch): "
+        "for sharp text print the SVG, or split the harness."
     )
 
 

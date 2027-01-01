@@ -43,7 +43,7 @@ connections:
     ("tweak", "own"),
     [
         ({"append": "graph [label=<OWN> labelloc=t]"}, True),
-        ({"append": ["\tlabel = \"OWN\"\n"]}, True),
+        ({"append": ['\tlabel = "OWN"\n']}, True),
         ({"override": {"graph": {"label": "OWN"}}}, True),
         ({"append": '\tW1 [fillcolor="#ff0000"]\n'}, False),
         ({"append": "\tX1 [label=<x>]\n"}, False),  # a node label is no graph label

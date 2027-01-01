@@ -712,7 +712,7 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 `wires --import`, `verify --against` and `library import-device` read an `.ods` file (OpenDocument spreadsheet, for example from LibreOffice Calc) with one reader and the same rules:
 
 - Only the first sheet is read. The row numbers in a message are the row numbers of the sheet, empty rows included.
-- The file must be a zip with a `content.xml` of at most 50 MB. It is read as safe XML (no DOCTYPE, no entities).
+- The file must be a zip with a `content.xml` of at most 50 MB. It is read as safe XML (no DOCTYPE, no entities). An Excel workbook (`.xlsx`) given where an `.ods` file is read, such as a plan filled in with Excel, is named as such: save it as OpenDocument spreadsheet (`.ods`) in Excel with *File > Save As*, and give the `.ods` file.
 - Repeated cells and rows count one time for each repeat. Empty cells at the end of a row and empty rows are ignored. A row has at most 1000 cells, and the sheet at most 100000 rows with text.
 - The text of a cell is its text as shown, so the number `1` is the pin `1`, and `0.5` is shown as LibreOffice shows it.
 - A file that breaks a rule gives code `1` (`2` for the ICD of `verify`, as for any ICD that cannot be read) and a message with the file name. Nothing is written.
@@ -735,6 +735,7 @@ Rules of the import:
 - A column that is not in the file keeps its values. An empty cell clears the value.
 - With `--config`, the import first renames each `Wire label` cell that is a team name of `signal_map` in `naming.json` to its project name. The whole cell must be the team name (the spaces at the ends are not used). The command prints one line for each rename, for example `renamed: Row 3: signal EXAMPLE_CANH -> CAN_H`. Without `--config`, without `naming.json` or with a placeholder `naming.json`, it renames nothing. See [naming.json](META_FORMAT.md#namingjson).
 - The import does not set, change or clear the `rows` of a connector. A cell of `From pin row` or `To pin row` must give the row that the sidecar gives, else the row has a problem. An empty cell is not checked.
+- A cell that gives a wire label or another drawn text with `&`, `<` or `>` that Graphviz cannot draw (`A & B`) is a problem of its row, as in the Workbench: write `and` for `&`, or `&amp;`, which draws as `&`. A text that the harness held before the import does not stop it (the rule `text-not-drawable` names it).
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`. A gauge or length of a cable is the value of all its wires, so a change of one gets its own line: `cable C1: length 0.8 m -> 0.9 m (all its wires)`.
 - The command keeps the old files as `<file>.bak` (one backup). It writes each file through a temporary file in the same folder.
 
@@ -1470,7 +1471,8 @@ harness-design-studio library add-device harness.yml OBC --connector J101 --dir 
 A netlist has all the parts of the board. The command reads only the connector parts: the parts whose reference designator matches `references` of `kicad` in `library.json` (default `J*`, `P*` and `X*`). Resistors, ICs and the other parts are not read. Which connectors go off the board is your decision: you tick them. The settings only pre-set the ticks. A connector part starts ticked when:
 
 - `exclude` of `library.json` does not name its reference designator (for example the interdeck connectors `J1` and `J2`),
-- `exclude_footprints` of `kicad` does not match its footprint, and
+- `exclude_footprints` of `kicad` does not match its footprint,
+- it has a pin (a mounting hole `P101` without a pin starts unticked with the reason `no pin`: a device connector needs at least one pin), and
 - when `select_field` of `kicad` is set: the part has this symbol field, and its text is not empty and not `no`, `false` or `0` (case does not matter).
 
 `--list` prints the title of the board and the count of connector parts, then one line for each part: the reference designator, `ticked yes` or `ticked no` with the reason, the value, the footprint and the count of pins. It writes nothing. Without `--connector` and `--all`, the command imports the parts that start ticked. It prints `imported J101, J102 from BOARD.net as the device OBC`, then `left out: J1, J2` and `wrote <path>` for each file.
@@ -1919,6 +1921,7 @@ Nothing is renamed, and the code is `1`, when:
 - `OLD` is the label of no pin and no wire of the folder;
 - `NEW` is already a signal (case ignored, as the signal search finds it) of a harness that holds `OLD`: a rename would join two signals of one harness into one. The message names each place. If they are one signal, change those labels in the Inspector; else choose another name. `NEW` in a harness that does not hold `OLD` is listed (see above) and does not stop the rename;
 - WireViz would refuse the new name (`s` as a wire label of a shielded cable);
+- `NEW` holds `&`, `<` or `>` that Graphviz cannot draw (`RTN & GND`; the code is `2`, as for a name that cannot be used): write `and` for `&`, or `&amp;`, which draws as `&`;
 - a harness that changes cannot be written. All harnesses are written or none.
 
 Without `--dry-run`, every harness that changes is written as one step: its `.yml` only (the sidecar stays as it is), each old file kept as `.bak`, and the command prints `wrote W202.yml (the old file kept as .bak)`. Each harness is read again first; when one changed since the list, or a disk error stops a file, no file changes. Only the label words change in the file text: anchors, connection ranges such as `[1-3]`, flow style, quotes and comments stay as they are, so that `git diff` shows the labels alone. A label written once in an anchored template changes once, for each connector that takes it. A new name that YAML would read as something else (`NO`, `010`) is written in quotes. Where a word cannot be changed in place (a label written as a block text), the harness is written again in the HDS layout and the list says so; a word of that file that YAML reads as something else then stays as the file wrote it, in quotes (see the rule `yaml-reads-as`). A harness that cannot be read is named on the standard error stream and is not renamed; the others are, and the code is `1`.
