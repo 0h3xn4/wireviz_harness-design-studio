@@ -13,11 +13,13 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
+import shutil
 import stat
+import time
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QImage
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
@@ -39,6 +41,7 @@ from hds.blocks import (
     NEW_LINES,
     BlocksError,
     Diagram,
+    Problem,
     blocks_text,
     dump_blocks,
     load_blocks,
@@ -72,6 +75,13 @@ def picture_filter(name: str) -> str:
     return {".png": S.BLK_EXPORT_PNG, ".pdf": S.BLK_EXPORT_PDF_A3}.get(suffix, S.BLK_EXPORT_SVG)
 
 
+def new_errors(merged: Diagram, mine: Diagram, theirs: Diagram) -> list[Problem]:
+    """The errors of the check of `merged` that neither `mine` nor `theirs` has (by code and
+    item): what the 3-way merge of the two made (E2E-S-10)."""
+    had = {(p.code, p.target) for d in (mine, theirs) for p in d.check() if p.severity == "error"}
+    return [p for p in merged.check() if p.severity == "error" and (p.code, p.target) not in had]
+
+
 # A diagram of more links than this is drawn in the worker of the canvas when its project opens
 # (the window answers): its first drawing places every label and line, 0.3 s for 150 links and
 # 1.5 s for 400 in a Linux container, two to three times that on Windows (LAG2-01).
@@ -90,6 +100,7 @@ FIRST_BESIDE = 100
 class DiagramFileCommands(PortCommands):
     _fill: FillCount | None  # the values to fill in of the harnesses (R157), made when shown
     _fill_shown: str | None = None  # what `fill_text` gave last, while the harnesses were read
+    _disk_note: str | None  # what the last save did to the file on disk, said after the step
 
     def fill_text(self) -> str | None:
         """While the head shows the status of the links, the values still to fill in of the
@@ -356,6 +367,7 @@ class DiagramFileCommands(PortCommands):
         self.actions_["redo"].setEnabled(False)
         self.stamp = file_stamp(self.path)
         self.disk_text = dump_blocks(diagram)
+        self.unreadable = None
         self._update_head()
 
     def changed_on_disk(self) -> bool:
@@ -370,7 +382,11 @@ class DiagramFileCommands(PortCommands):
             diagram = load_blocks(self.path, self.types)
         except (OSError, BlocksError) as exc:
             self.stamp = file_stamp(self.path)  # ask once, not at each activation
-            self.show_message(S.BLK_UNREADABLE.format(error=exc))
+            # ... but the next save knows: it keeps the file as a copy first (E2E-S-01), and
+            # the head does not say "Saved" meanwhile (E2E-S-13)
+            self.unreadable = str(exc)
+            self.show_message(S.SYS_RELOAD_UNREADABLE.format(error=exc))
+            self._update_head()
             return False
         self.refresh_types()
         self.read_harnesses(force=True)
@@ -384,7 +400,9 @@ class DiagramFileCommands(PortCommands):
         file first (`take_disk_changes`), so that the other change is not written over."""
         if self.read_only:
             return False
-        if self.changed_on_disk() and not self.take_disk_changes():
+        if (self.changed_on_disk() or self.unreadable is not None) and not (
+            self.take_disk_changes()
+        ):
             return False
         text = dump_blocks(self.diagram)
         try:  # the comment lines at the top of the file stay (CHK-B04)
@@ -398,10 +416,55 @@ class DiagramFileCommands(PortCommands):
             return False
         self._backed_up = self._backed_up or written
         self.save_error = None
+        self.unreadable = None
         self.stamp = file_stamp(self.path)
         self.disk_text = text
         self._update_head()
         return True
+
+    def show_message(self, text: str) -> None:
+        """The status bar; what the last save did to the file on disk (merged a change of
+        another program, kept a damaged file as a copy) is said after the message of the step
+        that saved, not replaced by it (E2E-S-10)."""
+        note = self._disk_note
+        if note is not None and text != note:
+            self._disk_note = None
+            text = f"{text} {note}"
+        super().show_message(text)
+
+    def _say_disk_note(self, text: str) -> None:
+        """Say `text` now, and again with the message of the step that saved (the same event)."""
+        self.show_message(text)
+        self._disk_note = text
+        QTimer.singleShot(0, self, self._forget_disk_note)
+
+    def _forget_disk_note(self) -> None:
+        self._disk_note = None
+
+    def keep_unreadable(self, error: object) -> Path | None:
+        """Copy the file on disk that cannot be read to `system.blocks.yaml.unreadable-<time>`
+        beside it, before the editor writes over it (E2E-S-01: the blocks and links of a
+        colleague inside Git conflict markers were gone, and the .bak held the file as opened).
+        The copy; None when it could not be made (`save_error` then says why)."""
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        copy = self.path.with_name(f"{self.path.name}.unreadable-{stamp}")
+        n = 1
+        while copy.exists():
+            n += 1
+            copy = self.path.with_name(f"{self.path.name}.unreadable-{stamp}-{n}")
+        try:
+            shutil.copy2(self.path, copy)
+        except OSError as exc:
+            self.save_error = S.SYS_UNREADABLE_NOT_KEPT.format(
+                name=self.path.name, error=error, why=disk_message(exc, copy)
+            )
+            self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
+            self._update_head()
+            return None
+        self._say_disk_note(
+            S.SYS_UNREADABLE_KEPT.format(name=self.path.name, error=error, copy=copy.name)
+        )
+        return copy
 
     def take_disk_changes(self) -> bool:
         """The file changed on the disk since this editor read or wrote it last (another
@@ -409,13 +472,18 @@ class DiagramFileCommands(PortCommands):
         on the file as it is now (`hds.block_edit.merged`), show that diagram and start the undo
         history again, since its steps hold diagrams without the other change (R175, CHKF-11:
         a save wrote over it, and the blocks of the other person were gone without a word).
-        False when both changed one item in different ways: nothing is written, the change
-        made here stays in the editor as not saved, and the status bar says so. A file that
-        cannot be read now is written over as before (it keeps its .bak)."""
+        False when both changed one item in different ways, or when the merged diagram would
+        have an error that neither side has (a link to a block that the other program renamed,
+        E2E-S-10): nothing is written, the change made here stays in the editor as not saved,
+        and the status bar says so. A file that cannot be read now is kept as a copy beside it
+        first (`keep_unreadable`, E2E-S-01); False when that copy cannot be made."""
         try:
             disk = load_blocks(self.path, self.types)
-        except (OSError, BlocksError):
-            return True
+        except FileNotFoundError:
+            return True  # gone: written anew
+        except (OSError, BlocksError) as exc:
+            return self.keep_unreadable(self.unreadable or exc) is not None
+        self.unreadable = None
         theirs = dump_blocks(block_edit.placed(disk))  # as the editor reads it (`reload`)
         if self.disk_text is None or theirs == self.disk_text:  # only its layout changed
             return True
@@ -427,6 +495,12 @@ class DiagramFileCommands(PortCommands):
             self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
             self._update_head()
             return False
+        broken = new_errors(diagram, self.diagram, disk)
+        if broken:
+            self.save_error = S.SYS_MERGE_BROKEN.format(problem=broken[0].text())
+            self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
+            self._update_head()
+            return False
         selected = list(self.canvas.selected)
         self.undo_stack.blockSignals(True)
         self.undo_stack.clear()
@@ -434,7 +508,7 @@ class DiagramFileCommands(PortCommands):
         self.actions_["undo"].setEnabled(False)
         self.actions_["redo"].setEnabled(False)
         self._show(diagram, selected)
-        self.show_message(S.SYS_MERGED)
+        self._say_disk_note(S.SYS_MERGED)
         return True
 
     def close_editor(self) -> None:

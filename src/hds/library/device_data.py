@@ -68,7 +68,11 @@ CONNECTOR_COLUMNS = ("interface", *DEVICE_ATTRS, *DEVICE_FIELDS)
 
 
 def add_device(
-    doc: HarnessDoc, device: Device, connectors: Sequence[str] | None = None
+    doc: HarnessDoc,
+    device: Device,
+    connectors: Sequence[str] | None = None,
+    mates: str | None = None,
+    prefix: str | None = None,
 ) -> list[str]:
     """Add connectors of `device` to `doc`: the named `connectors` (an excluded one too), or by
     default `device.default()`. Each one gets the name `<DEVICE>_<CONNECTOR>`, a copy of the
@@ -76,7 +80,10 @@ def add_device(
     sidecar `library`), and the
     sidecar `mates_device` (the device) and `mates_connector` (its name in the device). All or
     nothing: a name that is taken is a `DocError`, an unknown connector a `LibraryError`; then
-    `doc` does not change. Returns the new names, in the order of the device."""
+    `doc` does not change. Returns the new names, in the order of the device. `mates`: the
+    block of the block diagram that the connectors mate, when it is not named as its device (a
+    renamed unit, a copy: E2E-S-02), for `mates_device`; `prefix`: the first part of the names
+    in its place (`<PREFIX>_<CONNECTOR>`)."""
     if not device.entries:
         raise LibraryError(
             f"The device {device.name} has no connector yet: add its ports on the System tab "
@@ -90,7 +97,7 @@ def add_device(
     for c in wanted:
         device.entry(c)  # an unknown connector: LibraryError
     order = [c for c in device.connectors if c in wanted]
-    names = [device_connector_name(device.name, c) for c in order]
+    names = [device_connector_name(prefix or device.name, c) for c in order]
     taken = [n for n in names if n in doc.connectors or n in doc.cables]
     if taken:
         raise DocError(
@@ -103,7 +110,7 @@ def add_device(
             e = device.entry(c)
             meta = replace(
                 e.connector_meta,
-                mates_device=device.name,
+                mates_device=mates or device.name,
                 mates_connector=c,
                 library=e.name,
                 library_hash=entry_hash(e),
