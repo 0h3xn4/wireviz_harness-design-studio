@@ -50,6 +50,7 @@ from pathlib import Path
 
 import yaml
 
+from hds.drc import CHECK_FIELDS
 from hds.files import atomic_write, write_files
 from hds.meta import ConnectorMeta, MetaError
 from hds.types_edit import _scalar, _value, sidecars
@@ -304,13 +305,13 @@ def plan_device(folder: Path, old: str, new: str) -> Plan:
     return plan
 
 
-CHECK_KEYS = ("checked_by", "checked_on", "checked_sha256")  # the ICD check record (hds.drc)
+CHECK_KEYS = CHECK_FIELDS  # the ICD check record of a connector (only a person writes it)
 MAX_NAMED = 6  # the connectors of a note named one by one
 
 
 def checked_connectors(text: str) -> set[str]:
-    """The connectors of the sidecar text that hold an ICD check record (`checked_by`,
-    `checked_on`, `checked_sha256`). Raises `yaml.YAMLError`."""
+    """The connectors of the sidecar text that hold an ICD check record (one of
+    `CHECK_KEYS`). Raises `yaml.YAMLError`."""
     root = yaml.compose(text, Loader=yaml.SafeLoader)
     out: set[str] = set()
     if not isinstance(root, yaml.MappingNode):
@@ -350,7 +351,7 @@ def _stale_note(plan: Plan) -> None:
         shown += f" and {len(named) - MAX_NAMED} more"
     what = "1 connector has" if len(named) == 1 else f"{len(named)} connectors have"
     plan.notes.append(
-        f"Note: {what} an ICD check record (checked_by) that goes stale with the new name "
+        f"Note: {what} an ICD check record ({CHECK_KEYS[0]}) that goes stale with the new name "
         f"({shown}): check them against the ICD again before a release (connector-check-stale)."
     )
 
