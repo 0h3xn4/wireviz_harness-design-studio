@@ -72,6 +72,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from hds.drc import rules_once
 from hds.files import atomic_write, is_disk_error, output_message
 from hds.print_sheet import (
     drawing_revision,
@@ -751,6 +752,7 @@ class ExportResult:
 
 
 @one_wait_per_drawing()  # a stopped drawing is not waited for again in the rules (CHKH-02)
+@rules_once()  # the plan, its check and the rule report share one run of the rules (SPD-05)
 def export_harness(
     yml: Path,
     out_dir: Path,

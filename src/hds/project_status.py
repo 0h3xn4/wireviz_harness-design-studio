@@ -73,9 +73,10 @@ from typing import Any, Protocol
 
 from hds.adapter import HarnessView, load_harness
 from hds.budget import harness_budget, mass_text, number_text
-from hds.drc import Blocker, DrcReport, release_check, run_drc
+from hds.drc import Blocker, DrcReport, folder_run, release_check, run_drc
 from hds.files import atomic_write, atomic_write_bytes
 from hds.inline import PairFinding, inline_pairs
+from hds.odf_read import reading_once
 from hds.ods import (
     TO_FILL,
     PlanResults,
@@ -622,7 +623,22 @@ def read_status(
     read, with the config folder, by file name (the project report reads each harness once,
     R204). Reads only. A folder that does not
     exist or holds no `.yml` file, and a `config` or `outputs` folder that does not exist, is a
-    `ProjectError`."""
+    `ProjectError`. The rules of all harnesses read the folder once (`folder_run`, SPD-04), and
+    each sheet of a plan is parsed once (`reading_once`)."""
+    with folder_run(), reading_once():
+        return _read_status(folder, config, outputs, link_lines, reports, step, views)
+
+
+def _read_status(
+    folder: str | Path,
+    config: str | Path | None,
+    outputs: str | Path | None,
+    link_lines: LinkLines | None,
+    reports: MutableMapping[str, DrcReport] | None,
+    step: Callable[[int, int], None] | None,
+    views: MutableMapping[str, HarnessView] | None,
+) -> ProjectStatus:
+    """`read_status` (within `folder_run` and `reading_once`)."""
     root = Path(folder)
     if not root.is_dir():
         raise ProjectError(f"There is no folder {root}.")
