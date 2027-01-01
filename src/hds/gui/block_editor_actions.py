@@ -29,6 +29,7 @@ from hds import block_edit, block_tie, project_rename
 from hds.block_boundary import folder_sheets
 from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
+    hidden_lines,
     item_key,
     shared_tracks,
     write_list,
@@ -727,6 +728,15 @@ class EditorActions(DiagramFileCommands):
         if shared:
             lines += ["", *(S.BLK_CHECK_SHARED.format(a=a, b=b, at=at) for a, b, at in shared)]
             found += [("warning", S.BLK_CHECK_HEAD_SHARED.format(a=a, b=b)) for a, b, _ in shared]
+        hidden = hidden_lines(self.diagram)  # VAL3-01, VAL3-03
+        if hidden:
+            lines += [
+                "",
+                *(S.BLK_CHECK_HIDDEN.format(link=i, block=b, at=at) for i, b, at in hidden),
+            ]
+            found += [
+                ("warning", S.BLK_CHECK_HEAD_HIDDEN.format(link=i, block=b)) for i, b, _ in hidden
+            ]
         if not problems and found:  # the diagram is fine, the harnesses are not
             lines[lines.index(S.BLK_CHECK_CLEAN)] = S.BLK_CHECK_DIAGRAM_CLEAN
         severities = {sev for sev, _name in found}

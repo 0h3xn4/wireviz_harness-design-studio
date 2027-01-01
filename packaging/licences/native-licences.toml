@@ -1,0 +1,375 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The licence of each native part of the Linux package whose own files give no SPDX expression
+# (VAL3-06): the Ubuntu packages whose libraries the frozen folder holds, and the libraries of
+# Pillow's wheel (pillow.libs). tools/freeze.py writes these into LICENSES/components.json, and
+# tools/gen_sbom.py into the SBOM. A bundled Ubuntu package or pillow.libs library that this table
+# does not name stops the build: read its licence and add it here first.
+#
+# How each entry was read (reviewed 2027-01-01 on Ubuntu 24.04 with the package versions of the
+# HDS 6.45.0 release, and Pillow 13.0.0):
+# - Ubuntu: the Debian copyright file of the package, /usr/share/doc/<package>/copyright. The
+#   licence is the one the file gives the library as a whole: the Files: paragraph of the
+#   library's own source folder where the file has one (util-linux, keyutils, libjpeg-turbo),
+#   else Files: *. Single files inside the library with a paragraph of their own are not added:
+#   the whole file ships as LICENSES/ubuntu/<package>.copyright. Debian short names are written
+#   as SPDX ids (GPL-2+ = GPL-2.0-or-later, LGPL-2.1+ = LGPL-2.1-or-later, ...); a name that is no
+#   SPDX id (Expat, BSD-variant, PD, MIT/X11, ...) is the id of the licence text that the file
+#   gives under that name, as ScanCode reads it. A file that is not machine-readable: its
+#   statement for the whole library where it has one, else every licence text that it quotes.
+# - pillow.libs: Pillow's own SBOM in its dist-info where it names the library, else the section
+#   of the library in Pillow's LICENSE file, read with ScanCode.
+# - LicenseRef-scancode-<key>: a licence text that has no SPDX id; ScanCode's LicenseDB
+#   (scancode-licensedb.aboutcode.org/<key>) holds the text of each key.
+# - note: what the file does not settle. The licence is then written as the file states it.
+# Tool: ScanCode toolkit 33.0.0, SPDX licence list 3.28 (every id below is on it).
+
+[ubuntu."graphviz"]
+licence = "EPL-1.0"
+basis = "Files: * (License: EPL-1.0)"
+
+[ubuntu."libblkid1"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: libblkid/* (License: LGPL-2.1+)"
+
+[ubuntu."libbrotli1"]
+licence = "MIT"
+basis = "Files: * (License: MIT; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libbsd0"]
+licence = "BSD-3-Clause"
+basis = "Files: * (License: BSD-3-clause)"
+
+[ubuntu."libbz2-1.0"]
+licence = "bzip2-1.0.6"
+basis = "Files: * (License: BSD-variant; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libcairo2"]
+licence = "LGPL-2.1-only OR MPL-1.1"
+basis = "not machine-readable: its statement that each file of cairo may be used under the LGPL 2.1 or the MPL 1.1"
+
+[ubuntu."libcap2"]
+licence = "BSD-3-Clause OR GPL-2.0-only"
+basis = "Files: * (License: BSD-3-clause or GPL-2)"
+
+[ubuntu."libcdt5"]
+licence = "EPL-1.0"
+basis = "Files: * (License: EPL-1.0)"
+
+[ubuntu."libcgraph6"]
+licence = "EPL-1.0"
+basis = "Files: * (License: EPL-1.0)"
+
+[ubuntu."libcom-err2"]
+licence = "GPL-2.0-only"
+basis = "Files: * (License: GPL-2)"
+note = "The file has no paragraph for lib/et (com_err); its comment says that some files are listed as GPL-2 to simplify. The licence of com_err itself is not settled by this file."
+
+[ubuntu."libdatrie1"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2.1+)"
+
+[ubuntu."libdbus-1-3"]
+licence = "(GPL-2.0-or-later OR AFL-2.1) AND MIT AND TCL"
+basis = "Files: * (License: GPL-2+ or AFL-2.1, and Expat and Tcl-BSDish; Expat and Tcl-BSDish read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libexpat1"]
+licence = "MIT"
+basis = "Files: * (License: MIT; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libffi8"]
+licence = "MIT"
+basis = "Files: * (License: Expat; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libfontconfig1"]
+licence = "HPND-sell-variant"
+basis = "not machine-readable: the one licence text, read with ScanCode 33.0.0 (SPDX list 3.28)"
+
+[ubuntu."libfreetype6"]
+licence = "FTL"
+basis = "Files: * (License: FTL; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libfribidi0"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2.1+)"
+
+[ubuntu."libgbm1"]
+licence = "MIT"
+basis = "Files: * (License: MIT; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libgcrypt20"]
+licence = "LGPL-2.1-or-later"
+basis = "not machine-readable: its line License (library): LGPLv2.1+"
+
+[ubuntu."libglib2.0-0t64"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2.1+)"
+
+[ubuntu."libgpg-error0"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2.1+)"
+
+[ubuntu."libgraphite2-3"]
+licence = "LGPL-2.1-or-later OR MPL-1.1 OR GPL-2.0-or-later"
+basis = "Files: * (License: LGPL-2.1+ or MPL-1.1 or GPL-2+)"
+
+[ubuntu."libgts-0.7-5t64"]
+licence = "LGPL-2.0-or-later"
+basis = "Files: * (License: LGPL-2+)"
+
+[ubuntu."libgvc6"]
+licence = "EPL-1.0"
+basis = "Files: * (License: EPL-1.0)"
+
+[ubuntu."libharfbuzz0b"]
+licence = "MIT-Modern-Variant"
+basis = "Files: * (License: MIT; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libjpeg-turbo8"]
+licence = "IJG AND BSD-3-Clause AND Zlib"
+basis = "Files: of the library sources j*.c (License: BSD-BY-LC-NE) and simd/x86_64/* (License: Zlib); the file has no Files: *; BSD-BY-LC-NE read with ScanCode 33.0.0 (SPDX list 3.28)"
+
+[ubuntu."libkeyutils1"]
+licence = "LGPL-2.0-or-later"
+basis = "Files: keyutils.* (License: LGPL-2+)"
+
+[ubuntu."libltdl7"]
+licence = "GPL-2.0-or-later"
+basis = "Files: * (License: GPL-2+)"
+note = "The file has no paragraph for libltdl/; the licence of libltdl itself is not settled by this file."
+
+[ubuntu."liblz4-1"]
+licence = "BSD-2-Clause"
+basis = "Files: * (License: BSD-2-clause; lib/ is not listed apart)"
+
+[ubuntu."liblzma5"]
+licence = "LicenseRef-scancode-public-domain"
+basis = "Files: * (License: PD; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libmd0"]
+licence = "BSD-3-Clause"
+basis = "Files: * (License: BSD-3-clause)"
+
+[ubuntu."libmount1"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: libmount/* libmount/src/* (License: LGPL-2.1+)"
+
+[ubuntu."libpango-1.0-0"]
+licence = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2+ and LGPL-2.1+)"
+
+[ubuntu."libpangocairo-1.0-0"]
+licence = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2+ and LGPL-2.1+)"
+
+[ubuntu."libpangoft2-1.0-0"]
+licence = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2+ and LGPL-2.1+)"
+
+[ubuntu."libpathplan4"]
+licence = "EPL-1.0"
+basis = "Files: * (License: EPL-1.0)"
+
+[ubuntu."libpcre2-8-0"]
+licence = "BSD-3-Clause WITH PCRE2-exception"
+basis = "Files: * (License: BSD-3-clause-Cambridge with BINARY LIBRARY-LIKE PACKAGES exception; read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libpixman-1-0"]
+licence = "MIT"
+basis = "not machine-readable: the one licence text, read with ScanCode 33.0.0 (SPDX list 3.28)"
+
+[ubuntu."libpng16-16t64"]
+licence = "Libpng"
+basis = "Files: * (License: libpng; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libselinux1"]
+licence = "libselinux-1.0"
+basis = "Files: * (License: public-domain; its text read with ScanCode 33.0.0 (SPDX list 3.28))"
+
+[ubuntu."libssl3t64"]
+licence = "Apache-2.0"
+basis = "Files: * (License: Apache-2.0)"
+
+[ubuntu."libsystemd0"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2.1+)"
+
+[ubuntu."libthai0"]
+licence = "LGPL-2.1-or-later"
+basis = "Files: * (License: LGPL-2.1+)"
+
+[ubuntu."libuuid1"]
+licence = "BSD-3-Clause"
+basis = "Files: libuuid/* (License: BSD-3-clause)"
+
+[ubuntu."libx11-6"]
+licence = "MIT AND X11 AND MIT-open-group AND HPND AND HPND-sell-variant AND NTP AND TekHVC AND BSD-1-Clause AND LicenseRef-scancode-x11-doc AND LicenseRef-scancode-x11-dec1 AND LicenseRef-scancode-other-permissive"
+basis = "not machine-readable: no licence for the whole library, so every licence text that it quotes, as ScanCode 33.0.0 (SPDX list 3.28) reads it (matches of 95 % or more)"
+
+[ubuntu."libx11-xcb1"]
+licence = "MIT AND X11 AND MIT-open-group AND HPND AND HPND-sell-variant AND NTP AND TekHVC AND BSD-1-Clause AND LicenseRef-scancode-x11-doc AND LicenseRef-scancode-x11-dec1 AND LicenseRef-scancode-other-permissive"
+basis = "not machine-readable: no licence for the whole library, so every licence text that it quotes, as ScanCode 33.0.0 (SPDX list 3.28) reads it (matches of 95 % or more)"
+
+[ubuntu."libxau6"]
+licence = "MIT-open-group"
+basis = "not machine-readable: the one licence text, read with ScanCode 33.0.0 (SPDX list 3.28)"
+
+[ubuntu."libxcb-cursor0"]
+licence = "X11"
+basis = "Files: * (License: MIT/X); ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-glx0"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-icccm4"]
+licence = "X11"
+basis = "Files: * (License: MIT/X Consortium License); ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-image0"]
+licence = "X11"
+basis = "Files: * (License: MIT/X11); ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-keysyms1"]
+licence = "X11"
+basis = "Files: * (License: MIT/X11); ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-randr0"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-render-util0"]
+licence = "X11"
+basis = "Files: * (License: MIT/X Consortium License); ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-render0"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-shape0"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-shm0"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-sync1"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-util1"]
+licence = "X11"
+basis = "Files: * (License: MIT); ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-xfixes0"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxcb-xkb1"]
+licence = "X11"
+basis = "not machine-readable: the one licence text; ScanCode 33.0.0 (SPDX list 3.28) names this text xfree86-1.0 and gives it no SPDX id; under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb"
+
+[ubuntu."libxdmcp6"]
+licence = "MIT-open-group"
+basis = "not machine-readable: the one licence text, read with ScanCode 33.0.0 (SPDX list 3.28)"
+
+[ubuntu."libxext6"]
+licence = "MIT AND X11 AND MIT-open-group AND X11-no-permit-persons AND HPND AND HPND-sell-variant AND LicenseRef-scancode-x11-dec1 AND LicenseRef-scancode-x11-x11r5 AND LicenseRef-scancode-x11-doc"
+basis = "not machine-readable: no licence for the whole library, so every licence text that it quotes, as ScanCode 33.0.0 (SPDX list 3.28) reads it (matches of 95 % or more); xfree86-1.0 written as X11 (under the SPDX matching guidelines it is X11 (the names of the holders are replaceable), as Pillow's SBOM gives libxcb)"
+note = "Lines 192-199 (a permission for documentation) match no licence at 95 %; not added."
+
+[ubuntu."libxkbcommon-x11-0"]
+licence = "X11 AND HPND"
+basis = "not machine-readable: no licence for the whole library, so every licence text that it quotes, as ScanCode 33.0.0 (SPDX list 3.28) reads it (matches of 95 % or more); xfree86-1.0 written as X11"
+
+[ubuntu."libxkbcommon0"]
+licence = "X11 AND HPND"
+basis = "not machine-readable: no licence for the whole library, so every licence text that it quotes, as ScanCode 33.0.0 (SPDX list 3.28) reads it (matches of 95 % or more); xfree86-1.0 written as X11"
+
+[ubuntu."libxrender1"]
+licence = "HPND-sell-variant"
+basis = "not machine-readable: the two licence texts, read with ScanCode 33.0.0 (SPDX list 3.28)"
+
+[ubuntu."libzstd1"]
+licence = "BSD-3-Clause OR GPL-2.0-only"
+basis = "Files: * (License: BSD-3-clause or GPL-2)"
+
+[ubuntu."zlib1g"]
+licence = "Zlib"
+basis = "Files: * (License: Zlib)"
+
+# ---- pillow.libs
+
+[pillow-libs."libavif"]
+licence = "BSD-2-Clause"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libavif"
+
+[pillow-libs."libbrotlicommon"]
+licence = "MIT"
+basis = "the section BROTLI of Pillow's LICENSE, read with ScanCode 33.0.0 (SPDX list 3.28) (Pillow's SBOM does not name it)"
+
+[pillow-libs."libbrotlidec"]
+licence = "MIT"
+basis = "the section BROTLI of Pillow's LICENSE, read with ScanCode 33.0.0 (SPDX list 3.28) (Pillow's SBOM does not name it)"
+
+[pillow-libs."libfreetype"]
+licence = "FTL"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): FreeType"
+
+[pillow-libs."libharfbuzz"]
+licence = "MIT"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): HarfBuzz"
+
+[pillow-libs."libjpeg"]
+licence = "IJG AND BSD-3-Clause"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libjpeg / libjpeg-turbo"
+
+[pillow-libs."liblcms2"]
+licence = "MIT"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): Little CMS 2"
+
+[pillow-libs."liblzma"]
+licence = "LicenseRef-scancode-public-domain"
+basis = "the section LIBLZMA of Pillow's LICENSE, read with ScanCode 33.0.0 (SPDX list 3.28) (Pillow's SBOM does not name it) (it says: liblzma is in the public domain)"
+
+[pillow-libs."libopenjp2"]
+licence = "BSD-2-Clause"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): OpenJPEG"
+
+[pillow-libs."libpng16"]
+licence = "libpng-2.0 AND libpng-1.6.35"
+basis = "the section LIBPNG of Pillow's LICENSE, read with ScanCode 33.0.0 (SPDX list 3.28) (Pillow's SBOM does not name it); its heading names the PNG Reference Library License version 2 (SPDX libpng-2.0), which ScanCode reads as Libpng"
+
+[pillow-libs."libsharpyuv"]
+licence = "BSD-3-Clause"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libwebp"
+
+[pillow-libs."libtiff"]
+licence = "libtiff"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libtiff"
+
+[pillow-libs."libwebp"]
+licence = "BSD-3-Clause"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libwebp"
+
+[pillow-libs."libwebpdemux"]
+licence = "BSD-3-Clause"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libwebp"
+
+[pillow-libs."libwebpmux"]
+licence = "BSD-3-Clause"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libwebp"
+
+[pillow-libs."libXau"]
+licence = "MIT-open-group"
+basis = "the section XAU of Pillow's LICENSE, read with ScanCode 33.0.0 (SPDX list 3.28) (Pillow's SBOM does not name it)"
+
+[pillow-libs."libxcb"]
+licence = "X11"
+basis = "Pillow's SBOM (dist-info/sboms/pillow-<version>.cdx.json): libxcb"
+
+[pillow-libs."libzstd"]
+licence = "BSD-3-Clause"
+basis = "the section ZSTD of Pillow's LICENSE, read with ScanCode 33.0.0 (SPDX list 3.28) (Pillow's SBOM does not name it)"

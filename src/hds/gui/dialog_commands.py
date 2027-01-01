@@ -487,7 +487,7 @@ class DialogCommands(EditCommands):
 
         def make() -> Dialog:
             d = TypesDialog(Path(folder), config, self)
-            d.changed.connect(lambda: self.types_written(config))
+            d.changed.connect(lambda: self.types_written(d.config_dir))  # it may follow (R-02)
             return d
 
         dialog = self._dialog("types", make)
@@ -524,7 +524,7 @@ class DialogCommands(EditCommands):
         if config is None and self.config_dir is None:  # Types… of the System tab
             project = self.project_folder()
             config = self.config_next_to(project / S.DEFAULT_FILE_NAME) if project else None
-        if config is not None and self.config_dir is None and Path(str(config)).is_dir():
+        if config is not None and self.takes_config(Path(str(config))):  # not another project's
             self.config_dir = Path(str(config))  # load_parts below reads it
         path = self.store.path
         if path is not None and self.store.disk_changed():
@@ -561,7 +561,7 @@ class DialogCommands(EditCommands):
         first values of a blank project were not used until Use folder, and Team standards
         refused to save)."""
         written = Path(str(folder))
-        if self.config_dir is None and written.is_dir():
+        if self.takes_config(written):  # V645-R-02: not the folder of another project
             self.set_config_dir(written)
             self._check_again()
         elif self.config_dir is not None and written.resolve() == self.config_dir.resolve():

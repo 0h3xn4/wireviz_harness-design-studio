@@ -63,6 +63,38 @@ def library_text(folder: Path | None) -> str:
     return text
 
 
+def unread_config(folder: Path | None) -> str:
+    """Why the config folder `folder` cannot be read, for the top of the window ("" when it can,
+    or when there is no such folder): the values written into it would not be used
+    (V645-R-06: a wrong kind folder made by 6.43 took values without a word)."""
+    from hds.config import ConfigError, check_config
+
+    if folder is None or not folder.is_dir():
+        return ""
+    try:
+        check_config(folder)
+    except (ConfigError, OSError) as exc:
+        return S.CONFIG_UNREAD.format(folder=folder, error=exc)
+    return ""
+
+
+def kinds_case(folder: Path, kind: str | None) -> tuple[Path | None, str] | None:
+    """For the folder `kinds` of a config folder: (its config folder, the outcome line), the
+    chosen kind staying; for a folder inside a kind folder: (None, why it is refused); None for
+    any other folder, a kind folder too (V645-R-01)."""
+    from hds.config import KINDS_DIR, kind_of_folder, kinds_folder_problem
+
+    if kind_of_folder(folder) is not None:
+        return None
+    if folder.name == KINDS_DIR:
+        config = folder.parent
+        if kind:
+            return config, S.CONFIG_KINDS_CHOSEN.format(folder=folder, config=config, kind=kind)
+        return config, S.CONFIG_KINDS_ALL.format(folder=folder, config=config)
+    problem = kinds_folder_problem(folder)
+    return (None, problem) if problem else None
+
+
 class FamilyPickDialog(Dialog):
     """Add MPNs to families: the family of each MPN that no family of parts.json matches (R104
     TPL-28, VIS4-14). One row for each MPN with the connectors that carry it (a pattern of a

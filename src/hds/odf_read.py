@@ -100,6 +100,12 @@ def _read_data(path: Path) -> bytes:
                 z.getinfo("mimetype").file_size > 1024 or z.read("mimetype").strip() != _MIMETYPE
             ):
                 raise OdsError(f"{path.name}: the file is not an OpenDocument spreadsheet.")
+            if "content.xml" not in names and "xl/workbook.xml" in names:  # VAL2-08
+                raise OdsError(
+                    f"{path.name}: the file is an Excel workbook (.xlsx). Save it as "
+                    "OpenDocument spreadsheet (.ods), in Excel with File > Save As, and read "
+                    "the .ods file."
+                )
             if "content.xml" not in names:
                 raise OdsError(f"{path.name}: the file has no content.xml.")
             if z.getinfo("content.xml").file_size > MAX_TABLE_BYTES:

@@ -74,9 +74,20 @@ LICENCE_FILE = re.compile(r"(^|/)(licen[sc]e|copying|notice)[^/]*$", re.IGNORECA
 NOT_OURS = re.compile(r"(^|/)LicenseRef-Qt-Commercial[^/]*$", re.IGNORECASE)
 
 
+# Python code whose name looks like a licence file: graphviz/copying.py is the module that copies
+# graphs, and pip lists its __pycache__/copying.cpython-314.pyc in RECORD too (VAL3-05: the .deb
+# carried that .pyc in LICENSES, lintian package-installs-python-bytecode)
+CODE_FILE = re.compile(r"(^|/)__pycache__/|\.(py|pyc|pyo|pyi|pyd|so)$", re.IGNORECASE)
+
+
+def licence_file(path: str) -> bool:
+    """Whether a file of a distribution is a licence file (by its name; no Python code)."""
+    return bool(LICENCE_FILE.search(path)) and not CODE_FILE.search(path)
+
+
 def shipped_licence_file(path: str) -> bool:
     """Whether a file of a distribution is a licence file that the packages carry."""
-    return bool(LICENCE_FILE.search(path)) and not NOT_OURS.search(path)
+    return licence_file(path) and not NOT_OURS.search(path)
 
 
 def _tokens(text: str) -> list[str]:
@@ -139,9 +150,7 @@ def collect(extras: tuple[str, ...] = DEFAULT_EXTRAS) -> tuple[list[dict[str, An
     for key in closure.names():
         dist = closure.dists[key]
         lic = licence_of(dist)
-        files = sorted(
-            f.as_posix() for f in (dist.files or []) if LICENCE_FILE.search(f.as_posix())
-        )
+        files = sorted(f.as_posix() for f in (dist.files or []) if licence_file(f.as_posix()))
         rows.append(
             {
                 "name": dist.metadata["Name"],

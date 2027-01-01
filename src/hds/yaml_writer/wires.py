@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any
 
 from hds.meta import WireMeta
@@ -16,6 +17,7 @@ from hds.yaml_writer.values import (
     CABLE_SHAPE_KEYS,
     GAUGE_KEYS,
     LENGTH_KEYS,
+    LENGTH_UNITS,
     SHIELD_FIELDS,
     SHIELD_PART,
     WIRE_META_FIELDS,
@@ -26,8 +28,22 @@ from hds.yaml_writer.values import (
     check_gauge,
     check_new_name,
     copy_data,
+    parse_length,
     yaml_pin,
 )
+
+
+def _metres(value: Mapping[str, Any]) -> Decimal | None:
+    """The length of the WireViz `length` and `length_unit` of `value` in metres, or None when
+    it has none or its unit is not mm, cm or m (ft, in: compared as written)."""
+    if "length" not in value:
+        return None
+    try:
+        number, unit = parse_length(value["length"])
+    except DocError:
+        return None
+    unit = unit or str(value.get("length_unit") or "m")
+    return number * LENGTH_UNITS[unit] if unit in LENGTH_UNITS else None
 
 
 class WireEdits(DocBase):
@@ -316,10 +332,18 @@ class WireEdits(DocBase):
         self, sources: Sequence[str], keys: Sequence[str], what: str
     ) -> dict[str, Any]:
         """The WireViz `keys` (gauge or length) that all `sources` share; `DocError` when they
-        differ: one cable holds one gauge and one length."""
+        differ: one cable holds one gauge and one length. Two lengths that are equal in other
+        units (1500 mm and 1.5 m) are the same: the cable takes the first (VAL2-06)."""
         values = {s: {k: self.cables[s][k] for k in keys if k in self.cables[s]} for s in sources}
         first = values[sources[0]]
-        other = next((s for s in sources if values[s] != first), None)
+
+        def same(v: dict[str, Any]) -> bool:
+            if v == first:
+                return True
+            metres = _metres(v) if what == "length" else None
+            return metres is not None and metres == _metres(first)
+
+        other = next((s for s in sources if not same(values[s])), None)
         if other is not None:
 
             def show(v: dict[str, Any]) -> str:

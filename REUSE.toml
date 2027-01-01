@@ -1,12 +1,61 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# REUSE licence and copyright statements for the files of hds that cannot carry a comment header
-# (fonts, licence texts). Source files carry their own SPDX header. The bundled fonts and the icon
-# geometry are third-party works; their licence texts ship next to them as package data, and
-# tools/collect_licences.py lists them (BUNDLED).
+# REUSE licence and copyright statements (REUSE specification 3.3) for the files that carry no
+# SPDX header of their own. `reuse lint` checks that every file of the repository has both (CI job
+# reuse, VAL3-08). A file with its own SPDX lines keeps them (precedence "closest"); the last
+# annotation that matches a file wins. The licence texts are in LICENSES/.
+#
+# Who wrote what: the upstream WireViz 0.4.1 files (src/wireviz, examples/, tutorial/ and the
+# upstream pages of docs/, see docs/WIREVIZ_IN_THIS_REPOSITORY.md and CREDITS.md) are the work of
+# Daniel Rojas and the WireViz contributors; src/wireviz stays byte-identical to upstream, so its
+# facts are here and not in its files. WireViz names its licence "GPL-3.0" with the text in
+# LICENSE (docs/upstream/README.upstream.md); this repository uses it as GPL-3.0-only, as README.md
+# and CREDITS.md state. Everything else is the work of this project (0h3xn4), except the
+# third-party works named below.
 version = 1
 
+# ---- this project ------------------------------------------------------------------------------
+[[annotations]]
+path = [
+    ".claude/**", ".gitattributes", ".gitignore", ".github/**", "CHANGELOG.md", "CLAUDE.md",
+    "CONTRIBUTING.md", "CREDITS.md", "DISCLAIMER.md", "pyproject.toml", "setup.py",
+    "docs/**", "packaging/**", "src/hds/**", "tests/**", "tools/**",
+]
+SPDX-FileCopyrightText = "2026 0h3xn4"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# ---- upstream WireViz 0.4.1 --------------------------------------------------------------------
+[[annotations]]
+path = [
+    "src/wireviz/**", "examples/**", "tutorial/**", "docs/upstream/**", "docs/syntax.md",
+    "docs/advanced_image_usage.md", "docs/buildscript.md", "docs/CONTRIBUTING.md",
+    "docs/CHANGELOG.md",
+]
+SPDX-FileCopyrightText = "2020-2026 Daniel Rojas and the WireViz contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# The README of this project holds the upstream README below its own text, and the workflow that
+# builds the examples is the upstream one, changed here.
+[[annotations]]
+path = ["README.md", ".github/workflows/main.yml"]
+SPDX-FileCopyrightText = ["2026 0h3xn4", "2020-2026 Daniel Rojas and the WireViz contributors"]
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# ---- third-party works -------------------------------------------------------------------------
+# The licence texts and notices of the parts that the release packages bundle (tools/freeze.py
+# copies them into the folder LICENSES of each package); see LICENSES/LicenseRef-third-party-notices.txt
+[[annotations]]
+path = [
+    "packaging/licences/*.txt", "packaging/licences/python/**", "packaging/licences/qt/**",
+    "packaging/licences/windows/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "the holders that each text names"
+SPDX-License-Identifier = "LicenseRef-third-party-notices"
+
+# The bundled fonts and the icon geometry; their licence texts ship next to them as package data,
+# and tools/collect_licences.py lists them (BUNDLED).
 [[annotations]]
 path = ["src/hds/fonts/Inter-*.ttf", "src/hds/fonts/OFL-1.1-Inter.txt"]
 precedence = "override"
@@ -20,16 +69,17 @@ SPDX-FileCopyrightText = "2020 The JetBrains Mono Project Authors"
 SPDX-License-Identifier = "OFL-1.1"
 
 [[annotations]]
-path = ["src/hds/gui/resources/harness-design-studio.ico"]
-precedence = "override"
-SPDX-FileCopyrightText = "2026 0h3xn4"
-SPDX-License-Identifier = "GPL-3.0-only"
-
-[[annotations]]
 path = ["src/hds/gui/resources/LICENSE-icons.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = "2022 Lucide Contributors"
 SPDX-License-Identifier = "ISC AND MIT"
+
+# ---- this project: files that cannot carry a comment -------------------------------------------
+[[annotations]]
+path = ["src/hds/gui/resources/harness-design-studio.ico"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 0h3xn4"
+SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = ["docs/images/*.png", "src/hds/help/*.md", "src/hds/help/images/*.png"]

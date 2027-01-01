@@ -216,6 +216,7 @@ class BlockEditor(EditorActions):
         # was opened in system.blocks.yaml.bak (a way back after the session)
         self._backed_up = False
         self._carrying = False  # the question of a rename is open (R43)
+        self.files_waiting = []  # sidecars are written after the diagram (V645-E-01)
         self.save_error = None  # why the last write failed (None: saved)
         # why the file on disk cannot be read (None: it can): a Git conflict, a typo (E2E-S-01)
         self.unreadable = None

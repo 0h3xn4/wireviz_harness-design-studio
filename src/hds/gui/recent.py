@@ -10,10 +10,13 @@ taken off the list when a person chooses it."""
 
 from __future__ import annotations
 
+import configparser
 import os
 from pathlib import Path, PurePath, PureWindowsPath
 
 from PySide6.QtCore import QObject, QSettings, Signal
+
+from hds.gui import strings as S
 
 #: The most files on the list (the pinned files come on top of these).
 MAX_RECENT = 8
@@ -71,14 +74,52 @@ def settings() -> QSettings:
     )
 
 
+def settings_problem() -> str:
+    """Why the settings file cannot be read, for the status bar when the Workbench starts ("":
+    it can, or there is none yet): the values of a damaged file (a crash, a full disk) fell
+    back to their defaults without a word (VAL3-15)."""
+    s = settings()
+    s.allKeys()  # (read)
+    if s.status() == QSettings.Status.NoError and _readable(Path(s.fileName())):
+        return ""
+    return S.SETTINGS_DAMAGED.format(file=Path(s.fileName()))  # in the form of the system
+
+
+def _readable(path: Path) -> bool:
+    """True when the INI file `path` reads as one (or is not there). QSettings says so only to
+    the first reader of a file in the process, so the text is read here too."""
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return True
+    except (OSError, UnicodeDecodeError):
+        return False
+    if "\x00" in text:
+        return False
+    try:
+        configparser.RawConfigParser(strict=False, interpolation=None).read_string(text)
+    except configparser.Error:
+        return False
+    return True
+
+
+def _is_path(item: object) -> bool:
+    """True for a text that can be a file of the list: a whole path with no control character
+    (a damaged settings file gave a row "@Invalid(" on the start card, VAL3-15)."""
+    if not isinstance(item, str) or not item or any(ord(c) < 32 for c in item):
+        return False
+    return Path(item).is_absolute() or PureWindowsPath(item).is_absolute()
+
+
 def _paths(key: str) -> list[Path]:
-    """The paths of the settings key `key`, without repeats."""
+    """The paths of the settings key `key`, without repeats; a value that is no path is left
+    out (and so dropped at the next write of the list)."""
     value = settings().value(key, [])
     if isinstance(value, str):  # QSettings gives one text for a list of one
         value = [value]
     out: list[Path] = []
     for item in value if isinstance(value, list) else []:
-        if isinstance(item, str) and item and Path(item) not in out:
+        if _is_path(item) and Path(item) not in out:
             out.append(Path(item))
     return out
 

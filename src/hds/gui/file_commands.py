@@ -465,7 +465,9 @@ class FileCommands(WindowBase):
         else:
             opened = S.OPENED.format(name=p.name)
         has_blocks = S.HAS_BLOCKS if self.system.has_diagram else ""
-        self.show_message(f"{opened} {self.config_text()}. {has_blocks}")
+        # a config that cannot be read is named here: Opened replaced the message (V645-R-06)
+        problem = f"{self.config_problem} " if self.config_problem else ""
+        self.show_message(f"{opened} {self.config_text()}. {problem}{has_blocks}")
         if not self.offer_autosave():
             self.offer_quotes()
         return True
@@ -763,6 +765,7 @@ class FileCommands(WindowBase):
             # Save As in the same project keeps the folder that the person chose
             self.set_config_dir(self.config_next_to(path))
             switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
+        self.dialogs_follow_project()  # also when the config folder stays (none in either)
         note = switched + self.carry_after_save(before, path, carry)
         if took:
             note += " " + took
@@ -909,6 +912,7 @@ class FileCommands(WindowBase):
     def set_config_dir(self, folder: object) -> None:
         self.config_dir = Path(str(folder)) if folder is not None else None
         self.load_parts()
+        self.dialogs_follow_project()  # after Open, New, Save As into another project
 
     def naming(self) -> Naming:
         """How the project writes its signal names (the reviewed naming.json of the config
@@ -941,8 +945,10 @@ class FileCommands(WindowBase):
             self.pin_words = built_in_words()
             rule = None
             # the file that failed by its name: not "the parts list" for types.json (UPG-09)
-            self.show_message(self.types_problem or S.PARTS_UNREADABLE.format(error=exc))
+            self.config_problem = self.types_problem or S.PARTS_UNREADABLE.format(error=exc)
+            self.show_message(self.config_problem)
         else:
+            self.config_problem = self.types_problem
             if self.types_problem is not None:
                 self.show_message(self.types_problem)
         self.canvas.set_label_rule(rule)

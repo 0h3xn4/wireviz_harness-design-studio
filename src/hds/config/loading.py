@@ -118,7 +118,8 @@ def kind_folders(directory: Path) -> dict[str, Path]:
         if entry.name not in kinds or not entry.is_dir():
             raise ConfigError(
                 f"{KINDS_DIR}/{entry.name}: not a kind folder; the kind folders are "
-                f"{', '.join(kinds)} (a new kind goes into {TYPES_LABEL})."
+                f"{', '.join(kinds)} (a new kind goes into {TYPES_LABEL}: Design > Types of "
+                f"the project…). {_aside(entry)}"
             )
         for f in sorted(entry.iterdir(), key=lambda p: p.name):
             if f.name.startswith("."):
@@ -126,10 +127,19 @@ def kind_folders(directory: Path) -> dict[str, Path]:
             if f.name not in wanted or not f.is_file():
                 raise ConfigError(
                     f"{KINDS_DIR}/{entry.name}/{f.name}: not a config file of a kind; the files "
-                    f"are {', '.join(f'{n}.json' for n in CONFIG_FILES)}."
+                    f"are {', '.join(f'{n}.json' for n in CONFIG_FILES)}. {_aside(f)}"
                 )
         out[entry.name] = entry
     return out
+
+
+def _aside(entry: Path) -> str:
+    """How to set the entry `entry` of the folder `kinds` aside, so that the config loads again
+    (V645-R-06: the message named no way out): a name that starts with a dot is left out."""
+    return (
+        f"No harness of the project can read its config until then; to set it aside, rename "
+        f"{entry} to .{entry.name} (a name that starts with a dot is left out)."
+    )
 
 
 def check_config(directory: Path) -> list[Path]:

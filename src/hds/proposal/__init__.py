@@ -155,6 +155,10 @@ class GoalResult:
     # why the goal could not be judged (no segregation file, no pin roles): then it is neither
     # met nor not met (PRW-01)
     unchecked: str = ""
+    # how far the goal is broken, summed over the harnesses (VAL3-09): the plugs over the
+    # limit, the link types beyond one per harness, the pairs of links in one harness whose
+    # categories the project keeps apart; None for a goal without such a size
+    breach: int | None = None
 
     @property
     def met(self) -> bool:
@@ -163,6 +167,8 @@ class GoalResult:
     def to_dict(self) -> dict[str, Any]:
         value = None if self.unchecked else self.value
         out: dict[str, Any] = {"goal": self.goal, "value": value, "text": self.text}
+        if self.breach is not None and not self.unchecked:
+            out["breach"] = self.breach
         if self.cost:
             out["cost"] = self.cost
         return out
@@ -385,10 +391,12 @@ class _Judge:
             subs = sorted({s or "no subsystem" for x in part for s in x.subsystems})
             out.append(f"crosses the subsystems {', '.join(subs)}")
         ids = {x.id for x in part}
+        redundant = False
         for x in part:
             other = x.interface.redundant_with
             if other is not None and other in ids:
-                out.append(f"{x.id} and {other} are a redundant pair")
+                out.append(self._redundant(x, next(y for y in part if y.id == other)))
+                redundant = True
         asked: dict[str, list[str]] = {}
         for x in part:
             for e in x.ends:
@@ -400,7 +408,9 @@ class _Judge:
                 "to fill in)"
             )
         out += self._choices(part, kind)
-        tick = kind != KIND_TO_CHOOSE
+        # a redundant pair in one harness breaks a rule that is never traded: not ticked, so
+        # that Create and --create do not build it unread (VAL3-10)
+        tick = kind != KIND_TO_CHOOSE and not redundant
         for x in part:
             for e in x.ends:
                 hit = None if e.plug is None or not kind else self._taken(e.plug, kind)
@@ -411,6 +421,29 @@ class _Judge:
                     )
                     tick = False
         return out, tick
+
+    @staticmethod
+    def _redundant(x: Link, y: Link) -> str:
+        """The problem of the redundant pair `x`, `y` in one harness, with the rule that put
+        them together: a box connector that the library names for both (VAL3-10)."""
+        text = f"{x.id} and {y.id} are a redundant pair"
+        at_x = {(e.block, e.connector) for e in x.ends if e.connector is not None}
+        shared = [
+            f"{b} {c}"
+            for b, c in dict.fromkeys(
+                (e.block, e.connector) for e in y.ends if (e.block, e.connector) in at_x
+            )
+        ]
+        if shared:
+            where = ", ".join(shared)
+            return (
+                f"{text}, but the library puts both on one box connector ({where}), which takes "
+                "one plug: fix the library or the ICD; not ticked"
+            )
+        return (
+            f"{text}: a chain of box connectors that links share puts them in one harness; "
+            "not ticked"
+        )
 
     def _choices(self, part: Sequence[Link], kind: str | None) -> list[str]:
         """What the person should check or choose: a connector named for another link, the
@@ -529,6 +562,43 @@ def _value(rows: Sequence[Row], goal: str, inputs: Inputs, settings: Settings) -
     return n
 
 
+def _breach(rows: Sequence[Row], goal: str, inputs: Inputs, settings: Settings) -> int | None:
+    """How far `goal` is broken over all `rows` (VAL3-09): the number that tells a harness 12
+    plugs over the limit from one that is 1 over, where `_value` counts harnesses only. None for
+    Fewest harnesses and Inside one subsystem (a harness crosses or does not)."""
+    links = {x.id: x for x in inputs.links}
+    pairs = [(a.casefold(), b.casefold()) for a, b in inputs.pairs or ()]
+    n = 0
+    for r in rows:
+        part = [links[i] for i in r.links]
+        if goal == PLUGS:
+            if settings.max_plugs is not None:
+                n += max(0, plug_count(part) - settings.max_plugs)
+        elif goal == ONE_TYPE:
+            n += len({x.type for x in part}) - 1
+        elif goal == APART:
+            cats = [{c.casefold() for c in x.categories} for x in part]
+            for i, ca in enumerate(cats):
+                for cb in cats[i + 1 :]:
+                    n += any((a in ca and b in cb) or (b in ca and a in cb) for a, b in pairs)
+        else:
+            return None
+    return n
+
+
+_BREACH = {
+    PLUGS: ("{n} plug over the limit", "{n} plugs over the limit"),
+    ONE_TYPE: (
+        "{n} link type more than one per harness",
+        "{n} link types more than one per harness",
+    ),
+    APART: (
+        "{n} pair of links of categories kept apart",
+        "{n} pairs of links of categories kept apart",
+    ),
+}
+
+
 _NOT_MET = {
     APART: (
         "mixes categories that the project keeps apart",
@@ -543,7 +613,7 @@ _NOT_MET = {
 }
 
 
-def _result_text(goal: str, value: int, settings: Settings) -> str:
+def _result_text(goal: str, value: int, settings: Settings, breach: int | None = None) -> str:
     name = goal_name(goal, settings.max_plugs)
     if goal == FEWEST:
         return f"{value} harness" + ("" if value == 1 else "es")
@@ -551,7 +621,11 @@ def _result_text(goal: str, value: int, settings: Settings) -> str:
         return f"{name}: met"
     one, many = _NOT_MET[goal]
     what = (one if value == 1 else many).format(n=settings.max_plugs)
-    return f"{name}: not met ({value} harness{'' if value == 1 else 'es'} {what})"
+    size = ""
+    if breach is not None and goal in _BREACH:
+        b_one, b_many = _BREACH[goal]
+        size = "; " + (b_one if breach == 1 else b_many).format(n=breach)
+    return f"{name}: not met ({value} harness{'' if value == 1 else 'es'} {what}{size})"
 
 
 def _unchecked(goal: str, inputs: Inputs) -> str:
@@ -640,11 +714,12 @@ def _plain(inputs: Inputs, settings: Settings) -> tuple[list[Row], list[GoalResu
             results.append(GoalResult(g, 0, f"{name}: not checked ({why})", unchecked=why))
             continue
         v = _value(rows, g, inputs, settings)
-        text = _result_text(g, v, settings)
+        breach = _breach(rows, g, inputs, settings)
+        text = _result_text(g, v, settings, breach)
         unjudged = _unjudged(rows, inputs) if g == APART and v == 0 else []
         if unjudged:
             text = _as_far_as_known(g, unjudged)
-        results.append(GoalResult(g, v, text))
+        results.append(GoalResult(g, v, text, breach=breach))
     return rows, results
 
 

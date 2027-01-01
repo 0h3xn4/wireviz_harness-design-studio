@@ -5,6 +5,7 @@ the rules (or parts of rules) that were not checked, with the reason."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from difflib import get_close_matches
@@ -204,6 +205,9 @@ class DrcReport:
     # the rules of the review of the plan data (`hds.drc.review_rules`): their warnings come
     # after the warnings of the design rules in `groups` (R104 TPL-06)
     review_rules: tuple[str, ...] = ()
+    # the parts that WireViz made from a template, by the name drc gives them (`__F_1`, the
+    # name of the file and its sidecar) -> the name of the Workbench (`F1`, VAL3-14)
+    template_names: dict[str, str] = field(default_factory=dict)
     # how the rules that ran judged, where a reader must know it (VAL1-04): no not-checked entry
     notes: list[RuleNote] = field(default_factory=list)
 
@@ -252,6 +256,8 @@ class DrcReport:
             "not_checked": [n.to_dict() for n in self.not_checked],
             "rules": [r.to_dict() for r in self.rules],
         }
+        if self.template_names:
+            out["template_names"] = dict(self.template_names)
         if self.notes:  # optional (VAL1-04): a report without notes has the keys of before
             out["notes"] = [n.to_dict() for n in self.notes]
         if self.provenance is not None:
@@ -259,6 +265,26 @@ class DrcReport:
         if self.config is not None:
             out["config"] = self.config
         return out
+
+    def _template_note(self) -> list[str]:
+        """The line that gives the Workbench names of the parts made from a template that the
+        findings name (VAL3-14): drc names them as WireViz does, as the sidecar of the file must;
+        the Workbench shows them, and saves the file, with their normal names."""
+        said = " ".join(f"{f.target} {f.message}" for f in self.findings)
+        named = [
+            (k, v)
+            for k, v in self.template_names.items()
+            if re.search(rf"(?<![\w]){re.escape(k)}(?![\w])", said)
+        ]
+        if not named:
+            return []
+        shown = ", ".join(f"{k} is {v}" for k, v in named[:FIRST_TARGETS])
+        more = len(named) - FIRST_TARGETS
+        return [
+            "  (parts made from a template have the names WireViz gives them, which the sidecar "
+            f"of this file uses; in the Workbench {shown}{f' and {more} more' if more > 0 else ''}"
+            ", and a save in the Workbench writes those names)"
+        ]
 
     def to_text(self) -> str:
         """The report for a person: the findings, the waived findings with their reason, the
@@ -276,6 +302,7 @@ class DrcReport:
         if self.findings:
             groups = self.groups()
             lines += ["", "Findings:"]
+            lines += self._template_note()
             if any(g.folded for g in groups):
                 lines.append(
                     f"  (more than {SHOW_EACH} warnings of one rule and part or connector are one "

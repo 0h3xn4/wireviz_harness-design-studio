@@ -17,7 +17,7 @@ from typing import Any, NamedTuple, TypeVar
 
 import yaml
 
-from hds.adapter import HarnessError, logo_paths, parse_harness, pin_key
+from hds.adapter import HarnessError, logo_paths, normal_designator, parse_harness, pin_key
 from hds.colours import COLOUR_HEX
 from hds.files import PairError, atomic_write_bytes, disk_message
 from hds.files import leading_comments as leading_comments  # kept here for its importers
@@ -506,23 +506,8 @@ def _templates(raw: Mapping[str, Any]) -> dict[str, str]:
 
 
 def _designator(name: str, taken: Callable[[str], bool]) -> str:
-    """The name of a part that WireViz made from a template (`__F_1` for the first `F.`) in the
-    normal form: the template and the instance number, `F1`, or `F1-1` when the template ends
-    with a digit (`F1` and 1 would give `F11`, a name like F11). When that name is `taken`, the
-    instance number with a separator (`S-1` next to an `S1` of the file), then `S-1-2` and on:
-    never a name that only looks like another (AUD-51). Other names stay."""
-    if not (name.startswith("__") and "_" in name[2:]):
-        return name
-    template, number = name[2:].rsplit("_", 1)
-    first = f"{template}-{number}" if template[-1:].isdigit() else f"{template}{number}"
-    candidates = [first, f"{template}-{number}"]
-    for new in candidates:
-        if not taken(new):
-            return new
-    n = 2
-    while taken(f"{template}-{number}-{n}"):
-        n += 1
-    return f"{template}-{number}-{n}"
+    """`hds.adapter.normal_designator`: the normal name of a part made from a template."""
+    return normal_designator(name, taken)
 
 
 def _template_of(name: str, templates: Mapping[str, str]) -> str:

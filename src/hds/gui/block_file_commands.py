@@ -51,11 +51,19 @@ from hds.files import FileLock, atomic_write, disk_message, write_protected
 from hds.gui import block_editor_head as head
 from hds.gui import gc_quiet
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls, wrapped_tip
-from hds.gui.block_editor_base import ALL, STEM, DiagramStep, file_stamp
+from hds.gui.a11y import name_controls, set_text, wrapped_tip
+from hds.gui.block_editor_base import (
+    ALL,
+    STEM,
+    DiagramStep,
+    drop_waiting,
+    file_stamp,
+    write_waiting,
+)
 from hds.gui.block_highlight import CHANGED, NOT_BUILT
 from hds.gui.block_port_commands import PortCommands
 from hds.gui.block_properties import type_icon
+from hds.gui.carry_dialog import files_text
 from hds.gui.dialogs import MessageBox
 from hds.gui.fill_count import FillCount
 
@@ -299,7 +307,7 @@ class DiagramFileCommands(PortCommands):
         else:
             self.protected = S.SYS_FOLDER_READ_ONLY.format(folder=self.folder)
         self.lock_label.setText(self.protected)
-        self.edit_anyway_button.setText(S.SYS_MAKE_WRITABLE)
+        set_text(self.edit_anyway_button, S.SYS_MAKE_WRITABLE)  # VAL3-11
         tip = S.SYS_MAKE_WRITABLE_TIP.format(name=self.path.name)
         wrapped_tip(self.edit_anyway_button, tip)  # VIS8-13
         self.edit_anyway_button.setVisible(folder_ok)  # a read-only folder: nothing to click
@@ -329,7 +337,7 @@ class DiagramFileCommands(PortCommands):
         self.protected = None
         self.read_only = False
         self.lock_row.setVisible(False)
-        self.edit_anyway_button.setText(S.SYS_EDIT_ANYWAY)
+        set_text(self.edit_anyway_button, S.SYS_EDIT_ANYWAY)
         wrapped_tip(self.edit_anyway_button, S.SYS_EDIT_ANYWAY_TIP)
         self._take_lock()
         self.show_message(S.SYS_MADE_WRITABLE.format(name=self.path.name))
@@ -421,8 +429,10 @@ class DiagramFileCommands(PortCommands):
             return False
         self.refresh_types()
         self.read_harnesses(force=True)
+        dropped = drop_waiting(self)  # the diagram that they follow is not written (V645-E-01)
         self._reset(block_edit.placed(diagram))
-        self.show_message(S.SYS_RELOADED)
+        kept = S.SYS_RELOADED_NOT_CARRIED.format(files=files_text(dropped)) if dropped else ""
+        self.show_message(f"{S.SYS_RELOADED} {kept}".strip())
         return True
 
     def save(self) -> bool:
@@ -450,6 +460,7 @@ class DiagramFileCommands(PortCommands):
         self.unreadable = None
         self.stamp = file_stamp(self.path)
         self.disk_text = text
+        write_waiting(self)  # the sidecars follow the diagram, never before it (V645-E-01)
         self._update_head()
         return True
 
@@ -460,7 +471,8 @@ class DiagramFileCommands(PortCommands):
         note = self._disk_note
         if note is not None and text != note:
             self._disk_note = None
-            text = f"{text} {note}"
+            if note not in text:  # a step that names it already (the id of a link)
+                text = f"{text} {note}"
         super().show_message(text)
 
     def _say_disk_note(self, text: str) -> None:
@@ -522,14 +534,16 @@ class DiagramFileCommands(PortCommands):
             data = block_edit.merged(self.disk_text, dump_blocks(self.diagram), theirs)
             diagram = block_edit.placed(replace(Diagram.from_dict(data), types=self.types))
         except (block_edit.MergeConflict, BlocksError, ValueError) as exc:
-            self.save_error = S.SYS_NEWER_ON_DISK.format(item=exc)
-            self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
-            self._update_head()
-            return False
-        broken = new_errors(diagram, self.diagram, disk)
-        if broken:
-            self.save_error = S.SYS_MERGE_BROKEN.format(problem=broken[0].text())
-            self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
+            error: str | None = S.SYS_NEWER_ON_DISK.format(item=exc)
+        else:
+            broken = new_errors(diagram, self.diagram, disk)  # (a problem ends with a stop)
+            error = (
+                S.SYS_MERGE_BROKEN.format(problem=broken[0].text().rstrip(".")) if broken else None
+            )
+        if error is not None:
+            self.save_error = error
+            # said with the message of the step that saved, not replaced by it (E2E-S-10)
+            self._say_disk_note(S.BLK_SAVE_FAILED.format(error=error))
             self._update_head()
             return False
         selected = list(self.canvas.selected)
@@ -579,11 +593,10 @@ class DiagramFileCommands(PortCommands):
         # the undo stack also sends its signals while Qt takes the tab down (its children are
         # gone by then): nothing to write any more
         with contextlib.suppress(RuntimeError):
-            wrote = (
-                not self.read_only
-                and (self.save_error is not None or dump_blocks(self.diagram) != self.disk_text)
-                and self.save()
-            )
+            need = self.save_error is not None or dump_blocks(self.diagram) != self.disk_text
+            wrote = not self.read_only and need and self.save()
+            if not need and not self.read_only:
+                write_waiting(self)  # a step that changes sidecars only (Tie by id)
             if not wrote:  # (a written diagram has its head refreshed by `save` already)
                 self._update_head()
 

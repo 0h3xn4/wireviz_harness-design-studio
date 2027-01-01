@@ -156,9 +156,12 @@ from hds.block_outputs.base import (
 from hds.block_outputs.jumps import (
     CROSS_EPS,
     JUMP,
+    JUMP_CLEAR,
+    JUMP_LEAST,
     JUMP_STEPS,
     Crossing,
     JumpPlaces,
+    hidden_lines,
     jumped,
     shared_tracks,
 )
@@ -262,7 +265,7 @@ from hds.block_outputs.placement import (
     subsystem_view,
 )
 from hds.block_outputs.render import DRAWING_SUFFIXES, PNG_SCALE, png, raster, svg
-from hds.block_outputs.router import quick_lines
+from hds.block_outputs.router import HIDE_INSIDE, HIDE_MARGIN, quick_lines
 
 __all__ = [
     "AIR",
@@ -315,7 +318,11 @@ __all__ = [
     "INK",
     "Icon",
     "JUMP",
+    "JUMP_CLEAR",
+    "JUMP_LEAST",
     "JUMP_STEPS",
+    "HIDE_INSIDE",
+    "HIDE_MARGIN",
     "JumpPlaces",
     "LEADER_WIDTH",
     "LEG",
@@ -411,6 +418,7 @@ __all__ = [
     "item_key",
     "stop_point",
     "stopped_when",
+    "hidden_lines",
     "jumped",
     "layout",
     "link_sum_columns",

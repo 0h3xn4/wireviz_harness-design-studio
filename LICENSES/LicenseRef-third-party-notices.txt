@@ -1,0 +1,13 @@
+Third-party licence texts and notices
+
+The files that carry this identifier (packaging/licences/ and its folders) are licence texts and
+copyright notices of third-party software that the release packages of Harness Design Studio
+pass on in their folder LICENSES/. They are not works of this project. Each one is a copy of the
+text that its source publishes (the Debian copyright file of the same project, the licence
+chapter of the Python documentation, the attribution files of Qt, or the licence text itself), as
+tools/freeze.py and tools/qt_notices.py name them, without a change of wording.
+
+Each text stays under the terms that it states itself. A licence text is under the terms of its
+steward, for example "Everyone is permitted to copy and distribute verbatim copies of this license
+document, but changing it is not allowed." (GNU licences). A copyright notice of a project is
+under the licence of that project, which the notice names.

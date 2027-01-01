@@ -29,7 +29,7 @@ from hds.config.base import (
     _name,
     _text,
 )
-from hds.config.loading import check_file
+from hds.config.loading import check_file, kind_folders
 from hds.config.value_checks import (
     CHECKS,
     LIBRARY_CHECKS,
@@ -42,6 +42,7 @@ from hds.config.value_checks import (
     settable,
 )
 from hds.files import atomic_write
+from hds.vocabulary import TYPES_FILE
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -405,11 +406,81 @@ def matching_kind(config_dir: Path, name: str) -> str | None:
     return same[0] if len(same) == 1 else None
 
 
+def _holds_config(folder: Path) -> bool:
+    """True when `folder` is a config folder: named `config` (as the Workbench proposes it), or
+    holding `types.json` or a config file."""
+    names = [TYPES_FILE, *(f"{n}.json" for n in CONFIG_FILES)]
+    return folder.name == "config" or any((folder / name).is_file() for name in names)
+
+
+def _below_kind_folder(directory: Path) -> tuple[Path, str] | None:
+    """(the config folder, the kind folder) when `directory` is a folder inside a kind folder
+    `<config>/kinds/<KIND>/` of a folder that holds config files, else None."""
+    for ancestor in Path(directory).parents:
+        if ancestor.parent.name == KINDS_DIR and _holds_config(ancestor.parent.parent):
+            return ancestor.parent.parent, ancestor.name
+    return None
+
+
+def kinds_folder_problem(directory: Path) -> str:
+    """Why nothing may be written into `directory` because it is the folder `kinds` of a config
+    folder itself, or a folder inside one of its kind folders ("" otherwise). The loader takes
+    only kind folders in `kinds` and only config files in a kind folder, so a config file
+    written there stops the config of every harness of the project from loading (V645-R-01, the
+    rest of REC-01)."""
+    directory = Path(directory)
+    if directory.name == KINDS_DIR:
+        config_dir = directory.parent
+        try:
+            kinds = ", ".join(project_kinds(config_dir))
+        except ConfigError:
+            kinds = "the harness kinds of the project"
+        return (
+            f"{KINDS_DIR}: this folder holds only the folders of the harness kinds ({kinds}), "
+            f"and a config file in it stops the config of every harness from loading. Give the "
+            f"config folder {config_dir} for all harnesses, or {config_dir / KINDS_DIR}/<KIND> "
+            "for one kind."
+        )
+    below = _below_kind_folder(directory)
+    if below is None:
+        return ""
+    config_dir, kind = below
+    return (
+        f"{directory}: a folder inside the kind folder {KINDS_DIR}/{kind}, which holds only "
+        f"config files; a folder in it stops the config of every harness from loading. Give "
+        f"{config_dir / KINDS_DIR / kind} for the harnesses of kind {kind}, or the config folder "
+        f"{config_dir} for all harnesses."
+    )
+
+
+def unread_kinds_problem(directory: Path) -> str:
+    """Why a value written into the config folder `directory` (or into one of its kind folders)
+    would not be read: its folder `kinds` holds a folder or file that stops the config of every
+    harness from loading (a wrong kind folder made by hand or by 6.43). "" when it can be read.
+    The value was written and never read, without a word (V645-R-06)."""
+    found = kind_of_folder(directory)
+    config_dir = found[0] if found else Path(directory)
+    if not (config_dir / KINDS_DIR).exists():
+        return ""
+    try:
+        kind_folders(config_dir)
+    except ConfigError as exc:
+        return (
+            f"Nothing was written: the config of {config_dir} cannot be read, so none of its "
+            f"values is used. {exc}"
+        )
+    return ""
+
+
 def kind_folder_problem(directory: Path) -> str:
     """Why nothing may be written into the kind folder `directory` ("" when it may, or when it
     is no kind folder): `kinds/<X>` of a config folder holds only the folders of the kinds of
     the project, and any other folder there stops the config of the whole project from loading
-    (REC-01). A new kind is made in Types of the project… first."""
+    (REC-01). A new kind is made in Types of the project… first. The folder `kinds` itself and a
+    folder inside a kind folder are refused too (`kinds_folder_problem`, V645-R-01)."""
+    inside = kinds_folder_problem(directory)
+    if inside:
+        return inside
     found = kind_of_folder(directory)
     if found is None:
         return ""
@@ -497,7 +568,7 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
     the checks of the loader, and the first problem raises `ConfigError`. A file that does not
     exist starts as `{"placeholder": true}`: a value typed here does not make a file reviewed."""
     directory = Path(directory)
-    problem = kind_folder_problem(directory)
+    problem = kind_folder_problem(directory) or unread_kinds_problem(directory)
     if problem:
         raise ConfigError(problem)
     data: dict[str, dict[str, Any]] = {}
