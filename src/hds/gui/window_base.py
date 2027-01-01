@@ -63,6 +63,8 @@ from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, config_line, undo_keys
 from hds.gui.fill_count import window_busy, window_free
+from hds.gui.go_to import GoToCache
+from hds.gui.go_to_warm import GoToWarm
 from hds.gui.graphviz_check import StartChecks
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.inspector import Inspector
@@ -354,6 +356,8 @@ class WindowBase(QMainWindow):
     _copied: tuple[str, list[QRectF]] | None
     _pin_views: ViewCache  # the harnesses of the Go to… folder for its device pins (R155)
     _pin_cache: ProjectPinsCache
+    _go_to_cache: GoToCache  # what Go to… read and made, kept while it holds (SPD-01)
+    _go_to_warm: GoToWarm  # the worker that makes Go to… ready (SPD-01)
     autosave_timer: QTimer
     untitled: UntitledAutosave  # the copy of work without a file name
     canvas: HarnessCanvas

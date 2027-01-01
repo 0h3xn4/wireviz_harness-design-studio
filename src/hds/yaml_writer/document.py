@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import os
+import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -696,10 +697,31 @@ def same_data_text(path: Path, text: str, *, exact: bool = True) -> str:
     if old == text or leading_comments(old) != leading_comments(text):
         return text
     try:  # read as `yaml.safe_load` reads, with the C parser where it reads the same (LAG3-02)
-        same = same_data(safe_load(old), safe_load(text), exact=exact)
+        same = same_data(_read_text(old), _read_text(text), exact=exact)
     except yaml.YAMLError:
         return text
     return old if same else text
+
+
+# The last texts that `same_data_text` read, with what they hold: the file before a save is the
+# text that the save before wrote and read already (SPD-10: a save of a harness of 1,244 wires
+# read it again, 35-50 ms). The data is only compared, never changed.
+_READ: dict[str, Any] = {}
+_READ_KEEP = 4
+_READ_LOCK = threading.Lock()
+
+
+def _read_text(text: str) -> Any:
+    """`safe_load(text)`, kept for the last `_READ_KEEP` texts. Raises `yaml.YAMLError`."""
+    with _READ_LOCK:
+        if text in _READ:
+            return _READ[text]
+    data = safe_load(text)
+    with _READ_LOCK:
+        while len(_READ) >= _READ_KEEP:
+            del _READ[next(iter(_READ))]
+        _READ[text] = data
+    return data
 
 
 def same_data(a: object, b: object, *, exact: bool = True) -> bool:
