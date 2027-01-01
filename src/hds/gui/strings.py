@@ -3895,6 +3895,11 @@ BLK_CHECK_HEAD_MORE: Final = " and {n} more"
 BLK_CHECK_HEAD_UNREAD: Final = "harnesses not compared"
 BLK_CHECK_HEAD_PORT: Final = "harness on a connector the device does not have"
 BLK_CHECK_HEAD_SHARED: Final = "{a} and {b} share a line"
+BLK_CHECK_HEAD_HIDDEN: Final = "{link} passes behind {block}"
+BLK_CHECK_HIDDEN: Final = (
+    "{link} passes behind {block} at {at}: it reads as a link to {block}. No way around was "
+    "found; move a block (blocks that touch leave none) or a bend point."
+)
 BLK_CHECK_DIAGRAM_CLEAN: Final = (
     "No problem in the diagram itself; the findings are in the harnesses below."
 )

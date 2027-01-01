@@ -170,13 +170,23 @@ def _runs(points: Sequence[tuple[float, float]]) -> list[tuple[bool, float, floa
     return out
 
 
+HIDE_MARGIN = 0.5  # a run that reaches more than this into a block, along its way, meets it
+HIDE_INSIDE = 0.25  # a run more than this inside the outline of a block passes behind it
+
+
 def _run_hides(run: tuple[bool, float, float, float], box: Box) -> bool:
-    """True when the run passes through `box` (its border not counted)."""
+    """True when the run passes behind `box`: it runs more than `HIDE_INSIDE` inside the outline
+    and reaches more than `HIDE_MARGIN` into the block along its way (a line that ends on the
+    border, or runs on it, is not counted). Before 6.46 a run had to be more than 1 px inside, so
+    that a run 0.5 or 1 px inside a block, behind its border line, was taken as on the border and
+    the router looked for no way around (VAL3-01)."""
     flat, at, lo, hi = run
-    x0, y0, x1, y1 = box.x + 1.0, box.y + 1.0, box.x + box.width - 1.0, box.y + box.height - 1.0
+    m, s = HIDE_MARGIN, HIDE_INSIDE
     if flat:
-        return y0 < at < y1 and lo < x1 and hi > x0
-    return x0 < at < x1 and lo < y1 and hi > y0
+        return box.y + s < at < box.y + box.height - s and (
+            lo < box.x + box.width - m and hi > box.x + m
+        )
+    return box.x + s < at < box.x + box.width - s and lo < box.y + box.height - m and hi > box.y + m
 
 
 def _tidy(points: list[tuple[float, float]]) -> list[tuple[float, float]]:

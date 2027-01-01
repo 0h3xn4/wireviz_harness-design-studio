@@ -138,13 +138,14 @@ def _line_shapes(
     dy: float,
     types: Types = SHIPPED,
     marked: Collection[str] = (),
+    blocks: Sequence[Box] = (),
 ) -> list[Shape]:
     """The interface lines (with the halo of a highlighted one under it, and the band of a line
     `marked` as changed, R73). Where two lines cross, one of them jumps over the other
-    (`jumped`)."""
+    (`jumped`), off the `blocks`."""
     out: list[Shape] = []
     looks = [_line_style(i, status.get(i.id), types) for i, _, _ in lines]
-    paths = jumped([pts for _, pts, _ in lines], [bool(look[2]) for look in looks])
+    paths = jumped([pts for _, pts, _ in lines], [bool(look[2]) for look in looks], blocks)
     for (i, _, _), pts, (colour, width, dashes) in zip(lines, paths, looks, strict=True):
         stop_point()  # (the window paints first, LAG3-01)
         st = status.get(i.id)
@@ -240,7 +241,8 @@ def drawing(
     frames, heads = _frame_shapes(diagram, boxes, dx, dy, subsystem is not None, boundary)
     shapes += frames
     shapes += _frame_marks(frames, marked)
-    shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types, marked)
+    solid = [boxes[b.name] for b in diagram.blocks if b.name in boxes]  # not the frames
+    shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types, marked, solid)
     shapes += heads
     shapes += _block_shapes(diagram, boxes, dx, dy, partners, folds)
     shapes += _block_marks(diagram, boxes, dx, dy, marked)

@@ -159,6 +159,7 @@ from hds.block_outputs.jumps import (
     JUMP_STEPS,
     Crossing,
     JumpPlaces,
+    hidden_lines,
     jumped,
     shared_tracks,
 )
@@ -411,6 +412,7 @@ __all__ = [
     "item_key",
     "stop_point",
     "stopped_when",
+    "hidden_lines",
     "jumped",
     "layout",
     "link_sum_columns",
