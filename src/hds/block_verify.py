@@ -1322,12 +1322,14 @@ def link_status(
 def _shown_ends(states: Sequence[ModelState]) -> tuple[str, str]:
     """The box connectors written at the two ends of a line: those of the shown states when
     every one is built with the same connectors (with All models and models that use other
-    connectors, or one not built yet, none)."""
+    connectors, or one not built yet, none). A connector that the sidecar does not name is
+    left out: "not given" at both ends read as an error or a port of that name and crowded the
+    block names (V645-B-05); the Check text and the Properties still say "not given"."""
     ends = {s.connectors for s in states}
     if len(ends) != 1 or any(s.state not in (DONE, LINES_MISSING) for s in states):
         return "", ""
     a, b = ends.pop()
-    return connector_names(a), connector_names(b)
+    return connector_names([n for n in a if n]), connector_names([n for n in b if n])
 
 
 def _count(n: int, one: str, many: str | None = None) -> str:

@@ -34,7 +34,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QFont, QKeyEvent, QPaintEvent, QShowEvent
+from PySide6.QtGui import QFont, QKeyEvent, QPaintEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxLayout, QWidget
 
 from hds.adapter import HarnessError, view_of
@@ -207,10 +207,30 @@ class _View(QTableView):
 
     activated_row = Signal(int)
     painted = Signal()
+    last_need = 0  # px: the width of the heading or widest text of the last column
 
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
         self.painted.emit()
+
+    def fit_last(self) -> None:
+        """The last column reaches to the right edge, but it is never made narrower than it
+        needs: squeezed into a laptop-wide window it cut its heading ("ar end 1: pin labe",
+        V645-V-03). Then it keeps its width and the table scrolls sideways."""
+        header = self.horizontalHeader()
+        last = header.count() - 1
+        if last < 0 or not self.last_need:
+            return
+        others = sum(header.sectionSize(c) for c in range(last) if not header.isSectionHidden(c))
+        stretch = others + self.last_need <= self.viewport().width()
+        if header.stretchLastSection() != stretch:
+            header.setStretchLastSection(stretch)
+        if not stretch and header.sectionSize(last) != self.last_need:
+            header.resizeSection(last, self.last_need)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.fit_last()
 
     def sizeHintForColumn(self, column: int) -> int:
         model = self.model()
@@ -265,6 +285,7 @@ class PinMatrixTab(QWidget):
         header = self.view.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
+        header.sectionResized.connect(self._column_resized)
         self.view.doubleClicked.connect(lambda index: self.activate(index.row()))
         self.view.activated_row.connect(self.activate)
         self.note = note_label(S.PIN_MATRIX_TEXT)
@@ -292,6 +313,11 @@ class PinMatrixTab(QWidget):
         self._after_paint.setInterval(AFTER_PAINT_MS)  # or after this, when no paint comes
         self._after_paint.timeout.connect(self._start)
         self.view.painted.connect(self._painted)
+
+    def _column_resized(self, column: int, _old: int, _new: int) -> None:
+        """A column before the last one made wider or narrower: the last one follows."""
+        if column < self.view.horizontalHeader().count() - 1:
+            self.view.fit_last()
 
     def _changed(self) -> None:
         self._stale = True
@@ -373,6 +399,11 @@ class PinMatrixTab(QWidget):
                 self.view.setSpan(r, 0, 1, len(matrix.head))
         if first and matrix.rows:
             self.view.resizeColumnsToContents()
+            last = self.model.columnCount() - 1
+            header = self.view.horizontalHeader()
+            need = max(self.view.sizeHintForColumn(last), header.sectionSizeHint(last))
+            self.view.last_need = need
+            self.view.fit_last()
 
     def activate(self, row: int) -> bool:
         """Select the wire of table row `row` on the canvas; a row without a wire selects its

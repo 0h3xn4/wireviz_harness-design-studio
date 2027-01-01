@@ -94,6 +94,19 @@ class ThemeStyle(QProxyStyle):
             type_ahead(target)
         return super().polish(target)  # type: ignore[call-overload]
 
+    def styleHint(
+        self,
+        hint: QStyle.StyleHint,
+        option: QStyleOption | None = None,
+        widget: QWidget | None = None,
+        data: object = None,
+    ) -> int:
+        """The buttons of a message box or button row carry no stock bitmap (the red X on
+        Cancel under some desktops): text only, as every other button (VIS10-16)."""
+        if hint == QStyle.StyleHint.SH_DialogButtonBox_ButtonsHaveIcons:
+            return 0
+        return super().styleHint(hint, option, widget, data)  # type: ignore[arg-type]
+
     def pixelMetric(
         self,
         metric: QStyle.PixelMetric,

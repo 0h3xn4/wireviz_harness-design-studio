@@ -255,6 +255,8 @@ def drawing(
     shapes += _block_marks(diagram, boxes, dx, dy, marked)
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     placed = len(taken)
+    taken += _frame_edges(frames, dx, dy)  # (right after the blocks: `edges` of the labels)
+    edges = len(taken) - placed
     taken += _kept_off([*frames, *heads], lines, dx, dy)
     named = len(taken)
     ends = _end_shapes(diagram, lines, status or {}, boxes, dx, dy, taken, partners)
@@ -268,6 +270,7 @@ def drawing(
         least=off,
         types=diagram.types,
         blocks=placed,
+        edges=edges,
         ceiling=min(ys),
         square=diagram.lines == RIGHT_ANGLE,
     )
@@ -510,6 +513,27 @@ def _kept_off(frames: Sequence[Shape], lines: Lines, dx: float, dy: float) -> li
     for _, _, (x, y) in _crossings([pts for _, pts, _ in lines]):
         out.append(Box(x - side / 2, y - side / 2, side, side))
     return out
+
+
+def _frame_edges(frames: Sequence[Shape], dx: float, dy: float) -> list[Box]:
+    """A thin box along each edge of each subsystem frame: a line label keeps off them where its
+    line has room for it elsewhere (`_label_place`, `edges`). A label across the edge of a frame
+    hid the edge and read as a label of neither side (V645-B-06)."""
+    out: list[Box] = []
+    e = _FRAME_EDGE
+    for t in frames:
+        if isinstance(t, Rect):
+            x, y = t.x - dx, t.y - dy
+            out += [
+                Box(x - e, y - e, t.width + 2 * e, 2 * e),  # top
+                Box(x - e, y + t.height - e, t.width + 2 * e, 2 * e),  # bottom
+                Box(x - e, y - e, 2 * e, t.height + 2 * e),  # left
+                Box(x + t.width - e, y - e, 2 * e, t.height + 2 * e),  # right
+            ]
+    return out
+
+
+_FRAME_EDGE = 2.0  # how far a line label keeps off each side of the edge of a frame
 
 
 def _on_paper(shapes: list[Shape], title: bool) -> tuple[list[Shape], float, float, float]:

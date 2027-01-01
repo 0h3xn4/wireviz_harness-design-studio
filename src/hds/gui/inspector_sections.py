@@ -132,8 +132,8 @@ class InspectorSections(InspectorBase):
 
     def _add_harness_tables(self, form: QFormLayout) -> None:
         """The tables of authors and revisions of the harness, and their hint."""
-        for item in metadata.TABLES:
-            form.addRow(QLabel(S.AUTHORS if item == "authors" else S.REVISIONS))
+        for item in metadata.TABLES:  # headed as the Parts list lines, Face and Pins (V645-V-01)
+            form.addRow(_table_head(S.AUTHORS if item == "authors" else S.REVISIONS))
             self.tables[item] = self._table(item)
             form.addRow(self.tables[item])
         hint = QLabel(S.METADATA_TABLE_HINT)
@@ -144,11 +144,10 @@ class InspectorSections(InspectorBase):
 
     def _add_bom_items(self, form: QFormLayout) -> None:
         """The parts list lines of the harness (WireViz `additional_bom_items`, REC-12): a table
-        as wide as the panel (it scrolls inside), with its heading and a hint."""
-        heading = QLabel(S.BOM_ITEMS)
-        heading.setFont(current_theme().font("base", weight=600))
-        heading.setToolTip(S.BOM_ITEMS_TIP)
-        form.addRow(heading)
+        as wide as the panel, with its heading and a hint. Its columns are as wide as their
+        headings and it scrolls sideways, with the scroll bar always shown: in nine columns
+        squeezed into the panel the part number columns were cut and out of sight (V645-V-01)."""
+        form.addRow(_table_head(S.BOM_ITEMS, S.BOM_ITEMS_TIP))
         model = CellModel(S.BOM_ITEM_COLUMNS, self, on_edit=self.set_bom_item_cell)
         model.tips[BOM_ITEM_KEYS.index("designators")] = S.BOM_ITEMS_DESIGNATORS_TIP
         table = CellTable(
@@ -157,16 +156,20 @@ class InspectorSections(InspectorBase):
         table.setObjectName("inspector_bom_items")
         table.setToolTip(S.BOM_ITEMS_TIP)
         table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         policy = table.sizePolicy()
         policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)  # ACCESSORY_ROWS rows, then it scrolls
         policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # never wider than the panel
         table.setSizePolicy(policy)
+        for signal in (model.modelReset, model.rowsInserted, model.rowsRemoved, model.dataChanged):
+            signal.connect(lambda *_: fit_bom_table(table))  # after the widths kept are cleared
         form.addRow(table)
         hint = QLabel(S.BOM_ITEMS_HINT)
         hint.setWordWrap(True)
         mark(hint, "muted")
         form.addRow(hint)
         self.bom_items = table
+        fit_bom_table(table)
 
     def set_bom_item_cell(self, row: int, column: int, text: str) -> bool:
         """Set one cell of the parts list lines (one undo step). True when the document
@@ -625,3 +628,35 @@ class InspectorSections(InspectorBase):
         edit.setPlaceholderText(S.NOT_GIVEN)
         edit.editingFinished.connect(lambda k=spec.key: self._commit_text(k))
         return edit
+
+
+def _table_head(text: str, tip: str = "") -> QLabel:
+    """The heading of a table of the Inspector, in the weight of the Face, Pins and Accessories
+    headings (V645-V-01: Authors and Revisions were plain, Parts list lines bold)."""
+    head = QLabel(text)
+    head.setFont(current_theme().font("base", weight=600))
+    head.setToolTip(tip)
+    return head
+
+
+def fit_bom_table(table: CellTable) -> None:
+    """Each column of the parts list lines as wide as its heading or its widest value, and the
+    table as high as its rows (up to `ACCESSORY_ROWS`, then it scrolls): it kept the room of
+    four rows when it had none (V645-V-01)."""
+    header = table.horizontalHeader()
+    header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+    header.setStretchLastSection(False)
+    most = table.fontMetrics().averageCharWidth() * BOM_COLUMN_MOST
+    for column in range(table.cells.columnCount()):
+        need = max(header.sectionSizeHint(column), min(table.sizeHintForColumn(column), most))
+        header.resizeSection(column, need)
+    count = table.cells.rowCount()
+    default = table.verticalHeader().defaultSectionSize()
+    height = header.sizeHint().height() + 2 * table.frameWidth()
+    rows = range(min(max(count, 1), ACCESSORY_ROWS))
+    height += sum(table.rowHeight(r) if r < count else default for r in rows)
+    height += table.horizontalScrollBar().sizeHint().height()
+    table.setFixedHeight(height)
+
+
+BOM_COLUMN_MOST = 40  # characters: the widest a value makes its column (it shows in its tooltip)
