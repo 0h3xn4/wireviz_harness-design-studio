@@ -106,7 +106,7 @@ from PySide6.QtWidgets import (
 from hds.connection_list import ViewCache
 from hds.device_pins import ProjectPinsCache
 from hds.git_author import last_author
-from hds.gui import graphviz_check, recent, untitled, window_base
+from hds.gui import crash_copies, graphviz_check, recent, untitled, window_base
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
@@ -690,7 +690,7 @@ class MainWindow(WindowActions):
             return True
         # no file name, a read-only file, or a folder that takes no copy (a full disk)
         try:
-            self.untitled.write(store.doc)
+            self.untitled.write(store.doc, crash_copies.origin_of(self))
         except OSError:
             return False
         return True

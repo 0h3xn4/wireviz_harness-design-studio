@@ -280,7 +280,8 @@ def test_a_new_harness_saved_elsewhere_drops_the_config_of_the_project(
     other.mkdir()
     assert window.save_as(other / "new.yml")
     assert window.config_dir == window.config_next_to(other / "new.yml")
-    assert "config of the new folder" in window.statusBar().currentMessage()
+    # the new folder has none: not "the config of the new folder. Config: no config" (V645-E-06)
+    assert "has no config folder: the rules now use none" in window.statusBar().currentMessage()
 
 
 # ---- E2E-H-07: a read-only file gets a copy -----------------------------------------------------

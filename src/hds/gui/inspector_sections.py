@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.drawn_texts import bom_item_problems
 from hds.gui import metadata
 from hds.gui import strings as S
 from hds.gui.cell_table import CellModel, CellTable
@@ -188,7 +189,16 @@ class InspectorSections(InspectorBase):
         if self.store.apply(what, edit) is None:
             self._show_bom_items()
             return False
+        self._note_bom_markup([text])
         return True
+
+    def _note_bom_markup(self, typed: list[str]) -> None:
+        """Say so when a parts list text that was just kept holds an `&`, `<` or `>` that the
+        HTML page of the WireViz BOM reads as markup (V645-E-03): a warning, not a refusal."""
+        texts = {t.strip() for t in typed}
+        problems = [p for p in bom_item_problems(self.store.doc.data) if p.text.strip() in texts]
+        if problems:
+            self.store.message.emit(S.BOM_ITEM_MARKUP.format(problem=problems[0].message()))
 
     def paste_bom_items(self, row: int, column: int, cells: list[list[str]]) -> bool:
         """Paste a block of cells into the parts list lines from cell (`row`, `column`) (one
@@ -201,6 +211,7 @@ class InspectorSections(InspectorBase):
         if not cells or self.store.apply(S.UNDO_PASTE_BOM_ITEMS, edit) is None:
             self._show_bom_items()
             return False
+        self._note_bom_markup([t for row in cells for t in row])
         return True
 
     def _add_logo(self, form: QFormLayout) -> None:

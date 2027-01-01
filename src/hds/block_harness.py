@@ -222,6 +222,9 @@ def new_harness(
 
 # ---- several links at once (roadmap R70) -------------------------------------------------------
 NAME_FALLBACK = "harness"  # the base of a proposed name when no harness of the folder has a number
+# the name that Save offers the first harness of a folder with no harness yet: the first of a
+# numbered series, as the manual promises (V645-B-04)
+FIRST_HARNESS_NAME = "W001"
 _NUMBERED = re.compile(r"(.*?)(\d+)")
 
 

@@ -39,9 +39,10 @@ def exact(value: float | int) -> Decimal:
     return d
 
 
-def to_metres(length: float | int, unit: str | None) -> Decimal | None:
-    """`length` in `unit` as metres, exactly; None for a unit that is not in `METRES`."""
-    factor = METRES.get((unit or "").strip())
+def to_metres(length: float | int, unit: object) -> Decimal | None:
+    """`length` in `unit` as metres, exactly; None for a unit that is not in `METRES`, also for
+    one that is not a text (`length_unit: 2` of a hand-written file, V645-E-05)."""
+    factor = METRES.get(unit.strip()) if isinstance(unit, str) else None
     return None if factor is None else exact(length) * factor
 
 

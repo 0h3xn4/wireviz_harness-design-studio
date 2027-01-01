@@ -519,6 +519,8 @@ class StartCard(QWidget):
                 what = S.KEPT_WHAT.format(n=n)
             except OPEN_ERRORS:
                 what = first.copies[0].name
+            if first.origin is not None:  # the file that the work belongs to (V645-E-04)
+                what += S.KEPT_ORIGIN.format(name=first.origin.name, folder=first.origin.parent)
             if len(copies) > 1:
                 more = len(copies) - 1
                 what += S.KEPT_ONE_MORE if more == 1 else S.KEPT_MORE.format(n=more)

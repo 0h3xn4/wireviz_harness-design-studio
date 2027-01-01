@@ -8,6 +8,11 @@
                   upstream WireViz nor HDS can draw the harness (`hds.drawn_texts`). One finding
                   for each text, naming the field; read from the .yml as written, no drawing
 
+  bom-text-markup a text of a line of the parts list (`additional_bom_items`) with an `&`, `<` or
+                  `>` that the HTML page of the WireViz BOM reads as markup (`Tape <black>`):
+                  that page drops or breaks it; the .tsv, the plan and the PDF are right
+                  (V645-E-03). One warning for each text
+
   pdf-text-size   the smallest text of the WireViz drawing on the PDF for print (`export --pdf`,
                   `hds.harness_pdf`) is below the team limit `config/plan.json`
                   `pdf_min_text_mm`: on the paper of the PDF that the same export writes
@@ -26,7 +31,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from hds.drawn_texts import text_problems
+from hds.drawn_texts import bom_item_problems, text_problems
 
 from .context import Ctx, Out, Rule
 
@@ -96,6 +101,13 @@ def _text_not_drawable(ctx: Ctx, out: Out) -> None:
         out.hit(problem.item, problem.message())
 
 
+def _bom_text_markup(ctx: Ctx, out: Out) -> None:
+    """One warning for each text of a parts list line that the HTML page of the WireViz BOM
+    reads as markup (`hds.drawn_texts.bom_item_problems`); the target is the harness."""
+    for problem in bom_item_problems(ctx.view.yaml_data):
+        out.hit(ctx.view.name, problem.message())
+
+
 PRINT_RULES: tuple[Rule, ...] = (
     Rule("text-not-drawable", "error", "Texts that WireViz cannot draw", (),
          "WireViz puts the texts of connectors and cables into the drawing as Graphviz markup: "
@@ -108,6 +120,13 @@ PRINT_RULES: tuple[Rule, ...] = (
          "&amp; still draw. In a pin, pin label or wire label write the plain text instead of "
          "a link.",
          _text_not_drawable, basis=DRAWN_BASIS),
+    Rule("bom-text-markup", "warning", "Parts list texts that the HTML BOM reads as markup", (),
+         "WireViz writes the parts list lines into the HTML page of its BOM as HTML: a <black> "
+         "there vanishes and a </table> ends the table early, so whoever orders from that page "
+         "reads another part. The .tsv, the plan and the PDF show the text as written.",
+         "Change the text that the warning names: write and for &, and words or brackets for < "
+         "and > (Tape, black; Tape (black)).",
+         _bom_text_markup, basis=DRAWN_BASIS),
     Rule("pdf-text-size", "warning", "Text of the printed drawing below the team limit", (),
          "Text smaller than the team reads on the bench is misread or not read at all: a wrong "
          "pin or colour is wired.",
