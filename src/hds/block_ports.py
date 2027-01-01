@@ -54,14 +54,6 @@ class Port:
         return not self.links
 
 
-def _end(i: Interface, block: str) -> int | None:
-    if i.from_block == block:
-        return 0
-    if i.to_block == block:
-        return 1
-    return None
-
-
 def _built(
     diagram: Diagram, verification: Verification | None, model: str | None
 ) -> dict[tuple[str, str], tuple[list[str], list[str]]]:
@@ -96,6 +88,16 @@ def block_ports(
     """The ports of each block that has some: the connectors of its library device in their
     order, then the other connectors that built harnesses mate (by name)."""
     built = _built(diagram, verification, model)
+    # the built connectors and the links of each block, each in its order (SPD-06: every block
+    # went through every link and every built connector, 0.05 s per change at 400 blocks)
+    built_of: dict[str, list[str]] = {}
+    for blk, c in built:
+        built_of.setdefault(blk, []).append(c)
+    links_of: dict[str, list[Interface]] = {}
+    for i in diagram.interfaces:
+        links_of.setdefault(i.from_block, []).append(i)
+        if i.to_block != i.from_block:
+            links_of.setdefault(i.to_block, []).append(i)
     out: dict[str, tuple[Port, ...]] = {}
     for b in diagram.blocks:
         names: list[tuple[str, str | None, bool]] = []
@@ -106,10 +108,10 @@ def block_ports(
                 for e in device.entries
             ]
         known = {n for n, _, _ in names}
-        names += sorted((c, None, False) for blk, c in built if blk == b.name and c not in known)
+        names += sorted((c, None, False) for c in built_of.get(b.name, ()) if c not in known)
         if not names:
             continue
-        mine = [i for i in diagram.interfaces if _end(i, b.name) is not None]
+        mine = links_of.get(b.name, [])
         ports = []
         for connector, iface, on_device in names:
             ids, files = built.get((b.name, connector), ([], []))

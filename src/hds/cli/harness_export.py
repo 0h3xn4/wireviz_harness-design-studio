@@ -259,7 +259,9 @@ def _export_items(args: argparse.Namespace, listing: Any, export_item: Any) -> l
     it; the line of a second try comes before the line of its harness (CHKH-12). After
     `DOT_RETRY_HARNESSES` harnesses whose drawing was stopped on both tries, the rest are tried
     once (CHKH-02). The rules of all harnesses read the other harnesses of the folder once
-    (`folder_run`, SPD-04): the export writes none of them."""
+    (`folder_run`, SPD-04): the export writes none of them. A few harnesses are exported at the
+    same time (`hds.project_export.export_items`, SPD-07); the lines come in the order of the
+    list, as one after another."""
     from hds.drc import folder_run
 
     with folder_run():
@@ -268,25 +270,24 @@ def _export_items(args: argparse.Namespace, listing: Any, export_item: Any) -> l
 
 def _export_each(args: argparse.Namespace, listing: Any, export_item: Any) -> list[Any]:
     """`_export_items` (within `folder_run`)."""
-    from hds.project_export import DOT_RETRY_HARNESSES
+    from hds.project_export import DOT_RETRY_HARNESSES, export_items
 
+    options: dict[str, Any] = {
+        "config": listing.config,
+        "force": args.force,
+        "every": args.all,
+        "rules": args.strict or args.release,
+        "overview_pdf": args.overview_pdf,
+        "pdf": args.pdf,
+        "paper": _paper(args),
+        "overview_paper": _paper(args),
+        "labels": args.labels,
+    }
+    exported = export_items(listing.items, export=export_item, **options)
     done = []
     twice = 0  # harnesses whose drawing was stopped on both tries
-    for item in listing.items:
-        retry = twice < DOT_RETRY_HARNESSES
-        d = export_item(
-            item,
-            config=listing.config,
-            force=args.force,
-            every=args.all,
-            rules=args.strict or args.release,
-            overview_pdf=args.overview_pdf,
-            pdf=args.pdf,
-            paper=_paper(args),
-            overview_paper=_paper(args),
-            labels=args.labels,
-            dot_retry=retry,  # a stopped dot is tried once more (R200)
-        )
+    for one in exported:
+        d, item = one.done, one.done.item
         done.append(d)
         retried = d.result.dot_retried if d.result is not None else ""
         if retried:  # as it happened: the try, then the harness
@@ -297,7 +298,7 @@ def _export_each(args: argparse.Namespace, listing: Any, export_item: Any) -> li
         for line in d.result.warnings:
             if line != retried:
                 _err(f"  {line}")
-        if retry and d.result.dot_stopped:
+        if one.retry and d.result.dot_stopped:
             twice += 1
             if twice == DOT_RETRY_HARNESSES and item is not listing.items[-1]:
                 _err(DOT_ONCE_FROM_NOW.format(n=twice))

@@ -823,13 +823,13 @@ class EditorBase(QWidget):
             return
         self._read_plans()
 
-    def read_beside(self, diagram: Diagram) -> None:
+    def read_beside(self, diagram: Diagram, always: bool = False) -> None:
         """Read the harnesses of a folder of many in the worker of `HarnessReading` and compare
         them there with `diagram`, the diagram that is shown next (R225): the System tab of a
         big project shows at once, without the status, and `_harnesses_read` shows the status
-        when they are read. A folder of few harnesses is read when the status is shown."""
+        when they are read; a folder of few when the status is shown (`always`: beside, SPD-08)."""
         key = self._harness_key()
-        if not many_harnesses(key):
+        if not always and not many_harnesses(key):
             return
         if self._reading is None:
             self._reading = HarnessReading(self._harnesses_read, self)

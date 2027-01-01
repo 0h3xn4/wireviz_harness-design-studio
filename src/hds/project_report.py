@@ -66,7 +66,14 @@ from hds.free_pins import free_pins_summary
 from hds.interfaces import Interfaces, bench_sheets, free_sheet, interfaces_of, project_sheets
 from hds.mate_sheet import MateRow, chain_summary, mate_summary, unknown_mates
 from hds.odf_read import reading_once
-from hds.ods import ProjectRetest, Sheet, read_project_retest, table_sheet, tables_ods
+from hds.ods import (
+    ProjectRetest,
+    Sheet,
+    forget_kept_texts,
+    read_project_retest,
+    table_sheet,
+    tables_ods,
+)
 from hds.open_values import OpenValues, read_open_values
 from hds.project_parts import ProjectParts, parts_of
 from hds.project_status import ProjectError as StatusError
@@ -451,7 +458,10 @@ def write_report(report: ProjectReport, path: str | Path, force: bool = False) -
         raise ProjectError(f"{p.name}: write the project report to a {SUFFIX} file.")
     p.parent.mkdir(parents=True, exist_ok=True)
     keep_bench_records(p, force)
-    atomic_write_bytes(p, report.ods(), backup=False)
+    try:
+        atomic_write_bytes(p, report.ods(), backup=False)
+    finally:
+        forget_kept_texts()  # SPD-09: they held 0.2 GB after a report of 150 harnesses
     return p
 
 
