@@ -9,10 +9,11 @@ names the box connector. The devices are EXAMPLE data."""
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from hds.blocks import blocks_path, load_blocks, project_types
-from hds.proposal import Settings, propose_for, read_facts
+from hds.proposal import Proposal, Settings, propose_for, read_facts
 
 REDCONTRA = """\
 format: 1
@@ -52,3 +53,48 @@ def test_a_redundant_pair_on_one_box_connector_is_not_ticked(tmp_path: Path) -> 
     (problem,) = [t for t in row.problems if "redundant pair" in t]
     assert problem.startswith("IF-1 and IF-2 are a redundant pair")
     assert "A J1" in problem and "B J1" in problem and "not ticked" in problem
+
+
+# ---- VAL3-09: the score says how far a goal is broken, not only how many harnesses ----
+FLATSAT = Path(__file__).resolve().parents[1] / "src" / "hds" / "examples" / "flatsat"
+PCDU_PORTS = {("IF-6", "PCDU"): "J5", ("IF-7", "PCDU"): "J6"}
+
+
+def _flatsat(tmp_path: Path, **kw: object) -> Proposal:
+    folder = tmp_path / "flatsat"
+    folder.mkdir()
+    shutil.copy(FLATSAT / "system.blocks.yaml", folder)
+    shutil.copytree(FLATSAT / "config", folder / "config")
+    (folder / "config" / "proposal.json").unlink()
+    shutil.copytree(FLATSAT / "library", folder / "library")
+    d = load_blocks(blocks_path(folder), project_types(folder / "config"))
+    settings = Settings(**{"model": "Flatsat", "ports": PCDU_PORTS, **kw})  # type: ignore[arg-type]
+    return propose_for(d, read_facts(folder, d, []), settings)
+
+
+def test_the_score_gives_the_plugs_over_the_limit(tmp_path: Path) -> None:
+    p = _flatsat(tmp_path, goals=("fewest", "plugs"), max_plugs=2)
+    (row,) = p.rows  # all ten links in one harness
+    over = len(row.plugs) - 2
+    assert over > 1
+    (plugs,) = [r for r in p.results if r.goal == "plugs"]
+    assert plugs.value == 1  # one harness breaks the goal, as before
+    assert plugs.breach == over
+    assert plugs.text.endswith(f"1 harness has more than 2 plugs; {over} plugs over the limit)")
+    (out,) = [r for r in p.to_dict()["score"] if r["goal"] == "plugs"]
+    assert (out["value"], out["breach"]) == (1, over)
+
+
+def test_the_score_gives_the_link_types_and_the_pairs_kept_apart(tmp_path: Path) -> None:
+    p = _flatsat(tmp_path, goals=("fewest", "one-type", "apart"))
+    (row,) = p.rows
+    by_goal = {r.goal: r for r in p.results}
+    types = by_goal["one-type"]
+    assert types.value == 1 and types.breach is not None and types.breach >= 1
+    kinds = "link type" if types.breach == 1 else "link types"
+    assert types.text.endswith(f"; {types.breach} {kinds} more than one per harness)")
+    apart = by_goal["apart"]
+    assert apart.value == 1 and apart.breach is not None and apart.breach > 1
+    assert f"; {apart.breach} pairs of links of categories kept apart)" in apart.text
+    fewest = by_goal["fewest"]
+    assert fewest.breach is None and "breach" not in fewest.to_dict()
