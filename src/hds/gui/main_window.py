@@ -94,6 +94,8 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QGuiApplication, QSessionManager, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
+    QDialog,
     QGraphicsView,
     QLabel,
     QSplitter,
@@ -354,6 +356,7 @@ class MainWindow(WindowActions):
         self.inspector.connector_renamed.connect(self.connector_renamed)
         self.inspector.canvas_requested.connect(self.focus_work)  # Esc in a field (R109)
         self.inspector.refusals_changed.connect(self._update_title)  # R158
+        self.inspector.types_requested.connect(self.show_types_at)  # REC-17
         self.canvas.inspector_requested.connect(self.focus_inspector)  # Enter on the canvas
         self.store.path_changed.connect(self._tell_system)
         self.store.changed.connect(self._update_block_action)
@@ -766,6 +769,15 @@ class MainWindow(WindowActions):
             store.remove(DROPPED_KEY)
             store.sync()
         self.start_card.set_dropped(names)
+
+    def show_types_at(self, section: str) -> QDialog | None:
+        """Design > Types of the project… at the list `section` (`terminations`,
+        `harness_kinds`): "Add…" at the end of a list of the Inspector (REC-17)."""
+        dialog = self.show_types()
+        box = getattr(dialog, "section", None)
+        if isinstance(box, QComboBox) and box.findData(section) >= 0:
+            box.setCurrentIndex(box.findData(section))
+        return dialog
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._session_copy:  # the session ends: the copy holds the work (INST-02)

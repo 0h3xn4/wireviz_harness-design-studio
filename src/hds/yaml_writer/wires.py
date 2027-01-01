@@ -17,12 +17,14 @@ from hds.yaml_writer.values import (
     GAUGE_KEYS,
     LENGTH_KEYS,
     SHIELD_FIELDS,
+    SHIELD_PART,
     WIRE_META_FIELDS,
     DocError,
     Wire,
     cable_length,
     check_colour,
     check_gauge,
+    check_new_name,
     copy_data,
     yaml_pin,
 )
@@ -221,13 +223,14 @@ class WireEdits(DocBase):
 
     def set_shield_meta(self, cable: str, key: str, value: Any) -> None:
         """Set one sidecar field of the shield of `cable` (`wires.<cable>.s`: `shield_end_a`,
-        `shield_end_b`, `shield_pin_a`, `shield_pin_b`); None removes it."""
+        `shield_end_b`, `shield_pin_a`, `shield_pin_b`, and the part of the shield itself,
+        `part_id`, REC-10); None removes it."""
         c = self.cables.get(cable)
         if c is None:
             raise DocError(f"There is no cable {cable}.")
         if not c.get("shield"):
             raise DocError(f"{cable} has no shield. Set Shield to yes first.")
-        if key not in SHIELD_FIELDS:
+        if key not in (*SHIELD_FIELDS, SHIELD_PART):
             raise DocError(f"A shield has no field '{key}'.")
         raw = self.meta.wire(cable, "s").to_dict()
         if value is None or value == "":
@@ -242,6 +245,59 @@ class WireEdits(DocBase):
             records.pop("s", None)
             if not records:
                 del self.meta.wires[cable]
+
+    def rename_cable(self, old: str, new: str) -> None:
+        """Give cable `old` the name `new` (REC-11): in the connection sets (its wires and its
+        shield), in the sidecar (`wires.<cable>`, `accessories.<cable>`) and in the waivers
+        that name it (`W1`, `W1:2`, `W1:s/a`). The place of the cable in the file stays."""
+        if old not in self.cables:
+            raise DocError(f"There is no cable {old}.")
+        new = new.strip()
+        if new == old:
+            return
+        if not new:
+            raise DocError("Give the cable a name.")
+        # a rename that changes only the case of the same cable is fine (w1 -> W1)
+        check_new_name(new, self.connectors, [k for k in self.cables if k != old])
+        self.data["cables"] = {(new if k == old else k): v for k, v in self.cables.items()}
+        for entry in self.data["connections"]:
+            for i, item in enumerate(entry if isinstance(entry, list) else []):
+                if isinstance(item, dict) and old in item:
+                    entry[i] = {(new if k == old else k): v for k, v in item.items()}
+        m = self.meta
+        for table in (m.wires, m.accessories):
+            if old in table:
+                table[new] = table.pop(old)  # type: ignore[assignment]
+
+        def one(part: str) -> str:
+            head, sep, tail = part.partition(":")
+            return new + sep + tail if head == old else part
+
+        m.waivers = [
+            replace(w, target="+".join(one(p) for p in w.target.split("+"))) for w in m.waivers
+        ]
+
+    def empty_cables(self) -> list[str]:
+        """The cables that no connection set names (no wire, no shield end), in file order. A
+        cable of the library made for wires to come is one too; `remove_cable` removes one."""
+        return [c for c in self.cables if not self._named(c)]
+
+    def remove_cable(self, cable: str) -> None:
+        """Remove cable `cable` and its sidecar data (wires, shield, accessories). Its wires go
+        with it."""
+        if cable not in self.cables:
+            raise DocError(f"There is no cable {cable}.")
+        for w in reversed(self.wires()):
+            if w.cable == cable:
+                self.remove_wire(w.cable, w.wire)
+        self.data["connections"] = [
+            e
+            for e in self.data["connections"]
+            if not (isinstance(e, list) and any(isinstance(x, dict) and cable in x for x in e))
+        ]
+        self.cables.pop(cable, None)
+        self.meta.wires.pop(cable, None)
+        self.meta.accessories.pop(cable, None)
 
     def _wire_values(self, wires: Sequence[Wire]) -> list[tuple[str, str]]:
         """(colour, signal) of each wire, as WireViz reads them (also from a `color_code`)."""
@@ -300,8 +356,10 @@ class WireEdits(DocBase):
     def group_wires(
         self, wires: Sequence[tuple[str, int]], cable: str | None = None, *, bundle: bool = False
     ) -> str:
-        """Move the wires (cable, wire number; at least 2) into ONE new cable, named `cable` or
-        the next free `W<n>`. Returns its name. All or nothing.
+        """Move the wires (cable, wire number; at least 2, or 1 for a bundle) into ONE new
+        cable, named `cable` or the next free `W<n>`. Returns its name. All or nothing. One
+        wire that is the only wire of its cable makes that cable a bundle under its own name,
+        with all its data (REC-15).
 
         Each wire keeps its ends, its colour, its signal and its sidecar record (which moves to
         the new cable and wire number); the twisted groups are names in the sidecar and keep
@@ -320,12 +378,18 @@ class WireEdits(DocBase):
         the sidecar `wires.<cable>.s`) only if the wires come from that cable alone and the new
         cable is not a bundle; else `DocError` (set Shield to no first)."""
         keys = [(str(c), int(n)) for c, n in wires]
-        if len(keys) < 2:
-            raise DocError("Select at least two wires to group into one cable.")
+        if len(keys) < (1 if bundle else 2):
+            raise DocError(
+                "Select a wire to make a bundle."
+                if bundle
+                else "Select at least two wires to group into one cable."
+            )
         twice = next((k for k in keys if keys.count(k) > 1), None)
         if twice is not None:
             raise DocError(f"The wire {twice[0]}:{twice[1]} is named twice.")
         found = [self.wire(c, n) for c, n in keys]
+        if len(found) == 1 and cable is None and self._alone_in_cable(found[0]):
+            return self._make_bundle(found[0].cable)
         if all(self.cables.get(w.cable, {}).get("category") == "bundle" for w in found):
             bundle = True  # wires of bundles stay in a bundle (HF2-14)
         name = (cable or self.next_id("W")).strip()
@@ -402,6 +466,25 @@ class WireEdits(DocBase):
             return name
 
         return self._all_or_nothing(f"The wires cannot be grouped into {name}", edit)
+
+    def _alone_in_cable(self, w: Wire) -> bool:
+        """True when wire `w` is the one wire of its cable (a wire count of 1, no other wire)."""
+        c = self.cables[w.cable]
+        count = int(c.get("wirecount") or len(c.get("colors") or ()))
+        return count == 1 and not any(x.cable == w.cable and x != w for x in self.wires())
+
+    def _make_bundle(self, cable: str) -> str:
+        """The one-wire cable `cable` becomes a one-wire bundle (`category: bundle`) under its
+        own name, with all its data (REC-15). A bundle has no shield: a shielded cable is a
+        `DocError`."""
+        c = self.cables[cable]
+        if c.get("shield"):
+            raise DocError(
+                f"{cable} has a shield, and a bundle has no shield. Set Shield of {cable} to no "
+                "first."
+            )
+        c["category"] = "bundle"
+        return cable
 
     def ungroup_cable(self, cable: str) -> list[tuple[str, int]]:
         """Make each wire of `cable` a one-wire cable of its own (the next free names `W<n>`, in

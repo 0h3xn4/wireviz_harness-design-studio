@@ -306,7 +306,8 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "group_cable": ("Group into one cable", "Move the selected wires into one new cable"),
     "group_bundle": (
         "Group into a bundle",
-        "Move the selected wires into one new bundle (WireViz category: bundle)",
+        "Move the selected wires into one new bundle (WireViz category: bundle); one wire that "
+        "is a cable of its own becomes a one-wire bundle",
     ),
     "ungroup_cable": ("Ungroup cable", "Give each wire of the selected cable a cable of its own"),
     "find": ("Find…", "Find a connector, pin, cable or wire"),
@@ -985,7 +986,13 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "bom_pn": "BOM part number",
     "bom_manufacturer": "BOM manufacturer",
     "bom_mpn": "BOM manufacturer part number",
+    "bom_supplier": "BOM supplier",
+    "bom_spn": "BOM supplier part number",
+    "body_colour": "Colour",
+    "cable_id": "Name",
     "cable_type": "Type",
+    "cable_notes": "Notes",
+    "shield_part_id": "Shield part",
     "template_name": "Template",
     "template_sheetsize": "Sheet size",
     "harness_kind": "Harness kind",
@@ -1095,8 +1102,8 @@ LOGO_NOT_PICTURE: Final = "{name} is no picture file ({kinds})."
 LOGO_TAKEN: Final = "{src} is another picture already. Rename the file first."
 BOM_PART_TIP: Final = (
     "The part data that WireViz prints in the drawing and the BOM (WireViz pn, manufacturer, "
-    "mpn). For a bundle, give one value for each wire with a comma between them. The Part "
-    "field is the part of config/parts.json that the rules read."
+    "mpn, supplier, spn). For a bundle, give one value for each wire with a comma between them. "
+    "The Part field is the part of config/parts.json that the rules read."
 )
 CABLE_TYPE_TIP: Final = "The type of the cable that WireViz prints, such as Shielded twisted pair"
 NOT_SET: Final = "not set"  # the empty choice of the harness kind and of a splice termination
@@ -2690,7 +2697,7 @@ DEVICE_NAME_PLACEHOLDER: Final = "for example OBC"
 NEW_CONNECTOR_COLUMNS: Final = (
     "Connector", "Interface", "Type", "Subtype", "Box connector type", "Box connector gender",
     "Part number", "Manufacturer", "MPN", "Part ID", "ICD document", "ICD version", "ICD link",
-    "Depth (mm)", "Length measured to", "Max mating cycles", "Pin rows",
+    "Depth (mm)", "Length measured to", "Max mating cycles", "Pin rows", "Pigtail code",
 )  # fmt: skip
 #: the tooltips of the headers of the connector table (by column)
 NEW_CONNECTOR_TIPS: Final[dict[int, str]] = {
@@ -2711,6 +2718,9 @@ NEW_CONNECTOR_TIPS: Final[dict[int, str]] = {
     14: "The point a length is measured to: front or rear",
     15: "The number of matings the connector is made for",
     16: 'The rows of pins on the face, such as "1:5 / 6:9"',
+    # the Pigtail column of a library device (REC-16)
+    17: "The pigtail colour code of a connector with flying leads, such as MIL-STD-681 (a code "
+    "of the project's types); each harness that adds the device takes it",
 }
 NEW_PIN_COLUMNS: Final = (
     "Pin", "Signal", "Function", "Direction", "Level", "Role", "Current (A)", "Description",
@@ -5503,3 +5513,81 @@ HEAD_HELP: Final = "How this works (F1)"
 # the tooltip and description of How this works when the window gives no text of its own
 HEAD_HELP_TIP: Final = "Opens the part of the user manual about this window."
 ABOUT_HEAD: Final = "Version {version}  ·  WireViz {wireviz}  ·  GPL-3.0-only"
+
+# ---- REC-10/11/12/15/17: cable and part fields made from a blank project (R-REC-10..17) ----------
+CABLE_ID_TIP: Final = (
+    "The name of the cable, as the drawing, the wire labels and the cable maker know it (W1). "
+    "A new name is carried into the sidecar and the waivers."
+)
+NAME_THE_CABLE: Final = "Give the cable a name."
+SHIELD_PART_TIP: Final = (
+    "The part of the shield itself (the braid or foil) in config/parts.json: the mass budget "
+    "counts it on the shield line of the cable. The part of each wire is the wire field Part."
+)
+BODY_COLOUR_TIP: Final = (
+    "The colour that WireViz draws beside the name, such as BK or GNYE (WireViz color): the "
+    "colour of the connector body or of the cable jacket."
+)
+CABLE_NOTES_TIP: Final = "The WireViz notes of the cable, drawn below it."
+# the parts list lines of the harness (WireViz additional_bom_items)
+BOM_ITEMS: Final = "Parts list lines"
+BOM_ITEMS_TIP: Final = (
+    "Parts of the whole harness that belong to no connector or cable, such as labels, lacing "
+    "cord or heat shrink (WireViz additional_bom_items). WireViz adds each line to the BOM as "
+    "it is written."
+)
+BOM_ITEMS_NAME: Final = "Parts list lines of the harness"
+BOM_ITEM_COLUMNS: Final = (
+    "Description",
+    "Qty",
+    "Unit",
+    "Designators",
+    "BOM part number",
+    "Manufacturer",
+    "Manufacturer part number",
+    "Supplier",
+    "Supplier part number",
+)
+BOM_ITEMS_HINT: Final = (
+    "Type a description in the empty last row to add a line; clear its description to remove "
+    "it. Designators: the parts it goes with, such as J1, J2."
+)
+BOM_ITEMS_DESIGNATORS_TIP: Final = (
+    "The names of the connectors or cables that the line goes with, with a comma between them "
+    "(J1, J2); the BOM lists them in its Designators column."
+)
+UNDO_ADD_BOM_ITEM: Final = "Add the parts list line {description}"
+UNDO_REMOVE_BOM_ITEM: Final = "Remove the parts list line {description}"
+UNDO_SET_BOM_ITEM: Final = "Set the {column} of a parts list line"
+UNDO_PASTE_BOM_ITEMS: Final = "Paste parts list lines"
+# a cable that moved wires left with none (REC-11)
+EMPTY_CABLES_TITLE: Final = "Cable without wires"
+EMPTY_CABLE_TEXT: Final = (
+    "{cable} has no wires left. An empty cable stays in the file, the BOM and the plan. "
+    "Remove {cable}? Edit > Undo brings it back."
+)
+EMPTY_CABLES_TEXT: Final = (
+    "{cables} have no wires left. An empty cable stays in the file, the BOM and the plan. "
+    "Remove them? Edit > Undo brings them back."
+)
+EMPTY_CABLES_REMOVE: Final = "Remove"
+EMPTY_CABLES_KEEP: Final = "Keep"
+UNDO_REMOVE_EMPTY_CABLES: Final = "Remove the empty cable {cables}"
+EMPTY_CABLES_REMOVED: Final = "Removed the empty cable {cables}."
+EMPTY_CABLES_KEPT: Final = "Kept {cables} without wires. Select a cable and Delete removes it."
+# Group into a bundle takes one wire (REC-15)
+SELECT_WIRES_BUNDLE: Final = "Select one or more wires, then group them into a bundle."
+UNDO_BUNDLE_ONE: Final = "Make wire {wire} a bundle"
+BUNDLED_ONE: Final = "{cable} is a one-wire bundle now."
+BUNDLE_ALREADY: Final = "{cable} is a one-wire bundle already."
+# Add… at the end of Termination and Harness kind: to the Types window (REC-17)
+ADD_TYPE_ITEM: Final = "Add… (Types of the project)"
+ADD_TYPE_TIP: Final = (
+    "Open Design > Types of the project… at this list, to add a value of your own. The list "
+    "here shows it afterwards."
+)
+ADD_TYPE_OPENED: Final = (
+    "Types of the project: add the {what} there with Add…; the list in the Inspector shows it "
+    "afterwards."
+)
+ADD_TYPE_WHAT: Final = {"terminations": "termination", "harness_kinds": "harness kind"}

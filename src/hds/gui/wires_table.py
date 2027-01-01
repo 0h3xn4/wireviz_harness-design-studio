@@ -70,6 +70,7 @@ from hds.adapter import HarnessError, config_for
 from hds.clipboard import CLIPBOARD_MARK
 from hds.config import ConfigError, signal_map
 from hds.drc import pin_section
+from hds.gui import empty_cables
 from hds.gui import strings as S
 from hds.gui.a11y import mark_sheet
 from hds.gui.cell_table import MANY_ROWS, measured_rows, widest_hint
@@ -792,6 +793,8 @@ class WiresTable(QWidget):
             self.store.message.emit(self._cell_done(cable, wire, column, said))
             if column in ("From", "To") and left is not None:
                 self._offer_pin_data((cable, wire), left, now)
+            if column == "Cable":  # the cable it left may have no wire now (REC-11)
+                empty_cables.offer_removal(self.store, self, [cable])
         return moved is not None
 
     # ---- the pin data of a moved wire end (HF10-04) -------------------------------------------

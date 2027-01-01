@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QComboBox
 
 from hds.gui import strings as S
 from hds.gui.edit_dialogs import NewHarnessDialog
+from hds.gui.inspector_fields import ADD_TYPE
 from hds.gui.main_window import MainWindow
 from hds.meta import KINDS
 from hds.yaml_writer import HarnessDoc
@@ -122,7 +123,8 @@ def test_the_inspector_changes_the_kind_in_one_undo_step(window: MainWindow) -> 
     box = window.inspector.editors["harness_kind"]
     assert isinstance(box, QComboBox)
     assert box.accessibleName() == S.FIELD_LABELS["harness_kind"]
-    assert [box.itemData(i) for i in range(box.count())] == ["", *KINDS]
+    # the last entry opens the Types window at Harness kinds (REC-17)
+    assert [box.itemData(i) for i in range(box.count())] == ["", *KINDS, ADD_TYPE]
     assert box.currentIndex() == 0 and box.currentText() == S.NOT_SET
     _choose(box, "FM")
     assert store.doc.meta.harness.kind == "FM"

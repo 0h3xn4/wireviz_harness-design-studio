@@ -38,8 +38,11 @@ ITEM = Qt.ItemDataRole.UserRole
 CONNECTOR_KEYS = (
     "id", "interface", "type", "subtype", "box_type", "box_gender", "pn", "manufacturer", "mpn",
     "part_id", "icd_doc", "icd_version", "icd_link", "depth_mm", "length_to",
-    "max_mating_cycles", "rows",
+    "max_mating_cycles", "rows", "pigtail",
 )  # fmt: skip
+# The connector columns that are sidecar fields of the device beyond `DEVICE_FIELDS` (the
+# columns of a device table): the pigtail colour code (REC-16), a part field of the connector.
+WINDOW_ONLY_KEYS = ("pigtail",)
 PIN_KEYS = (
     "pin", "signal", "function", "direction", "level", "role", "current_a", "description",
     "contact_part", "colour", "notes",
