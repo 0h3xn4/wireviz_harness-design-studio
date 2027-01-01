@@ -226,7 +226,8 @@ def test_the_project_export_tries_once_only_after_two_harnesses_stopped_twice(
         result = _Result()
 
     def export_item(item: object, **kwargs: Any) -> _Done:
-        asked.append(kwargs["dot_retry"])
+        retry = kwargs["dot_retry"]  # asked when the dot stops (SPD-07: harnesses in threads)
+        asked.append(retry() if callable(retry) else retry)
         return _Done()
 
     class _Relay:

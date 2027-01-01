@@ -46,11 +46,11 @@ from hds.gui.pdf_option import LabelsOption, OverviewOption, PdfOption, line_up
 from hds.gui.theme import mark
 from hds.project_export import (
     CURRENT,
-    DOT_RETRY_HARNESSES,
     ItemDone,
     ProjectItem,
     ProjectListing,
     export_item,
+    export_items,
     has_labels,
     has_overview,
     has_pdf,
@@ -114,7 +114,8 @@ class _ListJob(QRunnable):
 
 
 class _ExportJob(QRunnable):
-    """`hds.project_export.export_item` for each chosen harness, one after another."""
+    """`hds.project_export.export_item` for each chosen harness, a few at the same time
+    (`export_items`, SPD-07)."""
 
     def __init__(
         self,
@@ -135,31 +136,25 @@ class _ExportJob(QRunnable):
         self.overview_pdf, self.overview_paper = overview_pdf, overview_paper
 
     def run(self) -> None:
-        done: list[ItemDone] = []
-        twice = 0  # harnesses whose drawing was stopped on both tries (R226, as `export`)
+        n = len(self.items)
         try:
-            for k, item in enumerate(self.items, start=1):
-                self.relay.step.emit(item.file, k, len(self.items))
-                retry = twice < DOT_RETRY_HARNESSES
-                done.append(
-                    export_item(
-                        item,
-                        config=self.listing.config,
-                        force=self.force,
-                        every=True,  # the person ticked it
-                        fresh=True,  # the files may have changed since the list was made
-                        pdf=self.pdf,  # the tick PDF for print (R91)
-                        paper=self.paper,
-                        overview_pdf=self.overview_pdf,  # the tick Connection overview (R121)
-                        overview_paper=self.overview_paper,
-                        labels=self.labels,  # the tick Label list (.csv), R142
-                        dot_retry=retry,  # a stopped dot is tried once more (R226)
-                    )
-                )
-                last = done[-1].result
-                if retry and last is not None and last.dot_stopped:
-                    twice += 1
-            result: object = done
+            result: object = [
+                one.done
+                for one in export_items(
+                    self.items,
+                    export=export_item,
+                    started=lambda k, item: self.relay.step.emit(item.file, k + 1, n),
+                    config=self.listing.config,
+                    force=self.force,
+                    every=True,  # the person ticked it
+                    fresh=True,  # the files may have changed since the list was made
+                    pdf=self.pdf,  # the tick PDF for print (R91)
+                    paper=self.paper,
+                    overview_pdf=self.overview_pdf,  # the tick Connection overview (R121)
+                    overview_paper=self.overview_paper,
+                    labels=self.labels,  # the tick Label list (.csv), R142
+                )  # a stopped dot is tried once more, as `export` does (R226, CHKH-02)
+            ]
         except Exception as exc:  # pragma: no cover - export_item does not raise
             result = exc
         self.relay.done.emit(result)

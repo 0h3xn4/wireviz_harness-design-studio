@@ -451,8 +451,25 @@ def write_report(report: ProjectReport, path: str | Path, force: bool = False) -
         raise ProjectError(f"{p.name}: write the project report to a {SUFFIX} file.")
     p.parent.mkdir(parents=True, exist_ok=True)
     keep_bench_records(p, force)
-    atomic_write_bytes(p, report.ods(), backup=False)
+    try:
+        atomic_write_bytes(p, report.ods(), backup=False)
+    finally:
+        forget_kept_texts()
     return p
+
+
+def forget_kept_texts() -> None:
+    """Empty the caches of the texts of cells (their widths, lines and elements, the natural
+    sort keys, the cells of a plan): they fill up with the texts of a whole project in a report,
+    and the Workbench held them, and the memory around them, until it closed (SPD-09: 0.2 GB
+    after a report of 150 harnesses). They fill again with the next plan; the texts are the same
+    with or without them."""
+    from hds.ods import fit, odf
+    from hds.ods.plan import base
+    from hds.pin_rows import natural_key
+
+    for kept in (fit._units, fit.word_mm, fit.lines, odf._kept_paragraphs, base._cell, natural_key):
+        kept.cache_clear()
 
 
 __all__ = [
@@ -461,6 +478,7 @@ __all__ = [
     "STEPS",
     "Step",
     "default_name",
+    "forget_kept_texts",
     "planned_rows",
     "read_report",
     "result_rows",
