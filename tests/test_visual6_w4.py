@@ -96,7 +96,7 @@ def test_the_print_cell_says_actual_size_and_the_drawing_scale(flatsat: Path) ->
     assert sheet is not None and sheet.pages == 1
     words = (
         f"Print at 100 % (actual size) · drawing {percent(sheet.scale)} · "
-        f"smallest text {min(sheet.page_text_mm):.1f} mm"
+        f"drawing text {sheet.drawing_mm:.1f} mm"  # VAL2-11: the drawing's, not the frame's
     )
     assert words in pdf.text(0), pdf.text(0)
     assert "at 100 %;" not in pdf.text(0)

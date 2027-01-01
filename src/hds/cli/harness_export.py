@@ -393,7 +393,7 @@ def add_export_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         action="store_true",
         help="also write <file>.pdf for the cable maker: the WireViz drawing and BOM on a sheet "
         "with a title frame (landscape, portrait for a tall drawing, split over sheets at its "
-        "natural size when it does not fit), page n of m and the smallest text size",
+        "natural size when it does not fit), page n of m and the height of the drawing's text",
     )
     p.add_argument(
         "--paper",

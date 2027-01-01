@@ -170,16 +170,20 @@ class SheetResult:
         return text
 
     def summary(self) -> str:
-        """`A3 landscape, 1 page, drawing at 94 % of its natural size, smallest text 2.5 mm`."""
+        """`A3 landscape, 1 page, drawing at 94 % of its natural size, drawing text 4.6 mm`: the
+        text of the drawing as it prints, not the fixed 7 pt of the title frame (VAL2-11)."""
         s = "" if self.pages == 1 else "s"
+        drawing = self.drawing_mm
+        text = self.text_mm if drawing is None else drawing
+        words = "smallest text" if drawing is None else "drawing text"
         return (
             f"{self.paper} {self.orientation}, {self.pages} page{s}, {self.drawing()}, "
-            f"smallest text {self.text_mm:.1f} mm"
+            f"{words} {text:.1f} mm"
         )
 
     def line(self) -> str:
-        """`W101.pdf (A3 landscape, 1 page, drawing at 94 % of its natural size, smallest text
-        2.5 mm)`."""
+        """`W101.pdf (A3 landscape, 1 page, drawing at 94 % of its natural size, drawing text
+        4.6 mm)`."""
         return f"{self.path} ({self.summary()})"
 
 
@@ -299,12 +303,14 @@ def draw_frame(
     sheet: str = "",
     scale: float = 1.0,
     print_text: str | None = None,
+    drawing_text: bool = False,
 ) -> None:
     """The border and the title frame of page `number` of `count`; `logo`: the number of the
     logo picture of the page (/Im1 is /Im`logo`); `sheet`: the sheet of a split drawing that
     the page holds (`drawing sheet 2 of 12`); `print_text`: the value of the print cell, else
-    `print_words` of the drawing. The connection overview draws its title strip with it too
-    (VIS10-21: one frame on the PDFs of a harness)."""
+    `print_words` of the drawing; `drawing_text`: `text_mm` is the text of the drawing on the
+    page (VAL2-11), else the smallest text of the page. The connection overview draws its title
+    strip with it too (VIS10-21: one frame on the PDFs of a harness)."""
     f, inner = layout.frame, layout.inner
     page.rect(inner.x, inner.y, inner.w, inner.h, _pt(FRAME_LINE_MM))
     x0 = inner.x + layout.logo_w
@@ -324,7 +330,7 @@ def draw_frame(
     cells = [*f.cells, ("Page", where), (f"Print: {layout.paper} {layout.orientation}", "")]
     # one wording for the scale: the paper at 100 %, the drawing at its own scale (VIS6-18: "at
     # 100 %" stood beside a result line that said the drawing was at 57 %)
-    words = print_words(scale, text_mm) if print_text is None else print_text
+    words = print_words(scale, text_mm, drawing_text) if print_text is None else print_text
     cells[-1] = (cells[-1][0], words)
     for (name, value), (col, row, span) in zip(cells, layout.places, strict=True):
         cx = x0 + col * layout.col_w
@@ -341,12 +347,12 @@ def draw_frame(
     page.text(inner.x + pad, notice_y, OUTPUT_NOTICE, LABEL_PT, colour=GREY)
 
 
-def print_words(scale: float, text_mm: float) -> str:
+def print_words(scale: float, text_mm: float, drawing_text: bool = False) -> str:
     """The print line of the title frame: `Print at 100 % (actual size) · drawing 57 % ·
-    smallest text 2.5 mm` (VIS6-18)."""
-    return (
-        f"Print at 100 % (actual size) · drawing {percent(scale)} · smallest text {text_mm:.1f} mm"
-    )
+    drawing text 2.8 mm` on a page of the drawing (VIS6-18, VAL2-11), `... · smallest text
+    2.5 mm` on a page of tables only."""
+    words = "drawing text" if drawing_text else "smallest text"
+    return f"Print at 100 % (actual size) · drawing {percent(scale)} · {words} {text_mm:.1f} mm"
 
 
 def _draw_logo(layout: SheetLayout, page: PageContent, pad: float, n: int) -> None:
@@ -734,9 +740,18 @@ def _build(
         min([frame_mm, *(_mm(t.size) for _, _, t in on_page)]) for on_page in table_pages
     ]
     sheets = []
-    for n, (page, images, text, sheet) in enumerate(drawn, start=1):
+    drawing_mm = _mm(font_pt * scale)  # the text of the drawing as it prints (VAL2-11)
+    for n, (page, images, _text, sheet) in enumerate(drawn, start=1):
         draw_frame(
-            layout, page, n, count, text, logo=len(images) - len(logo), sheet=sheet, scale=scale
+            layout,
+            page,
+            n,
+            count,
+            drawing_mm,
+            logo=len(images) - len(logo),
+            sheet=sheet,
+            scale=scale,
+            drawing_text=True,
         )
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), images))
     for n, on_page in enumerate(table_pages, start=len(drawn) + 1):

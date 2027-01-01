@@ -1783,7 +1783,7 @@ EXPORT_PDF_TIP: Final = (
     "Also write <harness>.pdf for the cable maker: the WireViz drawing and the BOM on the chosen "
     "paper (portrait for a drawing taller than wide), with a title frame on every page (title, "
     "part number, revision, the own fields of the kind, the Git revision, page n of m and the "
-    "smallest text size). A drawing that would shrink below its natural size (or below the "
+    "height of the drawing's text). A drawing that would shrink below its natural size (or below the "
     "team limit pdf_min_text_mm) is split over several sheets with overlap marks. Print it at "
     "100 % (actual size)."
 )
