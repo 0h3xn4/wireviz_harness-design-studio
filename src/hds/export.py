@@ -63,14 +63,17 @@ the warning says that it was changed by hand."""
 
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import sys
 import threading
-from collections.abc import Callable, Sequence
+import uuid
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any
 
 from hds.drc import rules_once
 from hds.files import atomic_write, is_disk_error, output_message
@@ -125,6 +128,132 @@ OLD_LABELS = (
     "until then export --check names it."
 )
 OLD_LABELS_BY_HAND = " and was changed by hand"  # HF9-27: kept, not replaced, not refused on
+
+
+# the warning of an export whose step failed: it writes no provenance file (V645-S-05)
+NOT_VOUCHED = (
+    "{stem}: no provenance file was written, because a step failed: the outputs in the folder "
+    "do not count as exported. Fix the cause and export again."
+)
+
+
+# ---- one export into a folder at a time (V645-S-05) ---------------------------------------------
+#: the file that an export holds locked in its output folder while it writes there (V645-S-05):
+#: a second export into the folder, from another program or window, is refused while it is held.
+#: The lock is the one of the operating system, so a killed program leaves no lock behind; the
+#: file itself is removed when the export ends.
+LOCK_FILE = ".hds-export.lock"
+EXPORT_BUSY = (
+    "Another export writes into {folder} now (it holds {file}). Wait until it has ended, then "
+    "export again: two exports into one folder at the same time spoil each other's files."
+)
+# the folders whose lock the current export run holds: its threads share it (`export_items`)
+_HELD: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar(
+    "hds_export_held", default=frozenset()
+)
+
+
+class ExportBusy(OSError):
+    """Another export writes into the output folder now (`EXPORT_BUSY`, V645-S-05)."""
+
+
+def _lock_key(folder: Path) -> str:
+    return os.path.normcase(str(folder.resolve()))
+
+
+def _lock_file(handle: IO[bytes]) -> bool:
+    """Lock the open file `handle` without waiting; False when another holds it."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def _take_lock(folder: Path) -> IO[bytes] | None:
+    """Lock `LOCK_FILE` in `folder`: the open file, or None when the folder takes no file (the
+    export then names the folder in its own words). ExportBusy when another export holds it."""
+    path = folder / LOCK_FILE
+    for _try in range(3):
+        try:
+            handle = open(path, "a+b")  # noqa: SIM115 - held open until `_drop_lock`
+        except OSError:
+            return None
+        if not _lock_file(handle):
+            handle.close()
+            raise ExportBusy(EXPORT_BUSY.format(folder=folder, file=LOCK_FILE))
+        try:  # the file that another export removed as it ended: lock the new one instead
+            same = os.path.samestat(os.fstat(handle.fileno()), os.stat(path))
+        except OSError:
+            same = False
+        if same:
+            return handle
+        handle.close()
+    return None
+
+
+def _drop_lock(folder: Path, handle: IO[bytes]) -> None:
+    """Unlock the lock file by closing it and remove it. On Linux it is removed first, so no
+    other export locks a file that is about to go; Windows removes no file that is open, so
+    there it is closed first (a file that another program holds open then stays)."""
+    if sys.platform == "win32":
+        handle.close()
+    try:
+        (folder / LOCK_FILE).unlink()
+    except OSError:
+        pass
+    handle.close()
+
+
+@contextmanager
+def locked_folders(*folders: Path) -> Iterator[frozenset[str]]:
+    """Take the export lock of each of `folders` (`LOCK_FILE`, V645-S-05) while the block runs,
+    and give the keys of the folders now held; ExportBusy when another export holds one. A
+    folder that does not exist yet is not locked, nor one whose lock the current run holds
+    already (the threads of `export_items`). It marks nothing as held: `export_lock` does, and
+    `holding_locks` for the context of other threads."""
+    held = _HELD.get()
+    todo = {}
+    for folder in folders:
+        folder = Path(folder)
+        if folder.is_dir() and _lock_key(folder) not in held:
+            todo[_lock_key(folder)] = folder
+    taken: list[tuple[Path, IO[bytes]]] = []
+    try:
+        for key in sorted(todo):
+            handle = _take_lock(todo[key])
+            if handle is not None:
+                taken.append((todo[key], handle))
+        yield held | frozenset(todo)
+    finally:
+        for folder, handle in reversed(taken):
+            _drop_lock(folder, handle)
+
+
+@contextmanager
+def export_lock(*folders: Path) -> Iterator[None]:
+    """`locked_folders`, with the folders marked as held by the current run while the block
+    runs (an export within it takes them no more)."""
+    with locked_folders(*folders) as keys:
+        token = _HELD.set(keys)
+        try:
+            yield
+        finally:
+            _HELD.reset(token)
+
+
+def holding_locks(context: contextvars.Context, keys: frozenset[str]) -> None:
+    """Mark the folders of `keys` (from `locked_folders`) as held by the run of `context`: the
+    exports that run in a copy of it take their locks no more."""
+    context.run(_HELD.set, keys)
 
 
 # ---- Graphviz and WireViz -----------------------------------------------------------------------
@@ -243,6 +372,33 @@ def _remove_strays(before: dict[Path, int | None]) -> None:
                 pass  # a file that cannot go stays; the export says the drawing was not made
 
 
+def _keep_sibling(yml: Path, out_dir: Path) -> tuple[Path, Path] | None:
+    """WireViz draws `<stem>` through the temporary file `<stem>.tmp.svg`, which is the drawing
+    of a harness `<stem>.tmp` in the same folder (V645-S-04): it would be overwritten and then
+    moved to `<stem>.svg`. Such a drawing is moved aside under a name of its own until the
+    drawing of `<stem>` is made (`_put_back`). None when there is none (the file of a harness
+    `<stem>.tmp`: its `.yml` beside `yml`, or its provenance file in `out_dir`)."""
+    from hds.provenance import provenance_path
+
+    sibling = f"{yml.stem}.tmp"
+    drawing = out_dir / f"{sibling}{RENDER_FORMATS['svg']}"
+    if not drawing.is_file():
+        return None
+    if not (
+        yml.with_name(f"{sibling}.yml").is_file() or provenance_path(out_dir, sibling).is_file()
+    ):
+        return None  # a temporary drawing that an earlier drawing of `<stem>` left
+    aside = out_dir / f".{drawing.name}.{uuid.uuid4().hex[:12]}.keep"
+    os.replace(drawing, aside)
+    return aside, drawing
+
+
+def _put_back(kept: tuple[Path, Path] | None) -> None:
+    """Put the drawing that `_keep_sibling` moved aside back under its name."""
+    if kept is not None:
+        os.replace(*kept)
+
+
 def old_drawing_warning(before: dict[Path, int | None]) -> str:
     """The warning on the files of an earlier export (`before`: each with the time it was last
     written before the drawing started, None: not there) that are still in the folder unchanged
@@ -326,6 +482,7 @@ def render_files(
         else:
             inp = with_revision_label(data, line)
     out_dir.mkdir(parents=True, exist_ok=True)
+    kept = _keep_sibling(yml, out_dir)  # the drawing of `<stem>.tmp` (V645-S-04)
     strays = _stray_files(out_dir, yml.stem)
     out, buf = capture()  # what WireViz prints for this harness, also in a thread
     got: Any = None
@@ -352,6 +509,7 @@ def render_files(
         reason = explain(data) or reason
         raise HarnessError(f"WireViz cannot render {yml.name}: {reason}") from exc
     finally:
+        _put_back(kept)
         out.buffers.pop(threading.get_ident(), None)
         printed += [text for text in buf.getvalue().splitlines() if text.strip()]
         if warnings is not None:
@@ -827,9 +985,46 @@ def export_harness(
     with `dot_retry` (the command line) the drawing is tried once more first (a callable is
     asked at that moment: Export project decides by the harnesses before it, SPD-07). The
     rules and the plan of the same export do not draw it again (`one_wait_per_drawing`,
-    CHKH-02). Raises
+    CHKH-02). The export holds the lock of `out_dir` while it runs (`export_lock`,
+    V645-S-05): ExportBusy when another export writes there. No provenance file is written when
+    a step failed: the folder does not count as exported then (V645-S-05). Raises
     HarnessError (and the errors of the sidecar and the config) when the harness cannot be
     read."""
+    with export_lock(Path(out_dir)):
+        return _export_harness(
+            yml,
+            out_dir,
+            meta=meta,
+            config_dir=config_dir,
+            view=view,
+            force=force,
+            progress=progress,
+            overview_pdf=overview_pdf,
+            pdf=pdf,
+            paper=paper,
+            overview_paper=overview_paper,
+            labels=labels,
+            dot_retry=dot_retry,
+        )
+
+
+def _export_harness(
+    yml: Path,
+    out_dir: Path,
+    *,
+    meta: Path | None = None,
+    config_dir: Path | None = None,
+    view: HarnessView | None = None,
+    force: bool = False,
+    progress: Callable[[str], None] | None = None,
+    overview_pdf: bool = False,
+    pdf: bool = False,
+    paper: str = "A3",
+    overview_paper: str = "A3",
+    labels: bool = False,
+    dot_retry: bool | Callable[[], bool] = False,
+) -> ExportResult:
+    """`export_harness` within the lock of `out_dir`."""
     from hds.adapter import RenderStopped, load_harness
     from hds.provenance import (
         Checks,
@@ -1050,13 +1245,25 @@ def export_harness(
         )
         result.warnings.append(result.old_labels)
     step(STEP_RULES, rules)
-    if not result.dot_stopped:  # no drawing: no provenance vouches for the folder (R200, AUD-27)
+    # Only a whole export is vouched for: after a failed step (a stopped or failed drawing, a
+    # plan or rule report that could not be written) no provenance file says the outputs are
+    # current (R200, AUD-27, V645-S-05)
+    if result.failed:
+        result.warnings.append(NOT_VOUCHED.format(stem=stem))
+    else:
         step(STEP_PROVENANCE, provenance)
     return result
 
 
 __all__ = [
     "DEFAULT_FORMATS",
+    "EXPORT_BUSY",
+    "LOCK_FILE",
+    "NOT_VOUCHED",
+    "ExportBusy",
+    "export_lock",
+    "holding_locks",
+    "locked_folders",
     "DOT_TRY_AGAIN",
     "OLD_DRAWING",
     "RENDER_FORMATS",

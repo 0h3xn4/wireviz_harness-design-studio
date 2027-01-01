@@ -91,6 +91,8 @@ from hds.ods import (
 )
 from hds.provenance import (
     OLD_OUTPUT,
+    SUFFIX,
+    InputFile,
     OutputCheck,
     check_outputs,
     file_label,
@@ -478,6 +480,28 @@ class OutputState:
     register_note: str = ""  # the export's "no new row" warning, which stands (HF8-18)
 
 
+#: the outputs that every export of a harness writes, the provenance file aside (the names of
+#: `hds.export.output_names`; a test keeps them the same)
+EXPORT_SUFFIXES = (".svg", ".png", ".html", ".bom.tsv", ".ods", ".drc.txt", ".drc.json")
+
+
+def checked_outputs(path: Path, inputs_now: Sequence[InputFile]) -> OutputCheck:
+    """`hds.provenance.check_outputs`, and the outputs that every export writes
+    (`EXPORT_SUFFIXES`) but the provenance file at `path` does not list: `missing` when they
+    are gone, `old` when a file of an earlier export is there. 6.45 and older wrote a
+    provenance file also after the drawing failed, which then called the harness current
+    without its drawing (V645-S-05). ValueError when the file cannot be read."""
+    check = check_outputs(path, inputs_now)
+    stem = Path(path).name.removesuffix(SUFFIX)
+    listed = {*check.current, *check.stale, *check.modified, *check.missing}
+    folder = Path(path).parent
+    for suffix in EXPORT_SUFFIXES:
+        name = f"{stem}{suffix}"
+        if name not in listed:
+            (check.old if (folder / name).is_file() else check.missing).append(name)
+    return check
+
+
 def output_state(view: HarnessView, folder: Path) -> OutputState:
     """The state of the outputs of `view` in `folder`, from its provenance file. A plan with
     written test results alone is test records, not a changed output: `current`, with a note
@@ -489,7 +513,7 @@ def output_state(view: HarnessView, folder: Path) -> OutputState:
     if not path.is_file():
         return OutputState(NOT_EXPORTED, (), (plan.name,) if filled else (), filled)
     try:
-        check: OutputCheck = check_outputs(path, view_inputs(view))
+        check: OutputCheck = checked_outputs(path, view_inputs(view))
     except (OSError, ValueError) as exc:
         return OutputState(UNREADABLE, (" ".join(str(exc).split()),), (), filled)
     notes = [*check.reasons, *check.failed]
@@ -736,6 +760,8 @@ def write_status(status: ProjectStatus, path: str | Path) -> Path:
 
 __all__ = [
     "COLUMNS",
+    "EXPORT_SUFFIXES",
+    "checked_outputs",
     "FORMAT",
     "FORMAT_VERSION",
     "HarnessStatus",

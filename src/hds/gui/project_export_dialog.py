@@ -10,6 +10,7 @@ last export wrote no label list the same way (`export --project --labels`)."""
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +26,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtGui import QHideEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
@@ -134,6 +135,7 @@ class _ExportJob(QRunnable):
         self.labels = labels
         self.pdf, self.paper = pdf, paper
         self.overview_pdf, self.overview_paper = overview_pdf, overview_paper
+        self.stop = threading.Event()  # Stop: no other harness starts (V645-S-06)
 
     def run(self) -> None:
         n = len(self.items)
@@ -153,9 +155,10 @@ class _ExportJob(QRunnable):
                     overview_pdf=self.overview_pdf,  # the tick Connection overview (R121)
                     overview_paper=self.overview_paper,
                     labels=self.labels,  # the tick Label list (.csv), R142
+                    stop=self.stop,
                 )  # a stopped dot is tried once more, as `export` does (R226, CHKH-02)
             ]
-        except Exception as exc:  # pragma: no cover - export_item does not raise
+        except Exception as exc:  # another export writes into the folder (V645-S-05)
             result = exc
         self.relay.done.emit(result)
 
@@ -258,10 +261,17 @@ class ProjectExportDialog(Dialog):
         mark(self.export_button, "primary")
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(lambda _checked=False: self.export())
+        # Stop, only while an export runs: the harnesses that are being exported are finished,
+        # no other is started (V645-S-06). Closing the window does the same.
+        self.stop_button = QPushButton(S.PEXP_STOP)
+        field_help(self.stop_button, S.PEXP_STOP_HELP)
+        self.stop_button.setVisible(False)
+        self.stop_button.clicked.connect(lambda _checked=False: self.stop())
         close = self.close_button = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(self.export_button, close))
+        self.box.addLayout(_button_row(self.export_button, self.stop_button, close))
         self._busy_now = False
+        self._job: _ExportJob | None = None  # the export that runs
 
     def _folder_changed(self) -> None:
         self._lines, self._summary = [], ""  # the summary of the last export was of that folder
@@ -733,16 +743,44 @@ class ProjectExportDialog(Dialog):
             ovw.paper,
             self.labels_option.labels,
         )
+        self._job = job
+        set_text(self.stop_button, S.PEXP_STOP)
+        self.stop_button.setEnabled(True)
+        self.stop_button.setVisible(True)
         self._pool.start(job)
         if wait:
             self.wait()
             return self.results
         return None
 
+    def stop(self) -> None:
+        """Stop the export that runs: the harnesses that are being exported are finished, no
+        other is started; the summary names the ones not exported (V645-S-06)."""
+        job = self._job
+        if job is None or job.stop.is_set():
+            return
+        job.stop.set()
+        set_text(self.stop_button, S.PEXP_STOPPING_BUTTON)
+        self.stop_button.setEnabled(False)
+        self._show(S.PEXP_STOPPING, self._lines)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        """Closing the window (Close, Esc, the title bar) while an export runs stops it, as
+        Stop does: the job went on unseen before (V645-S-06). Not when the window is only
+        minimised (a hide of the window system)."""
+        if not event.spontaneous():
+            self.stop()
+        super().hideEvent(event)
+
     def _step(self, name: str, k: int, n: int) -> None:
+        job = self._job
+        if job is not None and job.stop.is_set():
+            return  # the line says that it stops
         self._show(S.PEXP_RUNNING.format(name=name, k=k, n=n), self._lines)
 
     def _done(self, result: object) -> None:
+        self._job = None
+        self.stop_button.setVisible(False)
         self._set_busy(False)
         listing = self.listing
         if not isinstance(result, list) or listing is None:
