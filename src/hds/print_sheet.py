@@ -514,11 +514,34 @@ def drawing_revision(metadata: Any) -> str | None:
     return " ".join(line.split())  # one line
 
 
+# a graph label in a Graphviz text of `tweak.append`: `graph [label=<...>]` or `label = "..."`
+_OWN_LABEL = re.compile(r"\bgraph\s*\[[^\]]*\blabel\s*=|(?:^|[;{])\s*label\s*=", re.M)
+
+
+def own_graph_label(data: Any) -> bool:
+    """True when the WireViz data gives the drawing a graph label of its own (`tweak.append`
+    or `tweak.override.graph.label`): the revision line is then not added, so that no
+    attribute of that label changes (VAL2-05)."""
+    tweak = data.get("tweak") if isinstance(data, dict) else None
+    if not isinstance(tweak, dict):
+        return False
+    override = tweak.get("override")
+    graph = override.get("graph") if isinstance(override, dict) else None
+    if isinstance(graph, dict) and "label" in graph:
+        return True
+    own = tweak.get("append")
+    texts = [own] if isinstance(own, str) else own if isinstance(own, list) else []
+    return any(isinstance(t, str) and _OWN_LABEL.search(t) for t in texts)
+
+
 def with_revision_label(data: dict[str, Any], line: str) -> dict[str, Any]:
     """A copy of the WireViz data whose drawing shows `line` at its bottom right: a Graphviz
-    graph label, through the `tweak.append` of WireViz. An `append` of the harness comes after
-    it, so a label of its own wins. Data with a `tweak` that WireViz would refuse is returned
-    unchanged (WireViz reports it)."""
+    graph label, through the `tweak.append` of WireViz. A harness with a graph label of its own
+    (`own_graph_label`) is returned unchanged: its label and where it stands stay as WireViz
+    draws them (VAL2-05). Data with a `tweak` that WireViz would refuse is returned unchanged
+    (WireViz reports it)."""
+    if own_graph_label(data):
+        return data
     tweak = data.get("tweak")
     if tweak is None:
         tweak = {}
@@ -639,6 +662,7 @@ __all__ = [
     "mm",
     "natural_pt",
     "one_wait_per_drawing",
+    "own_graph_label",
     "place_drawing",
     "png_size",
     "pt",

@@ -78,6 +78,7 @@ from hds.print_sheet import (
     drawing_revision,
     drawing_stopped,
     one_wait_per_drawing,
+    own_graph_label,
     with_revision_label,
 )
 from hds.thread_output import capture
@@ -194,6 +195,11 @@ def wireviz_problem() -> str | None:
 
 
 # ---- the revision on the drawing (AUD-12) -------------------------------------------------------
+OWN_LABEL = (
+    "{name}: the drawing has a graph label of its own (tweak), so the revision line is not "
+    "added to it: the label stays as WireViz draws it. The PDF title frame still names the "
+    "revision."
+)
 NO_REVISION = (
     "{name}: the WireViz metadata has no revision (metadata: revisions), so the drawing shows "
     "none. Add the revision of this harness; the WireViz template din-6771 (metadata: template: "
@@ -315,6 +321,8 @@ def render_files(
         line = drawing_revision(data.get("metadata"))
         if line is None:
             printed.append(NO_REVISION.format(name=yml.name))
+        elif own_graph_label(data):  # its own label stays as WireViz draws it (VAL2-05)
+            printed.append(OWN_LABEL.format(name=yml.name))
         else:
             inp = with_revision_label(data, line)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -849,7 +857,9 @@ def export_harness(
     result = ExportResult(out_dir, stem)
     if view is None:
         view = load_harness(yml, meta, config_dir)
-    result.revision = drawing_revision(view.harness.metadata)
+    # a drawing with a graph label of its own shows no revision line (VAL2-05)
+    own = own_graph_label(view.yaml_data)
+    result.revision = None if own else drawing_revision(view.harness.metadata)
     latest = view.meta.latest_change
     result.sub_version = latest.version if latest is not None else None
     changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []
