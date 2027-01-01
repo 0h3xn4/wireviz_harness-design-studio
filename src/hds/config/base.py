@@ -470,8 +470,8 @@ RULE_IDS: tuple[str, ...] = (
     "req-unknown",
     "shield-bonding", "shield-parts", "shield-pin-missing", "shield-pin-wired",
     "shield-place-not-stated", "shield-splice-count", "shield-wrong-end", "signal-unshielded",
-    "splice-undefined", "temperature-margin", "termination-unknown", "voltage-drop",
-    "wire-colour", "wire-direction", "wire-end-open", "wire-signal-mismatch",
+    "splice-undefined", "temperature-margin", "termination-unknown", "text-not-drawable",
+    "voltage-drop", "wire-colour", "wire-direction", "wire-end-open", "wire-signal-mismatch",
     "wire-specification", "wire-voltage", "wireviz-warning", "yaml-reads-as",
 )  # fmt: skip
 

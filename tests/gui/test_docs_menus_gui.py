@@ -5,7 +5,7 @@ the sentence of the block diagram format that lists the Diagram menu names only 
 menu or one of its submenus has, and every entry of the menu itself and of its Fold, Port and
 Link submenus (R164, R-DOC-75: Pins of device…), so that an entry moved to another menu (Undo,
 Cut, Paste went to the Edit menu) cannot stay in the list and a new one cannot be missing.
-Getting started says when the Diagram menu is there: only while the System tab holds a
+Getting started says when the Diagram menu is there: only while the System tab shows a
 project."""
 
 from __future__ import annotations
@@ -69,4 +69,4 @@ def test_the_diagram_menu_sentence_lists_the_entries_of_the_menu(
 
 def test_getting_started_says_when_the_diagram_menu_is_there() -> None:
     text = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")
-    assert "**Diagram** is there only while the System tab holds a project" in text
+    assert "**Diagram** is there only while the System tab shows a project" in text

@@ -252,9 +252,11 @@ def test_a_small_window_keeps_its_parts_apart(qtbot: Any, plan: Path) -> None:
             top = w.mapTo(dialog, w.rect().topLeft()).y()
             return top, top + w.height()
 
-        column = [dialog.up, dialog.down, dialog.save_team]
+        # Up and Down beside the goals, Save for team on the line above them (VIS10-24)
+        column = [dialog.save_team, dialog.up, dialog.down]
         for a, b in zip(column, column[1:], strict=False):
             assert span(a)[1] <= span(b)[0]
+        assert span(dialog.save_team)[1] <= span(dialog.goals)[0]
         # the settings scroll above the proposal, the score lines below it out of the scroll
         # (PROP6-02); Create stays in sight below them (HF10-13)
         order = [dialog.goals, dialog.sentence]

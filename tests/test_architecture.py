@@ -78,7 +78,13 @@ MODULES: dict[str, Path] = C.modules()
 # `parse()`; the others are helpers that hds uses as WireViz has them (no copy of their code).
 WIREVIZ_IMPORTS: dict[str, set[str]] = {
     # parse() for the Harness object; the colour lookup that finds unknown colour codes
-    "hds.adapter": {"wireviz.wireviz", "wireviz.Harness", "wireviz.wv_colors"},
+    # and the keys of a connector and a cable, for a plain message on a wrong key (E2E-H-15)
+    "hds.adapter": {
+        "wireviz.wireviz",
+        "wireviz.Harness",
+        "wireviz.wv_colors",
+        "wireviz.DataClasses",
+    },
     "hds.cli": {"wireviz"},  # the version
     # its folder; parse() writes the outputs; the BOM rows of the PDF for print as WireViz
     # makes the rows of .bom.tsv (bom_list, tuplelist2tsv, R91)

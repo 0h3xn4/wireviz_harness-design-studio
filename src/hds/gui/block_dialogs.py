@@ -160,6 +160,7 @@ class CopiesDialog(_Ask):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok is not None:
             ok.setText(S.BLK_COPIES_ADD)
+            mark(ok, "primary")  # the one main action of the window (VIS10-05)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         box.addWidget(self.buttons)
@@ -304,6 +305,7 @@ class InsertSubsystemDialog(_Ask):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok is not None:
             ok.setText(S.BLK_INSERT_GO)
+            mark(ok, "primary")  # the one main action of the window (VIS10-05)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         box.addWidget(self.buttons)
@@ -453,6 +455,7 @@ class PortDialog(_Ask):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok is not None:
             ok.setText(S.BLK_PORT_SAVE if edit else S.BLK_PORT_ADD)
+            mark(ok, "primary")  # the one main action of the window (VIS10-05)
         if edit:
             remove = self.buttons.addButton(
                 S.BLK_PORT_REMOVE, QDialogButtonBox.ButtonRole.DestructiveRole

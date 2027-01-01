@@ -72,6 +72,7 @@ from hds.gui.block_highlight import (
 from hds.gui.dialogs import note_label
 from hds.gui.harness_reading import many_harnesses
 from hds.gui.proposal_dialog import ProposePanel
+from hds.gui.theme import mark
 from hds.proposal import ProjectFacts, Row, read_facts
 from hds.proposal import batch_rows as proposal_rows
 from hds.vocabulary import Types
@@ -196,6 +197,7 @@ class LinkHarnessDialog(_Ask):
         ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok is not None:
             ok.setText(S.BLK_NEW_CREATE)
+            mark(ok, "primary")  # the one main action of the window (VIS10-05)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         box.addWidget(buttons)
@@ -283,6 +285,8 @@ class ManyHarnessDialog(QDialog):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if self.ok is not None:
+            mark(self.ok, "primary")  # Create N: the one main action of the window (VIS10-05)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         box.addWidget(buttons)
@@ -328,6 +332,12 @@ class ManyHarnessDialog(QDialog):
             rows.setMinimumSectionSize(height)
             rows.setDefaultSectionSize(max(rows.defaultSectionSize(), height))
             self.table.resizeRowsToContents()
+            # the Kind column as wide as its widest box: sized to its (empty) cells, it cut the
+            # boxes ("Flatsat" in a box of 77 px that needs 81: VIS10-18)
+            header = self.table.horizontalHeader()
+            wide = max(self._kind_box(n).sizeHint().width() for n in range(len(self._rows)))
+            header.setSectionResizeMode(self.COL_KIND, QHeaderView.ResizeMode.Interactive)
+            header.resizeSection(self.COL_KIND, max(wide, header.sectionSizeHint(self.COL_KIND)))
         self.empty.setVisible(not self._rows)
         self.error.setVisible(False)
         if self.new_series and self.first.text().strip():
@@ -818,7 +828,7 @@ class HarnessCommands(CanvasCommands):
         folder of the diagram (never over a file). The person chooses the links, names and
         kinds first (`rows` skips the question). Returns the files written."""
         if self.harness_verification() is None:
-            self.show_message(S.BLK_MANY_ERRORS)
+            self.show_message(self._why_no_verification(S.BLK_MANY_ERRORS, S.BLK_MANY_UNREADABLE))
             return []
         if rows is None:
             ids = ids if ids is not None else (self.selected_interfaces() or None)
@@ -939,9 +949,25 @@ class HarnessCommands(CanvasCommands):
         shown = panel is not None and self.side.currentWidget() is panel
         self.side.setAccessibleName(panel.heading.text() if shown and panel else S.SYS_SIDE)
 
+    def _why_no_verification(self, errors: str, unreadable: str) -> str:
+        """Why the harnesses are not compared with the diagram: `errors` while the diagram has
+        errors, else `unreadable` with the harness that cannot be read (E2E-S-08: "the diagram
+        has errors" sent the person to a diagram that Check called clean)."""
+        if self.views_error is not None and not self._errors():
+            return unreadable.format(error=self.views_error)
+        return errors
+
+    def library_changed(self) -> None:
+        """A device of the library changed (Edit port…): an open proposal is worked out again,
+        and its Create waits for it, as after a change of the diagram (E2E-S-03: it wrote the
+        port names of before)."""
+        super().library_changed()
+        self._proposal_of = None
+        self.proposal_follows()
+
     def _proposal_stale(self) -> bool:
-        """Whether the diagram or the harness files changed since the proposal was worked
-        out."""
+        """Whether the diagram, the harness files or the library (`library_changed`) changed
+        since the proposal was worked out."""
         of = self._proposal_of
         return of is None or of[0] is not self.diagram or of[1] != self._views_key
 
@@ -961,7 +987,7 @@ class HarnessCommands(CanvasCommands):
         facts = self.proposal_facts()
         self._proposal_of = (self.diagram, self._views_key)
         if facts is None:
-            panel.hold(S.PROP_ERRORS)
+            panel.hold(self._why_no_verification(S.PROP_ERRORS, S.PROP_UNREADABLE))
             return
         panel.set_facts(self.diagram, facts)
 
@@ -976,7 +1002,7 @@ class HarnessCommands(CanvasCommands):
             return None
         facts = panel.facts if panel is not None else self.proposal_facts()
         if facts is None:
-            self.show_message(S.PROP_ERRORS)
+            self.show_message(self._why_no_verification(S.PROP_ERRORS, S.PROP_UNREADABLE))
             return None
         made = self.write_proposed(rows, facts)
         return [p.stem for p in made] or None
@@ -988,7 +1014,7 @@ class HarnessCommands(CanvasCommands):
         skips the panel. Returns the files written."""
         facts = self.proposal_facts()
         if facts is None:
-            self.show_message(S.PROP_ERRORS)
+            self.show_message(self._why_no_verification(S.PROP_ERRORS, S.PROP_UNREADABLE))
             return []
         if rows is None:
             rows = self.ask_proposal(facts)

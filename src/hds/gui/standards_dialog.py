@@ -35,7 +35,14 @@ from hds import standards as st
 from hds.gui import recent
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls, refill_rows
-from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
+from hds.gui.dialogs import (
+    Dialog,
+    EmptyNote,
+    MessageBox,
+    _button_row,
+    fit_placeholders,
+    note_label,
+)
 
 SETTINGS_KEY = "standards_folder"
 COLUMNS = S.STD_COLUMNS
@@ -104,6 +111,7 @@ class StandardsDialog(Dialog):
         # the Description column takes the width of the window (VIS-14)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.box.addWidget(self.table, 1)
+        self.empty_note = EmptyNote(self.table, S.STD_EMPTY)  # not a blank box (VIS10-07)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.folder_button = QPushButton(S.STD_CHANGE_FOLDER)

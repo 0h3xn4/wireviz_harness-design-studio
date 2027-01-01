@@ -76,6 +76,7 @@ from hds.gui.dialogs import (
     note_label,
     widen,
 )
+from hds.gui.theme import mark
 from hds.meta import Change, MetaError
 from hds.yaml_writer import HarnessDoc
 
@@ -201,6 +202,7 @@ class ChangeRegisterDialog(Dialog):
         self.outcome = OutcomeLabel()
         self.box.addWidget(self.outcome)
         self.add_button = QPushButton(S.CHG_ADD)
+        mark(self.add_button, "primary")  # the one main action of the window (VIS10-05)
         self.add_button.setToolTip(S.CHG_ADD_TIP)
         self.add_button.clicked.connect(lambda: self.add_change())
         self.suggest_button = QPushButton(S.CHG_SUGGEST)

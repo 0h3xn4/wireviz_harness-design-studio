@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 
 from hds.gui import strings as S
 from hds.gui.a11y import TypedCount, announce
-from hds.gui.dialogs import Dialog, note_label
+from hds.gui.dialogs import Dialog, EmptyNote, note_label
 
 SEPARATOR = " › "
 
@@ -112,6 +112,7 @@ class ListSearch(Dialog):
         self.results.setAccessibleName(list_name)
         self.results.setColumnCount(2)
         self.results.setHeaderLabels(list(headers))
+        self.empty_note = EmptyNote(self.results, S.LIST_EMPTY)  # not a blank box (VIS10-07)
         self.results.setRootIsDecorated(False)
         self.results.setUniformRowHeights(True)
         header = self.results.header()

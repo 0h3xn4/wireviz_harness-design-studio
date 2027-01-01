@@ -214,7 +214,8 @@ def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks verify [DIR]`: the harnesses of the folder against the planned block diagram.
     Exit code 1 when the diagram has an error (`blocks check`), a harness cannot be read, or a
     harness that implements an interface explicitly has a problem with it (an error finding);
-    the other findings are warnings and an open interface is work to do, not a fault."""
+    the other findings are warnings and an open interface is work to do, not a fault. A folder
+    with no harness yet (the planning phase) gives each interface as open, with code 0."""
     from hds.block_verify import verify
     from hds.blocks import FILE_NAME
     from hds.connection_list import load_views
@@ -233,7 +234,10 @@ def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
         raise UsageError("--dry-run goes with --tie.")
     if args.tie and args.json:
         raise UsageError("--tie lists what it writes as text: give it without --json.")
-    views = load_views(folder)
+    # a project in its planning phase has a diagram and no harness yet: every link is open,
+    # which is work to do and not a fault (E2E-S-11: exit 1, "give the folder of the harnesses")
+    planning = not any(p.is_file() for p in folder.glob("*.yml"))
+    views = [] if planning else load_views(folder)
     result = verify(diagram, views)
     sys.stdout.write(result.json(args.model) if args.json else result.text(args.model))
     if args.tie:

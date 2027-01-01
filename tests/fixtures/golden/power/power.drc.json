@@ -393,6 +393,11 @@
       "status": "pass"
     },
     {
+      "rule_id": "text-not-drawable",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "pdf-text-size",
       "requirement": "",
       "status": "not_checked"

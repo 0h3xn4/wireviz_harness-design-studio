@@ -98,6 +98,10 @@ ICONS = {
     "add_facility": "connector",
     "add_subsystem": "frame",
     "device_pins": "device-pins",
+    "add_port": "port-add",
+    "edit_port": "port-edit",
+    "remove_port": "port-remove",
+    "straighten": "straighten",
     "link_pins": "link-pins",
     "copies": "redundant",
     "redundant_pair": "redundant-pair",
@@ -720,6 +724,10 @@ class EditorActions(DiagramFileCommands):
             found += [("warning", S.BLK_CHECK_HEAD_SHARED.format(a=a, b=b)) for a, b, _ in shared]
         if not problems and found:  # the diagram is fine, the harnesses are not
             lines[lines.index(S.BLK_CHECK_CLEAN)] = S.BLK_CHECK_DIAGRAM_CLEAN
+        severities = {sev for sev, _name in found}
+        self.check_status = (
+            "error" if "error" in severities else "warning" if severities else "pass"
+        )
         return "\n".join([check_head(found), "", *lines])
 
     @staticmethod
@@ -762,8 +770,7 @@ class EditorActions(DiagramFileCommands):
             self.tie_button.setToolTip(S.BLK_TIE_TIP)
             self.tie_button.clicked.connect(lambda: self.tie_by_id())
             self.check_dialog = ReportDialog(S.BLK_CHECK_TITLE, text, self, [self.tie_button])
-        else:
-            self.check_dialog.set_report(text)
+        self.check_dialog.set_report(text, self.check_status)
         self._show_tie_button()
         self.check_dialog.present()
         return self.check_dialog

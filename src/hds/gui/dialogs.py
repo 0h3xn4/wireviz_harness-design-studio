@@ -13,6 +13,7 @@ The larger windows have a module each, built on this one and on no other of them
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -54,6 +55,7 @@ from hds.gui.icons import icon
 from hds.gui.recent import short_folder
 from hds.gui.text_view import WINDOWS, TextView
 from hds.gui.theme import current_theme
+from hds.gui.theme.tokens import FOCUS_RING
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
 
@@ -209,6 +211,40 @@ class OutcomeLabel(NoteLabel):
         super()._keep_room(False)
 
 
+class EmptyNote(QLabel):
+    """The note of an empty list or table, as centred muted text inside it (VIS10-07): an
+    empty framed box looked like a broken window. It only shows: the window says the same in
+    its own note or outcome line for a screen reader, so the note is left out of the
+    accessibility tree (a child of the viewport, no focus, no name)."""
+
+    def __init__(self, view: QAbstractItemView, text: str) -> None:
+        super().__init__(text, view.viewport())
+        self.view = view
+        self.setObjectName("empty_note")
+        self.setWordWrap(True)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setProperty("muted", True)
+        view.viewport().installEventFilter(self)
+        model = view.model()
+        for signal in (model.rowsInserted, model.rowsRemoved, model.modelReset):
+            signal.connect(lambda *_a: self.follow())
+        self.follow()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Resize:
+            self.follow()
+        return False
+
+    def follow(self) -> None:
+        """Shown while the view has no row, over the whole viewport."""
+        with contextlib.suppress(RuntimeError):  # a view that Qt is taking down
+            gap = current_theme().space(16)
+            self.setGeometry(self.view.viewport().rect().adjusted(gap, gap, -gap, -gap))
+            self.setVisible(self.view.model().rowCount() == 0)
+
+
 def note_label(text: str = "") -> QLabel:
     """A label that wraps its words and whose text can be selected and copied; hidden while it
     has no text (`NoteLabel`)."""
@@ -228,6 +264,7 @@ def frameless_box(*widgets: QWidget) -> QWidget:
 
 
 FOLDER_CHARS = 40  # the width of a folder field, in characters
+LINE_EDIT_MARGIN = 2  # the side margin of the text in a QLineEdit (Qt's horizontalMargin)
 PLACEHOLDER_CHARS = 60  # a field is not made wider than this for its placeholder
 
 
@@ -240,9 +277,10 @@ def fit_placeholders(root: QWidget) -> None:
         if not text:
             continue
         metrics = edit.fontMetrics()
-        room = current_theme().space(8) * 2 + 2 * edit.style().pixelMetric(
-            QStyle.PixelMetric.PM_DefaultFrameWidth
-        )
+        frame = max(FOCUS_RING, edit.style().pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth))
+        # the padding, the focus ring (the field has the focus when the window opens), Qt's
+        # own margin each side and a pixel to spare: a placeholder was cut by 4 px (VIS10-17)
+        room = current_theme().space(8) * 2 + 2 * frame + 2 * LINE_EDIT_MARGIN + 2
         need = min(metrics.horizontalAdvance(text), metrics.averageCharWidth() * PLACEHOLDER_CHARS)
         target: QWidget = edit
         parent = edit.parentWidget()
@@ -317,17 +355,52 @@ def _button_row(*buttons: QPushButton) -> QHBoxLayout:
     return row
 
 
+# the line icon and its colour token for each kind of message box (VIS10-16)
+MESSAGE_ICONS: dict[QMessageBox.Icon, tuple[str, str]] = {
+    QMessageBox.Icon.Question: ("help", "accent"),
+    QMessageBox.Icon.Information: ("info", "accent"),
+    QMessageBox.Icon.Warning: ("warning", "status.caution"),
+    QMessageBox.Icon.Critical: ("error", "status.critical"),
+}
+
+
 class MessageBox(QMessageBox):
     """A message or question box of the Workbench (HF6-14): modal to its own window only, so
     the manual (F1, a window of its own) can still be scrolled, searched and followed while the
     box waits. A QMessageBox is modal to the whole program by default; a box without a parent
     stays so."""
 
+    def setIcon(self, kind: QMessageBox.Icon) -> None:  # noqa: N802 (Qt name)
+        """The kind of the box as Qt keeps it (its sound, `icon()`, what a screen reader
+        says), drawn with the line icons of the Workbench in the theme colours, not Qt's stock
+        bitmap (VIS10-16)."""
+        super().setIcon(kind)
+        name = MESSAGE_ICONS.get(kind)
+        label = self.findChild(QLabel, "qt_msgboxex_icon_label")
+        if name is None or label is None:
+            return
+        side = self.style().pixelMetric(QStyle.PixelMetric.PM_MessageBoxIconSize, None, self)
+        label.setPixmap(icon(*name).pixmap(side, side))
+
     def exec(self) -> int:
         app_modal = self.windowModality() == Qt.WindowModality.ApplicationModal
         if self.parentWidget() is not None and app_modal:
             self.setWindowModality(Qt.WindowModality.WindowModal)
         return super().exec()
+
+
+def ask_yes_no(parent: QWidget, title: str, text: str, default_yes: bool = True) -> bool:
+    """A Yes/No question in a `MessageBox` (the line icon of a question, modal to its own window
+    only): True for Yes. In place of `QMessageBox.question` (VIS10-16)."""
+    box = MessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(title)
+    box.setText(text)
+    yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+    box.setStandardButtons(yes | no)
+    box.setDefaultButton(yes if default_yes else no)
+    name_controls(box)
+    return box.exec() == yes
 
 
 def ask_typed(parent: QWidget, title: str, text: str, go: str = S.SET) -> str:
@@ -523,6 +596,14 @@ class ReportView(QPlainTextEdit):
         self.setPlainText(text)
 
 
+# the icon and colour of the status of a report (the same as the Check window of a harness)
+REPORT_STATUS_ICONS: dict[str, tuple[str, str]] = {
+    "pass": ("pass", "status.normal"),
+    "warning": ("warning", "status.caution"),
+    "error": ("error", "status.critical"),
+}
+
+
 class ReportDialog(Dialog):
     """A report that grows with the project (the Check of the System tab): its first line, the
     summary, as the one line of the window that a screen reader says when the window opens; the
@@ -539,7 +620,16 @@ class ReportDialog(Dialog):
     ) -> None:
         super().__init__(title, parent)
         self.summary = note_label()
-        self.box.addWidget(self.summary)
+        # the status of the report as an icon before the summary (VIS10-13): a mark of success
+        # or the severity of the worst finding, as the Check window of a harness shows
+        self.status_icon = QLabel()
+        self.status_icon.setObjectName("report_status")
+        self.status_icon.hide()
+        head = QHBoxLayout()
+        head.setSpacing(current_theme().space(8))
+        head.addWidget(self.status_icon, 0, Qt.AlignmentFlag.AlignTop)
+        head.addWidget(self.summary, 1)
+        self.box.addLayout(head)
         gap = QWidget()  # empty and frameless: what follows is not window text (A11Y-93)
         gap.setObjectName("report_gap")
         self.box.addWidget(gap)
@@ -552,10 +642,17 @@ class ReportDialog(Dialog):
         self.close_button = close
         self.set_report(text)
 
-    def set_report(self, text: str) -> None:
-        """Show the report `text`: its first line as the summary, all of it in the field."""
-        self.summary.setText(text.split("\n", 1)[0])
-        self.text.setText(text)
+    def set_report(self, text: str, status: str | None = None) -> None:
+        """Show the report `text`: its first line as the summary, the rest in the field, so
+        that the first line is not shown twice (VIS10-13; all of it when there is no rest).
+        `status` ("pass", "warning" or "error") puts its icon before the summary."""
+        first, _sep, rest = text.partition("\n")
+        self.summary.setText(first)
+        self.text.setText(rest.lstrip("\n") or text)
+        self.status_icon.setVisible(status in REPORT_STATUS_ICONS)
+        if status in REPORT_STATUS_ICONS:
+            side = self.summary.fontMetrics().height()
+            self.status_icon.setPixmap(icon(*REPORT_STATUS_ICONS[status]).pixmap(side, side))
 
 
 def about_text() -> str:
