@@ -198,12 +198,12 @@ class NewDeviceDialog(Dialog):
         # what was typed while hidden
         self.forgets_on_close = False
         self.baseline: tuple[str, list[list[str]], list[list[list[str]]]] = ("", [], [])
-        text = note_label(S.NEW_DEVICE_TEXT)
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
-        # every line of the note at the narrowest width: a small window cut it mid-line, the
-        # last sentence (the tables scroll to the right) unread (VIS7-05)
-        text.setMinimumHeight(text.heightForWidth(text.minimumWidth()))
-        self.box.addWidget(text)
+        # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
+        head = self.add_header(S.NEW_DEVICE_TEXT, S.NEW_DEVICE_MORE)
+        text = head.line
+        head.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
+        # every line of the note at the narrowest width: a small window cut it mid-line (VIS7-05)
+        text.setMinimumHeight(text.heightForWidth(text.fontMetrics().averageCharWidth() * 50))
         self.note = note_label()
         self.note.setVisible(False)
         self.box.addWidget(self.note)

@@ -30,7 +30,7 @@ from hds.gui.command_search import CommandSearch
 from hds.gui.commands import split_id
 from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
-from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_text, document_view
+from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_head, about_text, document_view
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
 from hds.gui.export_dialog import ExportDialog
@@ -866,6 +866,11 @@ class DialogCommands(EditCommands):
         return dialog
 
     def show_about(self) -> TextDialog:
-        dialog = self._dialog("about", lambda: TextDialog(S.ABOUT_TITLE, about_text(), self))
+        def make() -> TextDialog:
+            about = TextDialog(S.ABOUT_TITLE, about_text(), self)
+            about.add_about_header(about_head())  # VIS10-14: logo, name, version line
+            return about
+
+        dialog = self._dialog("about", make)
         assert isinstance(dialog, TextDialog)
         return dialog

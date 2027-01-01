@@ -56,6 +56,7 @@ from hds.gui.recent import short_folder
 from hds.gui.text_view import WINDOWS, TextView
 from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import FOCUS_RING
+from hds.gui.window_header import AboutHeader, WindowHeader
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
 
@@ -435,6 +436,16 @@ class Dialog(QDialog):
         self.box.setContentsMargins(gap, gap, gap, gap)
         self.box.setSpacing(theme.space(12))
         self.asked = False  # the questions about typed text were asked already (close_now)
+        self.header: WindowHeader | None = None
+
+    def add_header(self, line: str, more: str = "", title: str = "") -> WindowHeader:
+        """Give the window its one header (VIS10-04, decision D2), at the top: `title` (the
+        window title when empty), the sentence `line` and How this works (F1), whose tooltip
+        and description are `more` (the rest of the old intro)."""
+        self.header = WindowHeader(title or self.windowTitle(), line, more)
+        self.header.follows = not title  # the title of the window, also when it changes
+        self.box.insertWidget(0, self.header)
+        return self.header
 
     def close_now(self) -> bool:
         """Close without asking again about typed text: the caller asked (closing the
@@ -473,6 +484,8 @@ class Dialog(QDialog):
     def showEvent(self, event: QShowEvent) -> None:
         name_controls(self)  # the controls made since the last time have a name too
         fit_placeholders(self)
+        if self.header is not None:
+            self.header.last_in_tab_order()
         super().showEvent(event)
         self.fit_height()
 
@@ -482,6 +495,10 @@ class Dialog(QDialog):
         done = super().event(event)
         if event.type() == QEvent.Type.LayoutRequest and self.isVisible():
             self.fit_height()
+        elif event.type() == QEvent.Type.WindowTitleChange:
+            header = getattr(self, "header", None)  # None: the title set in `__init__`
+            if header is not None and header.follows:
+                header.set_title(self.windowTitle())
         return done
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
@@ -531,6 +548,7 @@ class TextDialog(Dialog):
         super().__init__(title, parent)
         self.text = TextView(title, text)
         self.area = self.text  # the part that scrolls
+        self.head: AboutHeader | None = None  # About only (`add_about_header`)
         self.box.addWidget(self.text, 1)
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
@@ -539,6 +557,13 @@ class TextDialog(Dialog):
         self.close_button = close
         self.text.setFocus()
         self._say_first = False
+
+    def add_about_header(self, line: str) -> AboutHeader:
+        """The head of About (VIS10-14, mock-up M4): logo, name and `line`, painted, above
+        the text field, which keeps all of it for the screen readers."""
+        self.head = AboutHeader(line)
+        self.box.insertWidget(0, self.head)
+        return self.head
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt name)
         super().changeEvent(event)
@@ -660,6 +685,14 @@ def about_text() -> str:
     import wireviz
 
     return S.ABOUT.format(version=hds.__version__, wireviz=wireviz.__version__)
+
+
+def about_head() -> str:
+    """The line under the name in the head of About (VIS10-14)."""
+    import hds
+    import wireviz
+
+    return S.ABOUT_HEAD.format(version=hds.__version__, wireviz=wireviz.__version__)
 
 
 def config_line(
