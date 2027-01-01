@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import math
 import os
 import random
 import sys
@@ -261,3 +262,30 @@ def test_joined_spans_have_the_cells_of_their_spans() -> None:
         joined = label_cells._merged(list(spans))
         assert {c for lo, hi in joined for c in label_cells._cell_range(lo, hi)} == cells
         assert all(a[1] < b[0] for a, b in zip(joined, joined[1:], strict=False))
+
+
+def _off_line_6_43_1(tries: tuple[float, ...], w: float, h: float) -> list[tuple[float, ...]]:
+    """`labels._off_line` of 6.43.1: all far places, sorted by their distance."""
+    far = [(t, 0.0, k * h / 2 * sign) for k in range(5, 25) for sign in (-1, 1) for t in tries]
+    far += [
+        (t, (w / 2 + k * h / 2) * sign, 0.0)
+        for k in range(1, 13)
+        for sign in (-1, 1)
+        for t in tries
+    ]
+    return sorted(far, key=lambda place: math.hypot(place[1], place[2]))
+
+
+def test_the_far_places_come_in_the_order_of_6_43_1() -> None:
+    """The shifts are sorted once and taken at each part of the line: the same order as the
+    sort of all places, also where a place beside the line is as far as one above it."""
+    rng = random.Random(12)
+    steps = [0.5 + k * 0.05 * sign for k in range(1, 10) for sign in (-1, 1)]
+    for _ in range(1500):
+        tries = (rng.choice([0.5, 0.25, rng.random()]), 0.5, *steps)
+        h = rng.choice([15.0, 16.5, rng.uniform(5, 30)])
+        w = rng.uniform(5, 300)
+        if rng.random() < 0.4:  # a shift beside the line as far as one above it
+            k, j = rng.randint(6, 24), rng.randint(1, 5)
+            w = 2 * (k * h / 2 - j * h / 2)
+        assert labels._off_line(tries, w, h) == _off_line_6_43_1(tries, w, h)

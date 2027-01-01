@@ -5,7 +5,6 @@ ends of a built line (R30)."""
 
 from __future__ import annotations
 
-import functools
 import itertools
 import math
 import threading
@@ -377,19 +376,15 @@ def _label_place(
     return take(box_at(next((c for c in found if c is not None), None) or fallback()))
 
 
-@functools.lru_cache(maxsize=4096)
-def _off_line(tries: tuple[float, ...], w: float, h: float) -> tuple[Place, ...]:
+def _off_line(tries: Sequence[float], w: float, h: float) -> list[Place]:
     """The places of a label of width `w` and height `h` off its line (part along the line,
-    shift right, shift down), nearest first: above or below the line, then beside it (kept for
-    the same `tries`, `w` and `h`, SPD-06)."""
-    far = [(t, 0.0, k * h / 2 * sign) for k in range(5, 25) for sign in (-1, 1) for t in tries]
-    far += [
-        (t, (w / 2 + k * h / 2) * sign, 0.0)
-        for k in range(1, 13)
-        for sign in (-1, 1)
-        for t in tries
-    ]
-    return tuple(sorted(far, key=lambda place: math.hypot(place[1], place[2])))
+    shift right, shift down), nearest first: above or below the line, then beside it. The
+    shifts are put in order once and each is then taken at every part of `tries`: the order of
+    sorting all places, as `sorted` keeps places of the same distance in their order (SPD-06)."""
+    shifts = [(0.0, k * h / 2 * sign) for k in range(5, 25) for sign in (-1, 1)]
+    shifts += [((w / 2 + k * h / 2) * sign, 0.0) for k in range(1, 13) for sign in (-1, 1)]
+    shifts.sort(key=lambda shift: math.hypot(shift[0], shift[1]))
+    return [(t, right, down) for right, down in shifts for t in tries]
 
 
 def _first(
