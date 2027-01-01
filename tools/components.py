@@ -81,6 +81,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the words that YAML reads as something else (R167): the adapter, the library and the
     # block diagram check name them from the YAML nodes of a file
     ("yaml words", ("hds.yaml_words",)),
+    # the texts of connectors and cables that Graphviz cannot draw (E2E-H-04): the rules, the
+    # export and the Workbench name them
+    ("drawn texts", ("hds.drawn_texts",)),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     # what one thread prints, kept apart (R225): the adapter, the export and the harness writer
     # keep the warnings of WireViz while other threads read or draw harnesses
@@ -127,9 +130,11 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.clipboard",
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
             "hds.types_edit",  # rename or remove a type of config/types.json through the files
-            "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
+    # a config folder saved as a team standard, and applied again: it names the types of the
+    # project that a replaced types.json drops (`hds.types_edit`, E2E-H-09)
+    ("standards", ("hds.standards",)),
     # the connection overview of a harness (roadmap R102, the second exception of rule 1): the
     # nodes and grouped lines from the view, with the item numbers and labels of the plan
     ("overview", ("hds.overview",)),
@@ -219,6 +224,11 @@ IO: dict[str, tuple[str, str]] = {
         "The text of a harness, a sidecar or a system.blocks.yaml",
         "The words written without quotes that YAML reads as something else, with line, column "
         "and fix; the text with them quoted",
+    ),
+    "hds.drawn_texts": (
+        "The connectors and cables of a WireViz dict; the dict before and after an edit",
+        "The texts with an `&`, `<` or `>` that Graphviz cannot draw, with the field and what to "
+        "type instead",
     ),
     "hds.harness_sides": (
         "The connectors, joints and wires of the view; the sidecar `plan_side` of a connector",
@@ -974,6 +984,11 @@ IO: dict[str, tuple[str, str]] = {
         "The recent and pinned files, their dates on the disk, the kept work, the examples, "
         "the config folder, library and block diagram of the folder of the selected file",
         "The home screen on the empty Harness tab: the rows that open the last work",
+    ),
+    "hds.gui.crash_copies": (
+        "The open harness, its autosave copy and the record of the file state it was made from",
+        "The copy of unsaved work (next to the file or in the settings folder); the offer of a "
+        "copy at open, which says when the file is newer",
     ),
     "hds.gui.untitled": (
         "The document of a harness without a file name",

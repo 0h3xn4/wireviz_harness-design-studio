@@ -473,15 +473,24 @@ class DialogCommands(EditCommands):
     def types_written(self) -> None:
         """The types of the project changed (`config/types.json`, maybe sidecars, the diagram):
         read the types, the open harness and the block diagram of the System tab again."""
-        self.load_parts()
-        self.inspector.rebuild()
         path = self.store.path
         if path is not None and self.store.disk_changed():
-            try:
-                self.store.reload()
-            except OPEN_ERRORS as exc:
-                self.store.accept_disk()
-                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+            # the rename wrote the sidecar: its values go into the open work, under the unsaved
+            # edits, which stay (E2E-H-03: a reload dropped them and Undo, without a word)
+            saved = self.store.is_saved
+            if self.store.follow_sidecar():
+                if not saved:
+                    self.show_message(S.TYPES_FOLLOWED_OPEN.format(name=path.name))
+            elif not saved:
+                self.check_disk()  # the .yml changed too: the person chooses
+            else:
+                try:
+                    self.store.reload()
+                except OPEN_ERRORS as exc:
+                    self.store.accept_disk(unread=True)  # Save still asks (E2E-H-11)
+                    self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+        self.load_parts()  # after the sidecar: a renamed harness kind picks its files
+        self.inspector.rebuild()
         if self.system.editor is not None:
             self.system.editor.types_changed()
         self._check_again()
@@ -795,7 +804,9 @@ class DialogCommands(EditCommands):
         HF2-15). The sidecar of the open harness: saved work is read again, unsaved work gets
         the same IDs under its unsaved steps (`DocStore.follow`), so that Ctrl+Z here takes back
         the person's own last edit and not the rename, which is undone in that window (HF3-12).
-        The block diagram is read again."""
+        The System tab takes the new IDs into its diagram and its undo steps; only when the file
+        changed in more is it read again, and then the status bar says that its undo history
+        starts again (E2E-S-09)."""
         path = self.store.path
         meta = meta_path_for(path).resolve() if path is not None else None
         mine = [c for c in changes if meta is not None and c.path.resolve() == meta]
@@ -814,8 +825,14 @@ class DialogCommands(EditCommands):
                 renames = ", ".join(S.REQS_RENAME_PAIR.format(old=o, new=n) for o, n in ids.items())
                 message = S.REQS_FOLLOWED_OPEN.format(name=path.name, renames=renames)
                 message += " " + S.REQS_UNDO_THERE
-        if any(c.path.name == BLOCKS_FILE for c in changes):
-            self.system.refresh(force=True)
+        ids = {c.old: c.new for c in changes if c.path.name == BLOCKS_FILE}
+        if ids:
+            editor = self.system.editor
+            steps = editor.undo_stack.count() if editor is not None else 0
+            if editor is None or not editor.follow_requirements(ids):
+                self.system.refresh(force=True)
+                if steps:
+                    message = f"{S.REQS_SYSTEM_UNDO_CLEARED} {message}".strip()
         if message:  # after the line of the block diagram, so that it is the one that shows
             self.show_message(message)
 

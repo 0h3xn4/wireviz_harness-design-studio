@@ -187,6 +187,15 @@ def highlight_marks(e: EditorBase, faint: Faint | None) -> ChangeMarks | None:
 HIGHLIGHT_PART, OPEN_PART, FILL_PART = 1, 2, 3
 
 
+def state_tip(e: EditorBase) -> str:
+    """The tooltip of the state: where every change goes, and what the next change does to a
+    file on disk that cannot be read (E2E-S-13)."""
+    tip = S.SYS_STATE_TIP.format(path=e.path)
+    if e.unreadable is not None:
+        tip += "\n" + S.SYS_UNREADABLE_TIP.format(error=e.unreadable)
+    return tip
+
+
 def head_parts(e: EditorBase) -> list[tuple[str, int]]:
     """The parts of the state at the right of the head, each with its rank (0: it always stays,
     else the order in which it gives way when the line is short, VIS8-01): saved, the
@@ -199,6 +208,8 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
         parts.append((S.SYS_STATE_READ_ONLY, 0))
     elif e.save_error is not None:
         parts.append((S.SYS_STATE_NOT_SAVED, 0))
+    elif e.unreadable is not None:  # not "Saved" while the file on disk is damaged (E2E-S-13)
+        parts.append((S.SYS_STATE_UNREADABLE, 0))
     else:
         parts.append((S.SYS_STATE_SAVED, 0))
     if e.highlight is not None:

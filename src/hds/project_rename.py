@@ -50,6 +50,7 @@ from pathlib import Path
 
 import yaml
 
+from hds.drc import CHECK_FIELDS
 from hds.files import atomic_write, write_files
 from hds.meta import ConnectorMeta, MetaError
 from hds.types_edit import _scalar, _value, sidecars
@@ -98,6 +99,7 @@ class Plan:
     before: dict[Path, str] = field(default_factory=dict)
     unreadable: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)  # values left as they are, one line each
+    notes: list[str] = field(default_factory=list)  # what else the change does, one line each
 
     @property
     def empty(self) -> bool:
@@ -115,6 +117,7 @@ class Plan:
             [c.text() for c in self.changes]
             + [f"{line} (not read, left as it is)" for line in self.unreadable]
             + [f"{line} (left as it is)" for line in self.kept]
+            + self.notes
         )
 
 
@@ -298,7 +301,59 @@ def plan_device(folder: Path, old: str, new: str) -> Plan:
 
     plan = _plan(folder, pick)
     _plan_naming(plan, Path(folder), old, new)
+    _stale_note(plan)
     return plan
+
+
+CHECK_KEYS = CHECK_FIELDS  # the ICD check record of a connector (only a person writes it)
+MAX_NAMED = 6  # the connectors of a note named one by one
+
+
+def checked_connectors(text: str) -> set[str]:
+    """The connectors of the sidecar text that hold an ICD check record (one of
+    `CHECK_KEYS`). Raises `yaml.YAMLError`."""
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    out: set[str] = set()
+    if not isinstance(root, yaml.MappingNode):
+        return out
+    for key, value in root.value:
+        if getattr(key, "value", None) != "connectors" or not isinstance(value, yaml.MappingNode):
+            continue
+        for ck, cv in value.value:
+            if isinstance(cv, yaml.MappingNode) and any(
+                getattr(fk, "value", None) in CHECK_KEYS for fk, _fv in cv.value
+            ):
+                out.add(str(ck.value))
+    return out
+
+
+def _stale_note(plan: Plan) -> None:
+    """E2E-S-05: `mates_device` is in the hash of the ICD check record of a connector
+    (`hds.drc.connector_hash`), so a renamed block makes the record of each of its connectors
+    stale (`connector-check-stale`, a release blocker). The plan says so and names them, as the
+    port rename does."""
+    named: list[str] = []
+    for path, text in plan.before.items():
+        try:
+            checked = checked_connectors(text)
+        except yaml.YAMLError:
+            continue
+        stem = path.name.removesuffix(SIDECAR_SUFFIX)
+        named += [
+            f"{stem} {c.connector}"
+            for c in plan.changes
+            if c.path == path and c.key == DEVICE and c.connector in checked
+        ]
+    if not named:
+        return
+    shown = ", ".join(named[:MAX_NAMED])
+    if len(named) > MAX_NAMED:
+        shown += f" and {len(named) - MAX_NAMED} more"
+    what = "1 connector has" if len(named) == 1 else f"{len(named)} connectors have"
+    plan.notes.append(
+        f"Note: {what} an ICD check record ({CHECK_KEYS[0]}) that goes stale with the new name "
+        f"({shown}): check them against the ICD again before a release (connector-check-stale)."
+    )
 
 
 def plan_harness(
