@@ -106,9 +106,9 @@ def test_a_second_export_into_the_folder_is_refused(
             taken.set()
             release.wait(30)
 
+    files = sorted(p.name for p in project.iterdir())  # before the other export holds its lock
     thread = threading.Thread(target=lambda: contextvars.Context().run(hold))
     thread.start()
-    files = sorted(p.name for p in project.iterdir())
     try:
         assert taken.wait(10)
         dialog.export(wait=True)
