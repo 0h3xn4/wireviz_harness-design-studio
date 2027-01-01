@@ -138,8 +138,6 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the connection overview of a harness (roadmap R102, the second exception of rule 1): the
     # nodes and grouped lines from the view, with the item numbers and labels of the plan
     ("overview", ("hds.overview",)),
-    # the connection overview as a PDF page per harness, with the PDF writer of the block diagram
-    ("overview pdf", ("hds.overview_pdf",)),
     # the block diagram of now against a Git revision (an .ods sheet), and the marks of those
     # changes on its drawing (roadmap R73): above the drawing
     ("plan changes", ("hds.block_changes",)),
@@ -206,6 +204,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     # the harness drawing for print (R91): WireViz's PNG and BOM rows on a sheet; it draws nothing
     ("harness sheet", ("hds.harness_pdf",)),
+    # the connection overview as a PDF page per harness, with the PDF writer of the block diagram
+    # and the title frame of the harness sheet (VIS10-21: one frame on both PDFs of a harness)
+    ("overview pdf", ("hds.overview_pdf",)),
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     # every harness of a folder exported, the current ones skipped (roadmap R88): the export above
     ("project export", ("hds.project_export",)),
@@ -299,6 +300,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_outputs.jumps": (
         "The points of the lines",
         "The jumps of crossing lines; shared tracks",
+    ),
+    "hds.block_outputs.label_cells": (
+        "The boxes taken and the runs of the lines",
+        "What a place of a line label covers or crosses; the trace of the last drawing",
     ),
     "hds.block_outputs.labels": (
         "The lines, the blocks, the link states",

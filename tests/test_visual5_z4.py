@@ -25,7 +25,7 @@ from hds.overview_pdf import (
     CLASS_COLOURS,
     MARK_MIN_MM,
     overview_drawing,
-    overview_heading,
+    overview_frame,
     page_drawing,
 )
 
@@ -39,16 +39,17 @@ def _view(name: str):  # type: ignore[no-untyped-def]
     return load_harness(FLATSAT / name, None, FLATSAT / "config")
 
 
-# ---- VIS5-09 (D2) -------------------------------------------------------------------------------
-def test_the_title_line_names_the_latest_sub_version() -> None:
-    line = overview_heading(_view("W201.yml"), DAY, None)
-    assert line.split("  ·  ")[2] == "Revision A, SV002"
+# ---- VIS5-09 (D2), in the title frame since VIS10-21 ------------------------------------------
+def test_the_title_frame_names_the_latest_sub_version() -> None:
+    cells = dict(overview_frame(_view("W201.yml"), DAY, None).cells)
+    assert cells["Revision"] == "A, 2026-12-15" and cells["Sub-Version"].startswith("SV002")
 
 
-def test_an_empty_change_register_leaves_the_title_line_as_it_was() -> None:
+def test_an_empty_change_register_leaves_the_title_frame_as_it_was() -> None:
     view = _view("W202.yml")
     assert view.meta.latest_change is None
-    assert overview_heading(view, DAY, None).split("  ·  ")[2] == "Revision A"
+    cells = dict(overview_frame(view, DAY, None).cells)
+    assert "Sub-Version" not in cells and cells["Revision"].startswith("A")
 
 
 # ---- VIS5-15 (D5): the legend -------------------------------------------------------------------
@@ -100,7 +101,7 @@ def _marks(d) -> list[tuple[Rect, Text]]:  # type: ignore[no-untyped-def]
 def test_the_class_marks_are_at_least_2_mm_high_on_a4() -> None:
     """W101 on A4 printed the mark letters at 1.6 mm (cap height): now at least 2 mm."""
     ov = overview(_view("W101.yml"))
-    d, scale = page_drawing(ov, "A4", overview_heading(_view("W101.yml"), DAY, None))
+    d, scale = page_drawing(ov, "A4", overview_frame(_view("W101.yml"), DAY, None))
     marks = _marks(d)
     assert marks
     left, top, right, bottom = _font(100.0).getbbox("P", anchor="ls")

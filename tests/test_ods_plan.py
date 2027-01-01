@@ -285,8 +285,10 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
     layouts = re.findall(r"<style:page-layout-properties [^>]*/>", styles)
     portrait = 'fo:page-width="210mm" fo:page-height="297mm" style:print-orientation="portrait"'
     landscape = 'fo:page-width="297mm" fo:page-height="210mm" style:print-orientation="landscape"'
+    # the harness sheet on A3 landscape (VIS10-20: on A4 it printed at about 5 pt)
+    a3 = 'fo:page-width="420mm" fo:page-height="297mm" style:print-orientation="landscape"'
     assert layouts and all(
-        (landscape in x or portrait in x)
+        (landscape in x or portrait in x or a3 in x)
         and re.search(r'style:scale-to="\d+%"', x)
         and "scale-to-pages" not in x
         for x in layouts
@@ -312,6 +314,8 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
     )
     upright = {n for n, ta in tables if portrait in props[pages[masters[ta]]]}
     assert upright == {"Cover", "Notes", "CON_OBC (EXAMPLE)-J5"}
+    large = {n for n, ta in tables if a3 in props[pages[masters[ta]]]}
+    assert large == {bench.name}
     assert content.count("<table:table-header-rows>") == 12  # the work sheets and the harness
     assert 'table:print-ranges="Production.A1:Production.P' in content
 

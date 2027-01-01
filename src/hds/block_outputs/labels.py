@@ -5,10 +5,11 @@ ends of a built line (R30)."""
 
 from __future__ import annotations
 
+import itertools
 import math
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from hds.block_outputs.base import (
     ICON_LEFT,
@@ -31,7 +32,14 @@ from hds.block_outputs.base import (
     stop_point,
     text_width,
 )
-from hds.block_outputs.jumps import _crossing, _segment_cells
+from hds.block_outputs.label_cells import (
+    _CELL,
+    _Edges,
+    _Follower,
+    _Index,
+    _Spot,
+    _Trace,
+)
 from hds.blocks import Box, Diagram, Interface
 from hds.vocabulary import SHIPPED, Types
 
@@ -151,165 +159,6 @@ PARALLEL_SIN = 0.02  # runs at a smaller angle than this (its sine, about 1 degr
 Place = tuple[float, float, float]  # of a label: part along its line, shift right, shift down
 
 
-_CELL = 32.0  # the side of a cell of `_Index` (about two label heights)
-
-_Run = tuple[Point, Point]
-_Edges = tuple[float, float, float, float]  # of a box: left, top, right (x + width), bottom
-_Cell = tuple[int, int]
-
-
-def _cell_range(lo: float, hi: float) -> range:
-    return range(math.floor(lo / _CELL), math.floor(hi / _CELL) + 1)
-
-
-class _Index:
-    """What a label keeps off, by the cells of a square grid: the boxes of `taken` (in their
-    order; boxes added to `taken` later are added at the next `sync`) and the runs of the lines
-    (each with the number of its line, in the cells it passes through, `_segment_cells`). A test
-    of a place of `_label_place` looks only at the boxes and runs in the cells that the place
-    touches: every box and run that touches the place is there, so it decides exactly as a test
-    of every box and run does, and it sums the boxes it covers in the order of `taken`. While
-    `reading`, the cells looked at are noted in `box_reads` and `run_reads` (what a place of a
-    label depends on, `_placed`) (LAG-01)."""
-
-    def __init__(self, taken: list[Box], lines: Sequence[Sequence[Point]]) -> None:
-        self.taken = taken
-        self.edges: list[_Edges] = []  # of each box of `taken`
-        self.cells: dict[_Cell, list[int]] = {}
-        self.runs: list[tuple[int, Point, Point]] = [
-            (n, r, s) for n, pts in enumerate(lines) for r, s in zip(pts, pts[1:], strict=False)
-        ]
-        self.run_cells: dict[_Cell, list[int]] = {}
-        for k, (_, r, s) in enumerate(self.runs):
-            if not k % 64:
-                stop_point()  # (a drawing in the Workbench worker that a newer change replaced)
-            for cell in _segment_cells(r, s, _CELL):
-                self.run_cells.setdefault(cell, []).append(k)
-        self.reading = False
-        self.box_reads: set[_Cell] = set()
-        self.run_reads: set[_Cell] = set()
-        self.sync()
-
-    def sync(self) -> None:
-        edges, cells = self.edges, self.cells
-        for k in range(len(edges), len(self.taken)):
-            if not k % 1024:
-                stop_point()
-            b = self.taken[k]
-            e = (b.x, b.y, b.x + b.width, b.y + b.height)
-            edges.append(e)
-            for cx in _cell_range(e[0], e[2]):
-                for cy in _cell_range(e[1], e[3]):
-                    cells.setdefault((cx, cy), []).append(k)
-
-    def free(self, e: _Edges, lo: int, hi: int) -> bool:
-        """No box number `lo` to `hi` - 1 of `taken` overlaps the box `e` (`_overlaps`)."""
-        x0, y0, x1, y1 = e
-        floor, size = math.floor, _CELL
-        cols = range(floor(x0 / size), floor(x1 / size) + 1)
-        rows = range(floor(y0 / size), floor(y1 / size) + 1)
-        if self.reading:
-            reads = self.box_reads
-            for cx in cols:
-                for cy in rows:
-                    reads.add((cx, cy))
-        get, edges = self.cells.get, self.edges
-        for cx in cols:
-            for cy in rows:
-                for k in get((cx, cy), ()):
-                    if lo <= k < hi:
-                        bx0, by0, bx1, by1 = edges[k]
-                        if x0 < bx1 and bx0 < x1 and y0 < by1 and by0 < y1:
-                            return False
-        return True
-
-    def covered(self, e: _Edges, blocks: int, count: int) -> tuple[float, float]:
-        """The area that the box `e` has in common (`_covered`) with the first `blocks` boxes of
-        `taken`, and with the boxes from there to number `count` - 1, each added in the order of
-        `taken`: a box that does not touch `e` adds nothing, so each sum is the same number as
-        the sum over all of those boxes."""
-        x0, y0, x1, y1 = e
-        floor, size = math.floor, _CELL
-        cols = range(floor(x0 / size), floor(x1 / size) + 1)
-        rows = range(floor(y0 / size), floor(y1 / size) + 1)
-        get, edges, reading, reads = self.cells.get, self.edges, self.reading, self.box_reads
-        found: set[int] = set()
-        for cx in cols:
-            for cy in rows:
-                if reading:
-                    reads.add((cx, cy))
-                found.update(get((cx, cy), ()))
-        on_blocks: float = 0  # as sum(): an int 0, then the areas
-        on_labels: float = 0
-        for k in sorted(found):
-            if k >= count:
-                continue
-            bx0, by0, bx1, by1 = edges[k]
-            if bx1 <= x0 or bx0 >= x1 or by1 <= y0 or by0 >= y1:
-                continue  # apart: adds nothing
-            w = min(x1, bx1) - max(x0, bx0)
-            h = min(y1, by1) - max(y0, by0)
-            if w > 0.0 and h > 0.0:
-                if k < blocks:
-                    on_blocks += w * h
-                else:
-                    on_labels += w * h
-        return on_blocks, on_labels
-
-    def runs_near(self, e: _Edges, own: int) -> list[_Run]:
-        """The runs of the lines other than line `own` in the cells of the box `e`, in order."""
-        found: set[int] = set()
-        for cell in self._box_cells_of_runs(e):
-            found.update(self.run_cells.get(cell, ()))
-        runs = self.runs
-        return [(runs[k][1], runs[k][2]) for k in sorted(found) if runs[k][0] != own]
-
-    def _box_cells_of_runs(self, e: _Edges) -> list[_Cell]:
-        out = [(cx, cy) for cx in _cell_range(e[0], e[2]) for cy in _cell_range(e[1], e[3])]
-        if self.reading:
-            self.run_reads.update(out)
-        return out
-
-    def crossed(self, a: Point, b: Point, own: int) -> bool:
-        """True when a run of a line other than line `own` crosses the way from `a` to `b`
-        (`_crossing`)."""
-        cells, runs = self.run_cells, self.runs
-        way = _segment_cells(a, b, _CELL)
-        if self.reading:
-            self.run_reads.update(way)
-        for cell in way:
-            for k in cells.get(cell, ()):
-                n, r, s = runs[k]
-                if n != own and _crossing(a, b, r, s) is not None:
-                    return True
-        return False
-
-    def read(self) -> None:
-        """Note the cells looked at from now on (`box_reads`, `run_reads`)."""
-        self.reading = True
-        self.box_reads, self.run_reads = set(), set()
-
-    def held(
-        self, box_cells: Collection[_Cell], run_cells: Collection[_Cell], own: int, blocks: int
-    ) -> tuple[object, ...]:
-        """What the cells hold for a label of line `own`: the edges of the boxes of `taken` in
-        `box_cells` in their order, each with whether it is a block, and the runs in
-        `run_cells` in their order, each with whether it is of line `own`. A place worked out
-        from cells that held the same is the same place (`_placed`)."""
-        cells, edges, runs = self.cells, self.edges, self.runs
-        count = len(edges)
-        boxes: set[int] = set()
-        for cell in box_cells:
-            boxes.update(cells.get(cell, ()))
-        found: set[int] = set()
-        for cell in run_cells:
-            found.update(self.run_cells.get(cell, ()))
-        return (
-            tuple((edges[k], k < blocks) for k in sorted(boxes) if k < count),
-            tuple((runs[k][1], runs[k][2], runs[k][0] == own) for k in sorted(found)),
-        )
-
-
 def _label_place(
     points: Sequence[tuple[float, float]],
     where: float,
@@ -378,22 +227,58 @@ def _label_place(
         taken.append(Box(e[0], e[1], w, h))
         return e[0] + w / 2, e[1] + h / 2
 
-    def cover(place: tuple[float, float, float]) -> float:
-        on_blocks, on_labels = covered(box_at(place), blocks, count)
-        return BLOCK_COVER * on_blocks + on_labels + (1.0 if place[2] else 0.0)
+    far_places: list[Place] = []  # made only when a label does not fit near its line
+    far_edges: list[_Edges] = []  # their boxes
 
-    far_places: list[Place] = []
-
-    def far() -> list[Place]:  # made only when a label does not fit near its line
+    def far() -> list[Place]:
         if not far_places:
-            far_places.extend(
-                p for p in _off_line(tries, w, h) if ceiling is None or box_at(p)[1] >= ceiling
-            )
+            half_w, half_h = w / 2, h / 2
+            for p in _off_line(tries, w, h):
+                x, y = anchor(p[0])
+                left, top = x + p[1] - half_w, y + p[2] - half_h  # (as `box_at`)
+                if ceiling is None or top >= ceiling:
+                    far_places.append(p)
+                    far_edges.append((left, top, left + w, top + h))
         return far_places
 
-    def roomy(e: _Edges) -> bool:
+    def room(e: _Edges) -> _Edges:
+        """The box `e` with `AIR` around it."""
         left, top = e[0] - AIR, e[1] - AIR
-        return free((left, top, left + (w + 2 * AIR), top + (h + 2 * AIR)), 0, blocks)
+        return left, top, left + (w + 2 * AIR), top + (h + 2 * AIR)
+
+    def roomy(e: _Edges) -> bool:
+        return free(room(e), 0, blocks)
+
+    far_rooms: list[_Edges] = []  # the boxes of the far places with `AIR` around them
+    far_roomy: list[bool] = []  # whether each covers no block (`roomy`)
+
+    def roomy_far() -> list[bool]:
+        """`roomy` of each far place, tested together (`_Index.free_all`, SPD-06); the cells
+        looked at are noted by the caller (`_Index.note`)."""
+        if not far_rooms:
+            far()
+            wide, high = w + 2 * AIR, h + 2 * AIR
+            far_rooms.extend(
+                (e[0] - AIR, e[1] - AIR, (e[0] - AIR) + wide, (e[1] - AIR) + high)
+                for e in far_edges
+            )
+            far_roomy.extend(index.free_all(far_rooms, 0, blocks))
+        return far_roomy
+
+    def far_choice() -> Place | None:
+        """The first far place that is `roomy`, covers no label and has no other line between
+        it and its line (the cells of the places tried up to it are noted)."""
+        ok = roomy_far()
+        tried, found = len(ok), None
+        quiet, cells_of = index.free_here, index.cells_of
+        for k in itertools.compress(range(len(ok)), ok):
+            e = far_edges[k]
+            # (the cells of `e` are among the cells of its box with air around it, noted below)
+            if quiet(e, cells_of(e), blocks, count) and plain(far_places[k], e):
+                tried, found = k + 1, far_places[k]
+                break
+        index.note(far_rooms[:tried])
+        return found
 
     def plain(place: tuple[float, float, float], e: _Edges) -> bool:
         """No other line runs between the label and its own line."""
@@ -438,7 +323,12 @@ def _label_place(
 
     def fallback() -> Place:  # worked out once
         if not least_covered:
-            least_covered.append(min(places, key=cover))
+            areas = index.covers([box_at(p) for p in places], blocks, count)
+            scores = [
+                BLOCK_COVER * on_blocks + on_labels + (1.0 if place[2] else 0.0)
+                for place, (on_blocks, on_labels) in zip(places, areas, strict=True)
+            ]
+            least_covered.append(places[min(range(len(places)), key=scores.__getitem__)])
         return least_covered[0]
 
     def clear_fallback() -> Place | None:
@@ -475,30 +365,26 @@ def _label_place(
 
     choices: tuple[Callable[[], Place | None], ...] = (
         bundle_choice,
-        lambda: _first(
-            far(), box_at, lambda p, b: roomy(b) and free(b, blocks, count) and plain(p, b)
-        ),
+        far_choice,
         lambda: _first(places, box_at, lambda p, b: free(b, 0, count)),
         clear_fallback,
-        lambda: min(
-            (p for p in far() if roomy(box_at(p))), key=lambda p: labels(box_at(p)), default=None
+        lambda: min(  # (after `far_choice` tried and noted every far place)
+            itertools.compress(far(), roomy_far()), key=lambda p: labels(box_at(p)), default=None
         ),
     )
     found = (c() for c in choices)
     return take(box_at(next((c for c in found if c is not None), None) or fallback()))
 
 
-def _off_line(tries: Sequence[float], w: float, h: float) -> list[tuple[float, float, float]]:
+def _off_line(tries: Sequence[float], w: float, h: float) -> list[Place]:
     """The places of a label of width `w` and height `h` off its line (part along the line,
-    shift right, shift down), nearest first: above or below the line, then beside it."""
-    far = [(t, 0.0, k * h / 2 * sign) for k in range(5, 25) for sign in (-1, 1) for t in tries]
-    far += [
-        (t, (w / 2 + k * h / 2) * sign, 0.0)
-        for k in range(1, 13)
-        for sign in (-1, 1)
-        for t in tries
-    ]
-    return sorted(far, key=lambda place: math.hypot(place[1], place[2]))
+    shift right, shift down), nearest first: above or below the line, then beside it. The
+    shifts are put in order once and each is then taken at every part of `tries`: the order of
+    sorting all places, as `sorted` keeps places of the same distance in their order (SPD-06)."""
+    shifts = [(0.0, k * h / 2 * sign) for k in range(5, 25) for sign in (-1, 1)]
+    shifts += [((w / 2 + k * h / 2) * sign, 0.0) for k in range(1, 13) for sign in (-1, 1)]
+    shifts.sort(key=lambda shift: math.hypot(shift[0], shift[1]))
+    return [(t, right, down) for right, down in shifts for t in tries]
 
 
 def _first(
@@ -561,12 +447,16 @@ def _label_shapes(
 LEADER_WIDTH = 0.8  # the thin line from a label put off a short line to that line (VIS7-11)
 
 _PLACED_KEEP = 8  # the label places of this many drawings are kept (`_placed`)
-_PLACED: OrderedDict[tuple[object, ...], tuple[tuple[Point, ...], tuple[Box, ...]]] = OrderedDict()
 _PLACED_LOCK = threading.Lock()
 _SPOTS_KEEP = 50000  # the places of this many labels are kept (`_placed`)
 _SPOTS_EACH = 2  # the places kept for one label (its line, width and text)
-_Spot = tuple[tuple[_Cell, ...], tuple[_Cell, ...], tuple[object, ...], Point, Box]
 _SPOTS: OrderedDict[tuple[object, ...], list[_Spot]] = OrderedDict()
+
+
+_PLACED: OrderedDict[
+    tuple[object, ...], tuple[tuple[Point, ...], tuple[Box, ...], _Trace | None]
+] = OrderedDict()
+_LAST: list[_Trace | None] = [None]  # the trace of the last drawing (`_placed`)
 
 
 def _placed(
@@ -604,45 +494,69 @@ def _placed(
         hit = _PLACED.get(key)
         if hit is not None:
             _PLACED.move_to_end(key)
+            _LAST[0] = hit[2]
+        last = _LAST[0]
     if hit is not None:
         taken.extend(hit[1])
         return hit[0]
     first = len(taken)
     index = _Index(taken, [line[1] for line in lines])
+    index.sync()
+    follow = _Follower(last, index, blocks, key[1], taken)  # (SPD-06)
     places = []
+    labels: list[tuple[object, ...]] = []
+    used: list[_Spot] = []
     for n, ((_, pts, where), text) in enumerate(zip(lines, texts, strict=True)):
         stop_point()  # a drawing in the Workbench worker that a newer change replaced
         wide = text_width(text, SMALL_SIZE)
         label = (key[0][n][0], where, wide, least, ceiling, square)
+        labels.append(label)
         index.sync()
         with _PLACED_LOCK:
             spots = list(_SPOTS.get(label, ()))
             if spots:
                 _SPOTS.move_to_end(label)
-        known = next(
-            (s for s in spots if index.held(s[0], s[1], n, blocks) == s[2]),
-            None,
-        )
+        known, skip = follow.choose(n, label, spots, index, blocks)
+        if known is None:
+            known = next(
+                (s for s in spots if s is not skip and index.holds(s, n, blocks)),
+                None,
+            )
         if known is not None:
             taken.append(known[4])
             places.append(known[3])
+            used.append(known)
             continue
         index.read()
         place = _label_place(
             pts, where, wide, taken, least, blocks, ceiling, bundles=square, index=index, own=n
         )
         index.reading = False
-        box_cells, run_cells = tuple(index.box_reads), tuple(index.run_reads)
-        spot = (box_cells, run_cells, index.held(box_cells, run_cells, n, blocks), place, taken[-1])
+        box_cells, run_cells = frozenset(index.box_reads), frozenset(index.run_reads)
+        now = index.held(box_cells, run_cells, n, blocks)
+        assert now is not None  # (None only with a `known` to compare with)
+        spot = (box_cells, run_cells, now, place, taken[-1])
         places.append(place)
+        used.append(spot)
         with _PLACED_LOCK:
             _SPOTS[label] = [spot, *spots][:_SPOTS_EACH]
             _SPOTS.move_to_end(label)
             while len(_SPOTS) > _SPOTS_KEEP:
                 _SPOTS.popitem(last=False)
-    found = (tuple(places), tuple(taken[first:]))
+    boxes = tuple(taken[first:])
+    trace = _Trace(
+        blocks,
+        key[1],
+        boxes,
+        tuple(index.run_points),
+        tuple(index.line_runs),
+        tuple(labels),
+        tuple(used),
+    )
+    found = (tuple(places), boxes, trace)
     with _PLACED_LOCK:
         _PLACED[key] = found
+        _LAST[0] = trace
         while len(_PLACED) > _PLACED_KEEP:
             _PLACED.popitem(last=False)
     return found[0]

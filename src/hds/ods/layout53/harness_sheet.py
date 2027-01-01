@@ -41,6 +41,9 @@ from hds.ods.layout53.base import (
     GREY,
     HARNESS_HEAD,
     HARNESS_HEADING,
+    HARNESS_HEIGHT_MM,
+    HARNESS_PAPER,
+    HARNESS_WIDTH_MM,
     HEAD,
     HEAD_WRAP,
     LEAD_FAR,
@@ -240,12 +243,12 @@ class _HarnessSheet(_HarnessFrame):
         self.wrap_cells()
         self.fit_columns(widths)
         cells = g.rows()
-        scale = print_scale(widths[COL_H : self.last_col + 1])
+        scale = print_scale(widths[COL_H : self.last_col + 1], HARNESS_WIDTH_MM)
         sheet = Sheet(
             self.name,
             cells,
             widths=tuple(widths),
-            page=Page("A4", True, scale, f"{view.name}{DOT}{self.name}"),
+            page=Page(HARNESS_PAPER, True, scale, f"{view.name}{DOT}{self.name}"),
             print_range=f"H6:{_addr(last, self.last_col)}",
             conditions=tuple(conditions),
             repeat_rows=HARNESS_HEADING,
@@ -258,7 +261,8 @@ class _HarnessSheet(_HarnessFrame):
         self, cells: Sequence[Sequence[Cell | None]], widths: Sequence[float], scale: int
     ) -> tuple[int, ...]:
         """The page breaks of the sheet: before a connector block that does not fit."""
-        return page_breaks(row_heights(cells, widths), HARNESS_HEADING, self.blocks, scale)
+        heights = row_heights(cells, widths)
+        return page_breaks(heights, HARNESS_HEADING, self.blocks, scale, HARNESS_HEIGHT_MM)
 
     def block(self, row: int, c: ConnectorView, rows: list[_Row], first: bool) -> int:
         """One near connector: its heading rows, then one row per pin; the next free row."""
