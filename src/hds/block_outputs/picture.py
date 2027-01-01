@@ -131,6 +131,12 @@ def _line_style(
     return c or colour, w or width, d
 
 
+def _solid(diagram: Diagram, boxes: Mapping[str, Box]) -> list[Box]:
+    """The boxes of the drawn blocks (a folded subsystem is one), not the frames: what a line
+    jump keeps off (VAL3-02)."""
+    return [boxes[b.name] for b in diagram.blocks if b.name in boxes]
+
+
 def _line_shapes(
     lines: Lines,
     status: Mapping[str, LinkStatus],
@@ -241,8 +247,9 @@ def drawing(
     frames, heads = _frame_shapes(diagram, boxes, dx, dy, subsystem is not None, boundary)
     shapes += frames
     shapes += _frame_marks(frames, marked)
-    solid = [boxes[b.name] for b in diagram.blocks if b.name in boxes]  # not the frames
-    shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types, marked, solid)
+    shapes += _line_shapes(
+        lines, status or {}, dx, dy, diagram.types, marked, _solid(diagram, boxes)
+    )
     shapes += heads
     shapes += _block_shapes(diagram, boxes, dx, dy, partners, folds)
     shapes += _block_marks(diagram, boxes, dx, dy, marked)

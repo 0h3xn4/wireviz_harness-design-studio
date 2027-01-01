@@ -224,7 +224,10 @@ def test_copy_and_paste_give_new_names_and_ids() -> None:
     new = out.interfaces[-1]
     assert (new.id, new.from_block, new.to_block) == ("IF-3", "OBC 2", "PCDU 2")
     assert out.block("OBC 2").box == Box(70, 90, 150, 60)  # type: ignore[union-attr]
-    assert out.check() == d.check()  # nothing broken
+    # nothing broken; the copy at 30, 30 overlaps its original, which is a warning (VAL3-03)
+    touch = [p for p in out.check() if p.code == "blocks-touch"]
+    assert [p.target for p in touch] == ["OBC / OBC 2", "PCDU / PCDU 2"]
+    assert [p for p in out.check() if p.code != "blocks-touch"] == d.check()
     with pytest.raises(BlocksError):
         d.paste(part, into="Nowhere")
 
