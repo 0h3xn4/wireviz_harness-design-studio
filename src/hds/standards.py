@@ -60,7 +60,8 @@ from hds.config import (
 from hds.file_names import device_name_message, windows_device
 from hds.files import atomic_write_bytes
 from hds.newer_files import is_newer, newer, version_numbers
-from hds.vocabulary import TYPES_FILE, TypesError, check_name
+from hds.types_edit import dropped_names
+from hds.vocabulary import TYPES_FILE, TypesError, check_name, load_types
 
 STANDARD_FILE = "standard.json"
 FORMAT = 1
@@ -379,8 +380,11 @@ def apply_plan(
     *,
     replace: bool = False,
     today: datetime.date | None = None,
+    project: Path | None = None,
 ) -> Plan:
-    """What applying the standard `name` to the config folder writes (see the module)."""
+    """What applying the standard `name` to the config folder writes (see the module).
+    `project`: the project folder whose sidecars and block diagram use the names of
+    `types.json` (default: the folder that holds the config folder)."""
     std = find(standards_dir, name)
     _check(std.folder, f"The standard {name}")
     top = Path(config_dir)
@@ -414,6 +418,9 @@ def apply_plan(
             plan.kept.append(key)
             took[key] = before["files"].get(key, "") if before else ""
             plan.lines.append(f"{key}: kept ({why}; replace to take the standard's)")
+        if key == TYPES_FILE:
+            folder = Path(project) if project is not None else top.parent
+            plan.lines += _dropped_lines(folder, top, std.folder, replaced=replace)
     note = _missing_library_note(std.folder, top, plan)
     for rel in _unknown_files(std.folder):  # not taken: said, not skipped silently (UPG-10)
         plan.lines.append(
@@ -446,6 +453,37 @@ def apply_plan(
     if note:
         plan.lines.append(note)
     return plan
+
+
+MAX_DROPPED = 6  # the names of one kind named one by one in the line of a replaced types.json
+
+
+def _dropped_lines(folder: Path, top: Path, source: Path, *, replaced: bool) -> list[str]:
+    """The names that the project uses and that the `types.json` of the standard does not
+    have, one line per kind of name (E2E-H-09: "Replace the files that differ too" replaced the
+    file without a word, and Check then found unknown terminations and kinds): said before the
+    replace (`replaced` False, the file is kept for now) and when it is replaced."""
+    try:
+        gone = dropped_names(folder, load_types(top), load_types(source))
+    except (OSError, TypesError, ValueError):
+        return []
+    effect = (
+        "now unknown to Check (rename them in Design > Types, or put the entries back)"
+        if replaced
+        else "replacing the file makes them unknown to Check (rename them first in Design > Types)"
+    )
+    by_kind: dict[str, list[str]] = {}
+    for what, name, where in gone:
+        by_kind.setdefault(what, []).append(f"{name} ({where})")
+    lines = []
+    for what, names in by_kind.items():
+        shown = ", ".join(names[:MAX_DROPPED])
+        if len(names) > MAX_DROPPED:
+            shown += f" and {len(names) - MAX_DROPPED} more"
+        lines.append(
+            f"{TYPES_FILE}: the standard's file has no {what} {shown}, still used; {effect}"
+        )
+    return lines
 
 
 def _missing_library_note(source: Path, top: Path, plan: Plan) -> str:

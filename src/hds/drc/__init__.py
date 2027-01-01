@@ -22,7 +22,7 @@ from hds.adapter import HarnessView
 from hds.config import RULE_IDS, config_record, release_blocker_problems
 from hds.provenance import stamp
 
-from .build_rules import BUILD_RULES, connector_hash
+from .build_rules import BUILD_RULES, CHECK_FIELDS, connector_hash
 from .context import Ctx, E, Q, Rule, name_direction, signal_relation
 from .diagram_rules import (
     DIAGRAM_RULES,
@@ -255,6 +255,7 @@ __all__ = [
     "TieProblem",
     "box_message",
     "box_uses",
+    "CHECK_FIELDS",
     "connector_hash",
     "changed_side",
     "difference_items",

@@ -180,5 +180,6 @@ def test_blocks_verify_on_the_command_line(
     empty = project.parent / "empty"
     empty.mkdir()
     (empty / FILE_NAME).write_text(PLAN, "utf-8")
-    assert main(["blocks", "verify", str(empty)]) == 1
-    assert "no .yml file" in capsys.readouterr().err
+    # E2E-S-11: the planning phase, no harness yet, is not an error: each link is open, code 0
+    assert main(["blocks", "verify", str(empty)]) == 0
+    assert "6 planned interfaces, 0 harnesses; 0 done and 8 open" in capsys.readouterr().out

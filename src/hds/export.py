@@ -292,6 +292,7 @@ def render_files(
 
     from hds import dot_limit
     from hds.adapter import HarnessError, RenderStopped, check_expanded_size, tool_format_error
+    from hds.drawn_texts import explain
     from hds.meta import load_yaml, yaml_error
     from wireviz import wireviz
 
@@ -339,6 +340,8 @@ def render_files(
         if isinstance(exc, OSError) and is_disk_error(exc):
             raise  # the folder takes no file: no fault of the harness (CHK-B09)
         reason = str(exc) or type(exc).__name__  # MemoryError has no text (AUD-65)
+        # a text that Graphviz reads as markup is named in plain words (E2E-H-04)
+        reason = explain(data) or reason
         raise HarnessError(f"WireViz cannot render {yml.name}: {reason}") from exc
     finally:
         out.buffers.pop(threading.get_ident(), None)

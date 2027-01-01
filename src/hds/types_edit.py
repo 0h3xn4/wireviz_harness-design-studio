@@ -5,9 +5,10 @@ pigtail colour code of a project, and carry the change through every file that u
 
 The names live in `config/types.json` (`hds.vocabulary`); the files use them: the block diagram
 `system.blocks.yaml` (block `type`, `models`, interface `type`), the sidecars of the harnesses
-(`harness.kind`, the `termination` of each pin, the `pigtail` of each connector, R94) and the
+(`harness.kind`, the `termination` of each pin, the `pigtail` of each connector, R94), the
 kind folders of the config
-(`config/kinds/<KIND>/`). A rename changes
+(`config/kinds/<KIND>/`) and the `references` of `config/workmanship.json` (a pin termination is
+a process there, E2E-H-08). A rename changes
 all of them in one go, so that nothing is left behind with the old name:
 
 - `plan_rename(folder, config_dir, section, old, new)`: `old` becomes `new` everywhere. When
@@ -278,6 +279,114 @@ def uses(folder: Path, config_dir: Path | None, section: str, key: str) -> list[
     return out
 
 
+#: what a name of each section is, in words (`dropped_names`)
+SECTION_WORDS = {
+    "block_types": "block type",
+    "models": "model",
+    "interface_types": "interface type",
+    "harness_kinds": "harness kind",
+    "terminations": "termination",
+    "colour_codes": "pigtail colour code",
+}
+
+
+def _known(types: Types, section: str) -> set[str]:
+    if section == "harness_kinds":
+        return set(types.kind_keys())  # the models are harness kinds too
+    if section == "models":
+        return set(types.model_keys())
+    if section == "block_types":
+        return {x.key for x in types.block_types}
+    if section == "interface_types":
+        return {x.key for x in types.interface_types}
+    if section == "terminations":
+        return set(types.termination_keys())
+    return set(types.colour_code_keys())
+
+
+def _count_text(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def used_names(folder: Path, types: Types) -> dict[tuple[str, str], str]:
+    """Each name of `config/types.json` that the project folder uses, (section, name) -> where,
+    in words (`4 blocks`, `114 pins in 3 sidecars`). The harness kinds of the sidecars are under
+    `harness_kinds`, the models of the blocks under `models`. A file that cannot be read is left
+    out."""
+    counts: dict[tuple[str, str], list[int]] = {}
+
+    def add(section: str, name: str, n: int = 1, files: int = 0) -> None:
+        got = counts.setdefault((section, name), [0, 0])
+        got[0] += n
+        got[1] += files
+
+    try:
+        d = _diagram(Path(folder), types)
+    except (OSError, ValueError):
+        d = None
+    if d is not None:
+        for b in d.blocks:
+            add("block_types", b.type)
+            for m in b.models:
+                add("models", m)
+        for i in d.interfaces:
+            add("interface_types", i.type)
+    for p in sidecars(Path(folder)):
+        try:
+            text = p.read_text(encoding="utf-8")
+            node = _kind_node(text)
+            kind = _value_text(text, node) if node is not None else ""
+            terms = sidecar_terminations(text)
+            tails = sidecar_pigtails(text)
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            continue
+        if kind:
+            add("harness_kinds", kind)
+        for name in dict.fromkeys(t for _c, _p, t in terms):
+            add("terminations", name, sum(t == name for _c, _p, t in terms), 1)
+        for name in dict.fromkeys(k for _c, k in tails):
+            add("colour_codes", name, sum(k == name for _c, k in tails), 1)
+    words = {
+        "block_types": "block",
+        "models": "block",
+        "interface_types": "interface",
+        "terminations": "pin",
+        "colour_codes": "connector",
+    }
+    out: dict[tuple[str, str], str] = {}
+    for (section, name), (n, files) in counts.items():
+        if section == "harness_kinds":
+            out[(section, name)] = _count_text(n, "sidecar")  # harness.kind, one per sidecar
+        elif files:
+            out[(section, name)] = (
+                f"{_count_text(n, words[section])} in {_count_text(files, 'sidecar')}"
+            )
+        else:
+            out[(section, name)] = _count_text(n, words[section])
+    return out
+
+
+def dropped_names(folder: Path, before: Types, after: Types) -> list[tuple[str, str, str]]:
+    """The names that the project folder uses, that `before` (the types of now) knows and
+    `after` (the types of a file that would replace `config/types.json`, such as the one of a
+    team standard) does not: (section word, name, where) each, in the order of `SECTIONS`
+    (E2E-H-09: a standard replaced the file without a word, and Check then found unknown
+    terminations and kinds)."""
+    used = used_names(folder, before)
+    out = []
+    for section in SECTIONS:
+        was, now = _known(before, section), _known(after, section)
+        for (s, name), where in used.items():
+            if s == section and name in was and name not in now:
+                out.append((SECTION_WORDS[section], name, where))
+    return out
+
+
+def _value_text(text: str, node: yaml.ScalarNode) -> str:
+    value = yaml.safe_load(_value(text, node))
+    return "" if value is None else str(value)
+
+
 def _kind_of(path: Path) -> str | None:
     try:
         return sidecar_kind(path)
@@ -454,6 +563,7 @@ def _carry(
                 plan.writes[p] = retext
                 pins = "pin" if n == 1 else "pins"
                 plan.lines.append(f"{p.name}: termination {old} -> {new} ({n} {pins})")
+        _carry_workmanship(plan, config_dir, old, new)
         return
     if section == "colour_codes":
         for p in sidecars(folder):
@@ -482,6 +592,74 @@ def _carry(
                 )
             plan.moves.append((src, dst))
             plan.lines.append(f"config/{KINDS_DIR}/{old}/ -> config/{KINDS_DIR}/{new}/")
+
+
+WORKMANSHIP_FILE = "workmanship.json"  # its `references` are keyed by process (R97)
+REFERENCES, SOURCES = "references", "_sources"
+
+
+def workmanship_files(config_dir: Path | None) -> list[Path]:
+    """The `workmanship.json` of the config folder and of each of its kind folders."""
+    if config_dir is None:
+        return []
+    top = Path(config_dir)
+    found = [top / WORKMANSHIP_FILE]
+    kinds = top / KINDS_DIR
+    if kinds.is_dir():
+        found += sorted(p / WORKMANSHIP_FILE for p in kinds.iterdir() if p.is_dir())
+    return [p for p in found if p.is_file()]
+
+
+def rereference_text(text: str, old: str, new: str) -> tuple[str | None, str]:
+    """The text of a `workmanship.json` with the reference of the process `old` under `new`
+    (E2E-H-08: a renamed termination lost its reference, and the Workmanship sheet of the plan
+    showed `to fill in`), and what happened in words. The key keeps its place; its source
+    (`_sources.references.<old>`) follows. When the file has a reference of `new` already (a
+    merge), that one stays and the one of `old` goes. (None, "") when the file has no
+    reference of `old`. Raises `ValueError` for a file that is not a JSON object."""
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("the file holds no JSON object")
+    refs = data.get(REFERENCES)
+    if not isinstance(refs, dict) or old not in refs:
+        return None, ""
+    merged = new in refs
+    if merged:
+        what = (
+            f"reference of {old} dropped, {new} keeps its own (the same text)"
+            if refs[old] == refs[new]
+            else f"reference of {old} dropped, {new} keeps its own ({old} had: {refs[old]})"
+        )
+        data[REFERENCES] = {k: v for k, v in refs.items() if k != old}
+    else:
+        what = f"reference of {old} -> {new}"
+        data[REFERENCES] = {(new if k == old else k): v for k, v in refs.items()}
+    sources = data.get(SOURCES)
+    was, now = f"{REFERENCES}.{old}", f"{REFERENCES}.{new}"
+    if isinstance(sources, dict) and was in sources:
+        if merged or now in sources:
+            data[SOURCES] = {k: v for k, v in sources.items() if k != was}
+        else:
+            data[SOURCES] = {(now if k == was else k): v for k, v in sources.items()}
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n", what
+
+
+def _carry_workmanship(plan: Plan, config_dir: Path | None, old: str, new: str) -> None:
+    """Add to `plan` the `workmanship.json` files whose reference of the termination `old`
+    goes to `new` (E2E-H-08). A file that cannot be read is named and left as it is."""
+    top = Path(config_dir) if config_dir is not None else None
+    for path in workmanship_files(config_dir):
+        label = f"config/{path.relative_to(top).as_posix()}" if top is not None else path.name
+        try:
+            text, what = rereference_text(path.read_text(encoding="utf-8"), old, new)
+        except (OSError, UnicodeDecodeError, ValueError):
+            plan.lines.append(
+                f"{label}: not read, left as it is (change the reference of {old} there by hand)"
+            )
+            continue
+        if text is not None:
+            plan.writes[path] = text
+            plan.lines.append(f"{label}: {what}")
 
 
 def _shared_note(plan: Plan, folder: Path, config_dir: Path | None) -> None:

@@ -14,7 +14,9 @@
 - `FileLock`: the lock file `.<file>.lock` next to a file that a Workbench has open. A lock of a
   process that no longer runs on this computer is stale and is taken over.
 - `disk_state`: the content hash of files, to see a change on disk.
-- `autosave_paths`: the crash-recovery copies `<file>.autosave` of the Workbench.
+- `autosave_paths`: the crash-recovery copies `<file>.autosave` of the Workbench, and
+  `autosave_base_path`: the record `<file>.yml.base.autosave` of the file state that a copy was
+  made from (E2E-H-02), so that a copy older than the file on disk can say so.
 - `disk_message`: an `OSError` in plain words.
 - `can_write`: whether a save can write a file and its sidecar (else the Workbench opens the file
   read-only).
@@ -30,6 +32,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import hashlib
+import json
 import os
 import platform
 import re
@@ -477,6 +480,17 @@ def disk_state(paths: Iterable[Path]) -> tuple[str | None, ...]:
     return tuple(out)
 
 
+def same_file(a: Path, b: Path) -> bool:
+    """True when `a` and `b` name the same file, also by other spellings (`x/../x/h.yml`, a
+    link to it, other case on Windows): as Open sees it, not as the text reads (E2E-H-13)."""
+    if a == b:
+        return True
+    try:
+        return Path(a).resolve() == Path(b).resolve() or os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 # ---- lock files ---------------------------------------------------------------------------------
 def lock_path(path: Path) -> Path:
     """`harness.yml` -> `.harness.yml.lock` next to it."""
@@ -613,8 +627,22 @@ def autosave_paths(yml: Path, meta: Path) -> tuple[Path, Path]:
     return yml.with_name(yml.name + AUTOSAVE_SUFFIX), meta.with_name(meta.name + AUTOSAVE_SUFFIX)
 
 
-def write_autosave(yml: Path, meta: Path, yml_text: str, meta_text: str | None) -> None:
-    """Write the autosave copies (no backups). Raises `OSError`."""
+def autosave_base_path(yml: Path) -> Path:
+    """`harness.yml.base.autosave`: the record of the file state that the autosave copy of
+    `harness.yml` was made from (the SHA-256 of the `.yml` and of the sidecar, `disk_state`)."""
+    return yml.with_name(yml.name + ".base" + AUTOSAVE_SUFFIX)
+
+
+def write_autosave(
+    yml: Path,
+    meta: Path,
+    yml_text: str,
+    meta_text: str | None,
+    base: tuple[str | None, ...] | None = None,
+) -> None:
+    """Write the autosave copies (no backups). `base`: the `disk_state` of the `.yml` and the
+    sidecar that the work was read from or last saved as; it goes into the record
+    `autosave_base_path` (None: no record). Raises `OSError`."""
     a_yml, a_meta = autosave_paths(yml, meta)
     atomic_write(a_yml, yml_text, backup=False)
     if meta_text is None:
@@ -622,9 +650,32 @@ def write_autosave(yml: Path, meta: Path, yml_text: str, meta_text: str | None) 
             a_meta.unlink()
     else:
         atomic_write(a_meta, meta_text, backup=False)
+    record = autosave_base_path(yml)
+    if base is None or len(base) != 2:
+        with contextlib.suppress(FileNotFoundError):
+            record.unlink()
+    else:
+        text = json.dumps({"yml": base[0], "meta": base[1]}, sort_keys=True)
+        atomic_write(record, text + "\n", backup=False)
+
+
+def read_autosave_base(yml: Path) -> tuple[str | None, str | None] | None:
+    """The file state (`disk_state` of the `.yml` and the sidecar) that the autosave copy of
+    `yml` was made from; None when the copy has no record (a copy of HDS 6.43 or older) or the
+    record cannot be read."""
+    try:
+        data = json.loads(autosave_base_path(yml).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    y, m = data.get("yml"), data.get("meta")
+    if not isinstance(y, str) or not (m is None or isinstance(m, str)):
+        return None
+    return y, m
 
 
 def remove_autosave(yml: Path, meta: Path) -> None:
-    for p in autosave_paths(yml, meta):
+    for p in (*autosave_paths(yml, meta), autosave_base_path(yml)):
         with contextlib.suppress(OSError):
             p.unlink()

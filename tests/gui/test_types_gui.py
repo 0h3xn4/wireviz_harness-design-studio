@@ -80,7 +80,7 @@ def test_the_editor_offers_the_types_of_the_project(folder: Path, qtbot: object)
     assert list(w.properties.models) == ["FM", "EM", "QM", "Flatsat", "PFM"]
     assert w.properties.models["PFM"].isChecked()
     names = [a.text() for a in w.add_menu.actions()]
-    assert "Add lab instrument" in names
+    assert "Lab instrument" in names
     assert not w.actions_["add_gse"].isVisible()  # hidden by the project
     made = w.add_block("lab")
     assert made == "Lab instrument" and w.diagram.block(made).type == "lab"  # type: ignore[union-attr]
@@ -109,7 +109,7 @@ def test_the_types_window_adds_and_renames_through_the_files(folder: Path, qtbot
     dialog.ask_entry = lambda _e: rover  # type: ignore[method-assign]
     assert dialog.add()
     assert load_types(folder / "config").block_type("rover").models
-    assert "Add rover unit" in [a.text() for a in w.add_menu.actions()]
+    assert "Rover unit" in [a.text() for a in w.add_menu.actions()]
     # rename the model PFM: the diagram and the sidecar follow
     dialog.section.setCurrentIndex(dialog.section.findData("models"))
     dialog.select("PFM")

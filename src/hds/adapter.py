@@ -13,6 +13,7 @@ import copy
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, fields
+from difflib import get_close_matches
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -38,6 +39,7 @@ from hds.meta import (
 from hds.thread_output import captured
 from hds.yaml_words import MisreadWord, harness_words, sidecar_words
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
+from wireviz.DataClasses import Cable, Connector
 from wireviz.Harness import Harness
 from wireviz.wv_colors import get_color_hex
 
@@ -168,10 +170,90 @@ def _parse_warnings(
         with captured() as text:  # WireViz prints its warnings; they are kept below
             harness = wireviz.parse(inp, return_types="harness", image_paths=images)
     except Exception as exc:  # WireViz raises plain Exception for every input problem
-        raise HarnessError(str(exc) or type(exc).__name__) from exc
+        # a Python text of a hand-written shape in plain words, with the name (E2E-H-15)
+        said = input_problem(data) if isinstance(exc, TypeError | AttributeError) else None
+        raise HarnessError(said or str(exc) or type(exc).__name__) from exc
     assert isinstance(harness, Harness)
+    check_wire_numbers(harness)
     lines = [*_warning_lines(text.getvalue()), *wireviz_colour_warnings(harness)]
     return harness, tuple(dict.fromkeys(lines))
+
+
+# the keys of a connector and of a cable that WireViz reads as a list (a text or a number there
+# stops it with a Python error)
+_LIST_KEYS = {
+    "connectors": ("pins", "pinlabels", "pincolors"),
+    "cables": ("colors", "wirelabels"),
+}
+_WORDS = {"connectors": "Connector", "cables": "Cable"}
+_GIVE = {"connectors": "its pins (pincount or pins)", "cables": "its wires (wirecount or colors)"}
+
+
+def input_problem(data: object) -> str | None:
+    """A plain sentence on the first shape of a hand-written harness that WireViz stops on with
+    a Python error (E2E-H-15): a connector or cable with nothing under its name, a key that
+    WireViz does not know, a text or a number where WireViz reads a list (`pins: 3`). None when
+    none is found (`data` can be the file: it is read here)."""
+    if isinstance(data, str | Path):
+        try:
+            data = load_yaml(Path(data).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, yaml.YAMLError):
+            return None
+    if not isinstance(data, dict):
+        return None
+    known = {"connectors": _field_names(Connector), "cables": _field_names(Cable)}
+    for section, word in _WORDS.items():
+        items = data.get(section)
+        for name, attrs in items.items() if isinstance(items, dict) else ():
+            said = _item_problem(f"{word} {name}", attrs, known[section], section)
+            if said is not None:
+                return said
+    return None
+
+
+def _field_names(cls: type) -> set[str]:
+    return {f.name for f in fields(cls) if f.init and f.name != "name"}
+
+
+def _item_problem(what: str, attrs: object, known: set[str], section: str) -> str | None:
+    if attrs is None:
+        return f"{what} has nothing under its name: give {_GIVE[section]}, or remove it."
+    if not isinstance(attrs, dict):
+        return f"{what} is {attrs!r}: give its keys under its name (pins, type, ...)."
+    for key in attrs:
+        if str(key) not in known:
+            close = get_close_matches(str(key), sorted(known), n=1)
+            hint = f" (did you mean {close[0]}?)" if close else ""
+            return (
+                f"{what} has the key {key}, which WireViz does not know{hint}. Correct its "
+                "spelling, or remove it."
+            )
+    for key in _LIST_KEYS[section]:
+        value = attrs.get(key)
+        if value is not None and not isinstance(value, list):
+            hint = (
+                f" For {value} pins numbered from 1, write pincount: {value}."
+                if key == "pins" and isinstance(value, int) and not isinstance(value, bool)
+                else ""
+            )
+            return f"{what}: {key} is {value!r}, not a list: write it as [a, b, ...].{hint}"
+    return None
+
+
+def check_wire_numbers(harness: Harness) -> None:
+    """Raise `HarnessError` when a connection set uses a wire number of a cable that the cable
+    does not have (wire 2 of a cable of `wirecount: 1`): WireViz reads the harness, but it stops
+    when it draws it (E2E-H-15)."""
+    for cid, c in harness.cables.items():
+        count = int(c.wirecount or 0)
+        for conn in c.connections:
+            wire = conn.via_port
+            if isinstance(wire, int) and not isinstance(wire, bool) and not 1 <= wire <= count:
+                raise HarnessError(
+                    f"Cable {cid} has {count} wire{'s' if count != 1 else ''} (wirecount and "
+                    f"colors), but a connection set uses its wire {wire}: WireViz cannot draw "
+                    f"it. Give the cable {max(wire, count)} wires, or correct the connection set."
+                )
 
 
 def drawing_png(data: dict[str, Any], base_dir: Path) -> tuple[bytes, str]:
@@ -411,7 +493,26 @@ def check_sidecar(
     """Raise `hds.meta.MetaError` when a key of the sidecar names no connector, pin, cable or
     wire of the harness (`harness` and its YAML `data`)."""
     connectors, cables = harness_keys(harness, data)
-    check_keys(meta, connectors, cables, meta_path, name, accessory_counts(harness, data))
+    misread = None if meta_path is None else (lambda key: _misread_key(meta_path, key))
+    check_keys(meta, connectors, cables, meta_path, name, accessory_counts(harness, data), misread)
+
+
+def _misread_key(meta_path: Path, key_path: str) -> str | None:
+    """The advice for the sidecar key `key_path` (`pins.K1.False`) that names nothing because
+    YAML read the key as something else than the sidecar writes it (`NO` is false, E2E-H-16);
+    None when it is no such key. Read only when a key names nothing."""
+    place, _, key = key_path.rpartition(".")
+    try:
+        text = meta_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    for w in sidecar_words(text, meta_path.name):
+        if w.place == place and w.read.lower() == key.lower():
+            return (
+                f"YAML reads the key {w.written} (line {w.line}) as {w.read}: the key holds the "
+                f"data of {w.written}, so keep it and write it as {w.fix}."
+            )
+    return None
 
 
 def accessory_counts(harness: Harness, data: dict[str, Any] | None = None) -> dict[str, int]:

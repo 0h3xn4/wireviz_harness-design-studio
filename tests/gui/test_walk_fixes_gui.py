@@ -336,7 +336,9 @@ def test_the_check_of_the_system_tab_shows_a_summary_and_the_report_in_a_field(
     assert dialog.summary.text() == first
     report = dialog.text
     assert isinstance(report, QPlainTextEdit) and report.isReadOnly()
-    assert report.toPlainText() == text and report.focusPolicy() != Qt.FocusPolicy.NoFocus
+    # the field holds the rest of the report: its first line is the summary (VIS10-13)
+    rest = text.split("\n", 1)[1].lstrip("\n")
+    assert report.toPlainText() == rest and report.focusPolicy() != Qt.FocusPolicy.NoFocus
     # no label of the window holds the report: it is not read as the text of the window
     labels = [w.text() for w in dialog.findChildren(QLabel) if w.isVisibleTo(dialog)]
     assert all(len(t) <= len(first) for t in labels), labels

@@ -716,7 +716,22 @@ class _InputBoxNames(QObject):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if isinstance(watched, QInputDialog) and event.type() == QEvent.Type.Show:
             name_input_box(watched)
+            fit_input_box(watched)
         return False
+
+
+INPUT_FIELD_CHARS = 40  # the least width of the field of an input box, in average characters
+
+
+def fit_input_box(box: QInputDialog) -> None:
+    """The field of the input box `box` at least `INPUT_FIELD_CHARS` characters wide: the
+    subsystem picker of Export subsystem picture was 200 px wide, so the window manager cut
+    its title (VIS10-17). The box lays itself out to its fields, so the field sets the width."""
+    fields = (QComboBox, QLineEdit, QAbstractSpinBox)
+    for field in box.findChildren(QWidget):
+        if isinstance(field, fields) and not isinstance(field.parentWidget(), QComboBox):
+            least = field.fontMetrics().averageCharWidth() * INPUT_FIELD_CHARS
+            field.setMinimumWidth(max(field.minimumWidth(), least))
 
 
 _INPUT_BOX = _InputBoxNames()

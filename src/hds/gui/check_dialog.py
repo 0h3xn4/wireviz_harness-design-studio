@@ -309,7 +309,10 @@ class CheckDialog(Dialog):
         self.box.addWidget(self.detail)
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
         self.box.addWidget(self.fix)
-        self.run_button = QPushButton(icon("check"), S.CHECK_AGAIN)
+        # the one main action of the window, its icon in the text colour of the blue button
+        # (VIS10-05)
+        self.run_button = QPushButton(icon("check", "accent.text"), S.CHECK_AGAIN)
+        mark(self.run_button, "primary")
         self.show_button = QPushButton(S.SHOW)
         self.show_button.setToolTip(S.SHOW_FINDING_TIP)
         self.waive_button = QPushButton(S.WAIVE_MORE)

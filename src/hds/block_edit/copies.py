@@ -24,6 +24,7 @@ from hds.block_edit.base import (
     placed,
     snap,
 )
+from hds.block_edit.links import add_link, free_link_id
 from hds.block_outputs import BLOCK_H, BLOCK_W, block_size
 from hds.blocks import (
     Block,
@@ -195,6 +196,7 @@ def add_copies(
     names: Sequence[str],
     links: Collection[str] | None = None,
     redundant: bool = False,
+    taken: Collection[str] = (),
 ) -> tuple[Diagram, list[str], list[str]]:
     """Redundant copies of the block `block` (roadmap R38, 5.3 REQ-EDIT-03), named `names`
     (`copy_names`): plain blocks of the same type, models, subsystem and library device, each
@@ -205,8 +207,9 @@ def add_copies(
     points stay with the block. One change, so one undo step takes all away. Nothing marks the
     copies as copies: they can be renamed and changed as any block. With `redundant` (roadmap
     R72), each new link names the link of the block it copies as its redundant partner
-    (`redundant_with`). Returns the diagram, the names of the copies and the ids of their
-    links."""
+    (`redundant_with`). No new link takes an id of `taken` (those that harnesses implement,
+    `hds.block_edit.free_link_id`: E2E-S-04). Returns the diagram, the names of the copies and
+    the ids of their links."""
     source = diagram.block(block)
     if source is None:
         raise BlocksError(f"{block}: the diagram has no block of that name.")
@@ -236,10 +239,12 @@ def add_copies(
         made.append(name)
         for iface in chosen:
             a, b = (name, iface.to_block) if iface.from_block == block else (iface.from_block, name)
-            out, new = out.add_interface(a, b, iface.name, iface.type)
+            out, iid = add_link(out, a, b, iface.name, iface.type, taken)
             if redundant:
+                new = out.interface(iid)
+                assert new is not None
                 out = out.update_interface(replace(new, redundant_with=iface.id))
-            ids.append(new.id)
+            ids.append(iid)
     return fit_frames(out), made, ids
 
 
@@ -309,12 +314,16 @@ def pin_devices(ins: Insertion, devices: Collection[str]) -> Insertion:
 
 
 def insert_subsystem(
-    target: Diagram, ins: Insertion, renames: Mapping[str, str] | None = None
+    target: Diagram,
+    ins: Insertion,
+    renames: Mapping[str, str] | None = None,
+    taken: Collection[str] = (),
 ) -> tuple[Diagram, list[str], list[str]]:
     """The diagram `target` with the subsystem of `ins` (`insertion`) at its top, named as
     `ins.renames` with the changes `renames` (by the name in the source). The layout of the
     source moves as one to free ground right of the diagram (an empty diagram keeps it); each
-    interface gets a new id. A name that is empty, taken or given twice is refused with the
+    interface gets a new id, none of `taken` (E2E-S-04). A name that is empty, taken or given
+    twice is refused with the
     reason. One change, so one undo step takes all away. Returns the diagram, the new names
     (subsystems first) and the new interface ids."""
     names = dict(ins.renames)
@@ -366,7 +375,7 @@ def insert_subsystem(
     for i in part.interfaces:
         link = replace(
             i,
-            id=out.next_interface_id(),
+            id=free_link_id(out, taken),
             from_block=names[i.from_block],
             to_block=names[i.to_block],
             route=tuple((x + dx, y + dy) for x, y in i.route),

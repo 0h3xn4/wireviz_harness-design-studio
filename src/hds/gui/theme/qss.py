@@ -83,7 +83,7 @@ QPushButton:pressed:enabled, QToolButton:pressed:enabled {{ background: {c("bg.s
 QPushButton:disabled, QToolButton:disabled {{ color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
 QPushButton[primary="true"] {{ background: {c("accent")}; color: {c("accent.text")}; border-color: {c("accent")}; font-weight: 600; }}
 QPushButton[primary="true"]:hover:enabled, QPushButton[primary="true"]:pressed:enabled {{ background: {c("accent.hover")}; border-color: {c("accent.hover")}; }}
-QPushButton[primary="true"]:disabled {{ background: {c("bg.hover")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
+QPushButton[primary="true"]:disabled {{ background: {c("bg.raised")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
 QPushButton[ghost="true"], QToolButton[ghost="true"] {{ background: transparent; border-color: transparent; }}
 QPushButton[ghost="true"]:hover:enabled, QToolButton[ghost="true"]:hover:enabled {{ background: {c("bg.hover")}; }}
 QToolButton:checked, QPushButton:checked {{ background: {c("bg.selected")}; border: 1px solid {c("accent")}; }}

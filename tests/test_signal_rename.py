@@ -269,7 +269,12 @@ def test_config_files_and_library_entries_that_name_the_signal_are_listed_not_ch
         "config/colours.json signal_colours pattern CAN_H matches CAN_H, not CAN_A_H: "
         "check it there",
     ]
+    # E2E-S-07: the lines of the interface type can name CAN_H too
     assert plan.also[3] == (
+        "config/types.json interface type can lines name CAN_H: change it there too, or the "
+        "links of that type warn link-line-missing"
+    )
+    assert plan.also[4] == (
         "library entry OBC:J2 gives pin 7 the label CAN_H: the rule library-drift warns for "
         "W104 OBC_J2 until the entry has the new name; change it there too"
     )
