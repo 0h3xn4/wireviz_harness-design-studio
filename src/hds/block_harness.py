@@ -8,8 +8,11 @@ asks for a new harness. The new harness holds **only its end connectors**, one s
 - the block has a library device (`Block.library`, else a device of the block's name): the
   connectors of the device whose sidecar `interface` is the name of a selected interface of the
   block (names compare as in `hds.block_verify.same_name`), added as `hds.library.add_device`
-  adds them (`<DEVICE>_<CONNECTOR>`, the WireViz part, the sidecar data of the library,
-  `mates_device` and `mates_connector`). The person can choose other connectors of the device
+  adds them (the WireViz part, the sidecar data of the library, `mates_connector`), but named
+  after the block, `<BLOCK>_<CONNECTOR>` (`connector_base`), with `mates_device` = the block: a
+  renamed unit, a copy made by Add copies… or a name with an umlaut mates its block, not the
+  device of another name (E2E-S-02; before, `<DEVICE>_<CONNECTOR>` and `mates_device` = the
+  device). The person can choose other connectors of the device
   (`EndChoice.connectors`);
 - else (no device, or no connector chosen): one connector named after the block, to fill in,
   with the sidecar `mates_device` (and `interface` when one interface ends at the block). WireViz
@@ -24,6 +27,7 @@ sidecar fields (CLAUDE.md rule 1)."""
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -126,13 +130,36 @@ def default_ends(
     return out
 
 
+def connector_base(block: str, fallback: str = "X") -> str:
+    """The first part of the name of a connector that mates the block `block`: its name with
+    `_` for each run of characters that a connector name cannot hold (letters, digits, _ + and
+    -, accents dropped; `PCDU #2` -> `PCDU_2`, `Bordrechner Ä` -> `Bordrechner_A`); `fallback`
+    when none is left.
+    The diagram takes any block name, a connector name only these (E2E-S-06)."""
+    plain = "".join(
+        c for c in unicodedata.normalize("NFKD", block.strip()) if not unicodedata.combining(c)
+    )  # Ä -> A
+    return re.sub(r"[^A-Za-z0-9_+-]+", "_", plain).strip("_") or fallback
+
+
 def _free(doc: HarnessDoc, name: str) -> str:
-    base = re.sub(r"\s+", "_", name.strip()) or "X"
+    base = connector_base(name)
     n, out = 1, base
     while out in doc.connectors or out in doc.cables:
         n += 1
         out = f"{base}_{n}"
     return out
+
+
+def _add_placeholder(doc: HarnessDoc, block: str) -> str:
+    """Add a connector to fill in for the block `block` (the one pin `1`); its name. A name that
+    cannot be made names the block (E2E-S-06)."""
+    cid = _free(doc, block)
+    try:
+        doc.add_connector(cid, PLACEHOLDER_PINS)
+    except DocError as exc:
+        raise NewHarnessError(f"the block {block}: {exc}") from exc
+    return cid
 
 
 def new_harness(
@@ -163,8 +190,14 @@ def new_harness(
             except LibraryError as exc:
                 raise NewHarnessError(str(exc)) from exc
         if device is not None:
-            try:
-                add_device(doc, device, list(end.connectors))
+            try:  # the connectors mate the block, also one not named as its device (E2E-S-02)
+                add_device(
+                    doc,
+                    device,
+                    list(end.connectors),
+                    mates=end.block,
+                    prefix=None if end.block == device.name else connector_base(end.block),
+                )
             except (LibraryError, DocError) as exc:
                 raise NewHarnessError(f"{end.block}: {exc}") from exc
             if not end.fill_in:
@@ -173,15 +206,13 @@ def new_harness(
         if end.fill_in:  # one connector to fill in for each of these links (Propose harnesses…)
             for i in mine:
                 if i.id in end.fill_in:
-                    cid = _free(doc, end.block)
-                    doc.add_connector(cid, PLACEHOLDER_PINS)
+                    cid = _add_placeholder(doc, end.block)
                     doc.meta.connectors[cid] = ConnectorMeta(
                         mates_device=end.block, interface=i.name or None
                     )
             continue
         names = list(dict.fromkeys(i.name for i in mine if i.name))
-        cid = _free(doc, end.block)
-        doc.add_connector(cid, PLACEHOLDER_PINS)
+        cid = _add_placeholder(doc, end.block)
         meta = ConnectorMeta(mates_device=end.block)
         if len(names) == 1:
             meta = replace(meta, interface=names[0])

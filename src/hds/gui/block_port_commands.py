@@ -676,10 +676,11 @@ class PortCommands(HarnessCommands):
         names, links = answer[0], answer[1]
         redundant = len(answer) > 2 and bool(answer[2])
         made: list[tuple[list[str], list[str]]] = []
+        taken = self.taken_link_ids()  # no id that a harness builds (E2E-S-04)
 
         def edit(d: Diagram) -> Diagram:
             out, new, ids = block_edit.add_copies(
-                self.pinned(d, [block]), block, names, links, redundant
+                self.pinned(d, [block]), block, names, links, redundant, taken
             )
             made.append((new, ids))
             return out
@@ -740,7 +741,9 @@ class PortCommands(HarnessCommands):
         try:
             ins = block_edit.insertion(self.diagram, source, subsystem)
             ins = block_edit.pin_devices(ins, self.library_devices())
-            probe = block_edit.insert_subsystem(self.diagram, ins, renames)
+            probe = block_edit.insert_subsystem(  # no id a harness builds (E2E-S-04)
+                self.diagram, ins, renames, self.taken_link_ids()
+            )
         except BlocksError as exc:
             self.show_message(S.BLK_REFUSED.format(error=exc))
             return []

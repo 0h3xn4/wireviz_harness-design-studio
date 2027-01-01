@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """End-to-end test of 6.43.1, fix batch B: the file of the block diagram on the System tab
-(R-E2E-B-01, R-E2E-B-02, R-E2E-B-03).
+(R-E2EB-01, R-E2EB-02, R-E2EB-03).
 
 E2E-S-01: a `system.blocks.yaml` that could not be read (Git conflict markers, a typo from a
 text editor) was written over by the next change on the System tab; no file kept the blocks of

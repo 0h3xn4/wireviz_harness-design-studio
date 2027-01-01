@@ -3864,6 +3864,11 @@ BLK_MANY_DONE_ONE: Final = (
 )
 BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
 BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
+# E2E-S-08: a harness of the folder cannot be read (the diagram itself has no error)
+BLK_MANY_UNREADABLE: Final = (
+    "No new harnesses: a harness of the folder cannot be read ({error}). Fix or move that file "
+    "first."
+)
 # Propose harnesses… (R222): which links go together into one harness, for ranked goals
 PROP_TITLE: Final = "Propose harnesses"
 PROP_HEADING: Final = "Propose harnesses for {folder}"  # the head of the panel (HF10-13)
@@ -4035,8 +4040,12 @@ PROP_DONE: Final = (
 PROP_DONE_ONE: Final = "Wrote the new harness {names} in {folder}. Double-click a link to open it."
 PROP_NOTHING: Final = "No harness made: no harness was ticked."
 PROP_ERRORS: Final = "No proposal: the diagram has errors. Fix them first (Check)."
+PROP_UNREADABLE: Final = (
+    "No proposal: a harness of the folder cannot be read ({error}). Fix or move that file first."
+)
 PROP_CHANGED: Final = (
-    "The diagram changed since the proposal: it is worked out again. Check it, then Create."
+    "The diagram or the library changed since the proposal: it is worked out again. Check it, "
+    "then Create."
 )
 PROP_CLOSED: Final = (
     "Propose harnesses closed. Diagram > Propose harnesses… opens it again, with the same goals."

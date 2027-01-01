@@ -79,9 +79,7 @@ def new_errors(merged: Diagram, mine: Diagram, theirs: Diagram) -> list[Problem]
     """The errors of the check of `merged` that neither `mine` nor `theirs` has (by code and
     item): what the 3-way merge of the two made (E2E-S-10)."""
     had = {(p.code, p.target) for d in (mine, theirs) for p in d.check() if p.severity == "error"}
-    return [
-        p for p in merged.check() if p.severity == "error" and (p.code, p.target) not in had
-    ]
+    return [p for p in merged.check() if p.severity == "error" and (p.code, p.target) not in had]
 
 
 # A diagram of more links than this is drawn in the worker of the canvas when its project opens
