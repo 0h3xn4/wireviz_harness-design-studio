@@ -235,6 +235,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Design > Change register…** | `changes FILE` lists the rows (`changes FILE --json` as JSON), `changes FILE --add --text TEXT` adds a row (**Add change**) and `changes FILE --suggest REV` prints the text of **Suggest from Git…**. Rows are changed and removed only in the window. `plan` and `export` print the register (sheet *Change_Register*, *Cover*, the PDF title frame) and `diff` compares it. |
 | **Help > Find command…** | No command: it finds a menu entry of the Workbench by its name; `--help` lists the commands. |
 | **Help > User manual** | No command: read [Quick start](QUICK_START.md) and [Getting started](GETTING_STARTED.md) (`F1` opens the part about the tab or window you are in). |
+| **Help > Example and manual on the start card** | No command: it shows the row **Open example…** and **User manual** of the start card again after **Hide** (or hides it). |
 | **Help > About** | `--version` |
 
 The **Diagram** menu holds the actions of the block diagram while the System tab shows. Their commands are in the row `blocks` of [Every command and its Workbench entry](#every-command-and-its-workbench-entry).
