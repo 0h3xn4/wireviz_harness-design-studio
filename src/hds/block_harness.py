@@ -19,7 +19,10 @@ asks for a new harness. The new harness holds **only its end connectors**, one s
   one pin for each line of the types of the links that end there (`end_pins`: an RS422 type
   with the lines TX+, TX-, RX+, RX- gives the pins 1 to 4), or the pins typed in the window
   (`EndChoice.pins`); a type without lines gives the one pin `1`, as WireViz needs one
-  (V645-B-01).
+  (V645-B-01). Its pins get the names of those lines as signals (WireViz `pinlabels`,
+  `name_pins`): a pin named as a line gets that line, the other lines go in order to the other
+  pins, so pins typed `1-8` for five lines name pins 1 to 5, and pins 6 to 8 stay unnamed. The
+  connectors of a library device keep the names of the library.
 
 The ends stand apart (V645-B-03): the connectors of a block at which the chosen links only
 start get the sidecar `plan_side: near`, of a block at which they only end `plan_side: far`, so
@@ -144,12 +147,39 @@ def default_ends(
     return out
 
 
+def end_lines(diagram: Diagram, interfaces: Sequence[Interface], block: str) -> list[str]:
+    """The lines of the interface types of the links `interfaces` that end at `block` (R71
+    `lines`), link after link: the signals of a connector to fill in there."""
+    return [x for i in interfaces if block in i.ends for x in diagram.types.interface_lines(i.type)]
+
+
 def end_pins(diagram: Diagram, interfaces: Sequence[Interface], block: str) -> int:
     """The pin count of a connector to fill in at `block` for `interfaces`: the lines of the
     interface types of those that end at the block, added up (R71 `lines`), at least 1
     (V645-B-01)."""
-    lines = sum(len(diagram.types.interface_lines(i.type)) for i in interfaces if block in i.ends)
-    return max(lines, 1)
+    return max(len(end_lines(diagram, interfaces, block)), 1)
+
+
+def name_pins(doc: HarnessDoc, cid: str, lines: Sequence[str]) -> None:
+    """Give the pins of `cid` that have no signal yet the names of `lines` that no pin has yet:
+    a pin named as a line gets that line, the other lines go in order to the other pins; a pin
+    left over stays unnamed, a line left over names no pin."""
+    signals = doc.signals(cid)
+    pins = [p for p in doc.pins(cid) if not signals.get(p)]
+    left = list(lines)
+    for given in signals.values():  # a signal typed with the pins (`TX+` as a pin name) keeps it
+        if given in left:
+            left.remove(given)
+    named: dict[str, str] = {}
+    for p in pins:
+        if p in left:  # pins typed as the lines (`TX+, TX-`) keep their own line
+            named[p] = p
+            left.remove(p)
+    rest = [p for p in pins if p not in named and p not in lines]
+    named |= dict(zip(rest, left, strict=False))
+    for p in pins:
+        if p in named:
+            doc.set_signal(cid, p, named[p])
 
 
 def pins_text(count: int) -> str:
@@ -263,6 +293,7 @@ def _add_end(
         for i in mine:
             if i.id in end.fill_in:
                 cid = _add_placeholder(doc, end.block, pins_text(end_pins(diagram, [i], end.block)))
+                name_pins(doc, cid, end_lines(diagram, [i], end.block))
                 doc.meta.connectors[cid] = ConnectorMeta(
                     mates_device=end.block, interface=i.name or None
                 )
@@ -270,6 +301,7 @@ def _add_end(
     names = list(dict.fromkeys(i.name for i in mine if i.name))
     pins = end.pins.strip() or pins_text(end_pins(diagram, chosen, end.block))
     cid = _add_placeholder(doc, end.block, pins)
+    name_pins(doc, cid, end_lines(diagram, chosen, end.block))
     meta = ConnectorMeta(mates_device=end.block)
     if len(names) == 1:
         meta = replace(meta, interface=names[0])

@@ -4145,7 +4145,8 @@ BLK_NEW_END: Final = "End at {block}"
 BLK_NEW_DEVICE: Final = "Connectors of the library device {device}:"
 BLK_NEW_NO_DEVICE: Final = (
     "{block} has no library device: the harness gets one connector {block} to fill in, with "
-    "the pins below (one for each line of the link type). Type other pins if you need them."
+    "the pins below (one for each line of the link type, with the name of the line as its "
+    "signal). Type other pins if you need them."
 )
 #: the pins of a connector to fill in of New harness… (V645-B-01)
 BLK_NEW_PINS: Final = "Pins of {block}"
