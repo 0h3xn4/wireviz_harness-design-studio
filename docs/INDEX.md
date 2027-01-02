@@ -9,6 +9,7 @@ This page lists the documents of this repository. The repository holds WireViz (
 | New to the tool | [Install](../README.md#install), [Your first harness](../README.md#your-first-harness) | [Quick start](QUICK_START.md), [Words used in this manual](QUICK_START.md#words-used-in-this-manual) |
 | A systems engineer | [Plan the system](QUICK_START.md#plan-the-system) | [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers), [Block diagram format](BLOCKS_FORMAT.md) |
 | A harness designer or AIT engineer | [Build a harness](QUICK_START.md#build-a-harness) | [Part A of Getting started](GETTING_STARTED.md#part-a-the-workbench), [ECSS rules](ECSS_RULES.md) |
+| Reviewing a design made with the tool | [Validation](VALIDATION.md) | [ECSS rules](ECSS_RULES.md), [Disclaimer](../DISCLAIMER.md) |
 | Writing scripts or CI jobs | [Part B of Getting started](GETTING_STARTED.md#part-b-the-command-line) | [Command line reference](CLI.md) |
 | Changing the code | [Contributing](../CONTRIBUTING.md) | [Components](COMPONENTS.md), [WireViz in this repository](WIREVIZ_IN_THIS_REPOSITORY.md) |
 
@@ -24,6 +25,7 @@ This page lists the documents of this repository. The repository holds WireViz (
 | [Block diagram format](BLOCKS_FORMAT.md) | Each key of `system.blocks.yaml`, the block diagram of a project (blocks, subsystems, interfaces), your own types (`config/types.json`), its check and the harnesses against it |
 | [Examples](EXAMPLES.md) | The example harnesses and the example project of Harness Design Studio, and each command with its Workbench entry and its example |
 | [ECSS rules](ECSS_RULES.md) | Each design rule with its requirement IDs, the checks that are never done, and the opt-in profile |
+| [Validation](VALIDATION.md) | What the results of Harness Design Studio were compared with (ngspice, LibreOffice, KiCad, upstream WireViz, the standards), on how many cases, what failed and where it is fixed, and how to run the quick checks yourself |
 | [Family-group codes](FAMILY_GROUPS.md) | A worksheet that maps the family-group codes of ECSS-Q-ST-30-11C to the part classes of `parts.json` |
 | [WireViz in this repository](WIREVIZ_IN_THIS_REPOSITORY.md) | How Harness Design Studio uses WireViz, and the known problems of the bundled WireViz code |
 | [Requirement trace](TRACEABILITY.md) | How each requirement of the tool traces to its code and its tests ([table](traceability.csv)), and the metrics tool |
