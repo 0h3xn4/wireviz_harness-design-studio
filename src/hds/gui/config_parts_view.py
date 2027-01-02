@@ -66,7 +66,8 @@ def library_text(folder: Path | None) -> str:
 def unread_config(folder: Path | None) -> str:
     """Why the config folder `folder` cannot be read, for the top of the window ("" when it can,
     or when there is no such folder): the values written into it would not be used
-    (V645-R-06: a wrong kind folder made by 6.43 took values without a word)."""
+    (V645-R-06: a wrong kind folder made by 6.43 took values without a word). When it can: the
+    files of its kind folders that hide the base files (`empty_kinds`)."""
     from hds.config import ConfigError, check_config
 
     if folder is None or not folder.is_dir():
@@ -75,7 +76,24 @@ def unread_config(folder: Path | None) -> str:
         check_config(folder)
     except (ConfigError, OSError) as exc:
         return S.CONFIG_UNREAD.format(folder=folder, error=exc)
-    return ""
+    return empty_kinds(folder)
+
+
+def empty_kinds(folder: Path | None) -> str:
+    """One line for each kind folder of the config folder `folder` whose files hold no value
+    and hide the base files (`config --set` into a kind folder wrote them before 6.47.0); ""
+    for none. Nothing is removed: the person unsets their `placeholder`."""
+    from hds.config import empty_kind_files
+
+    if folder is None or not folder.is_dir():
+        return ""
+    kinds: dict[str, list[str]] = {}
+    for path in empty_kind_files(folder):
+        kinds.setdefault(path.parent.name, []).append(path.name)
+    return " ".join(
+        S.CONFIG_EMPTY_KIND.format(files=", ".join(names), kind=kind)
+        for kind, names in kinds.items()
+    )
 
 
 def kinds_case(folder: Path, kind: str | None) -> tuple[Path | None, str] | None:

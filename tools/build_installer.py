@@ -313,8 +313,17 @@ def install_text(version: str, windows: bool, docs: bool = False) -> str:
         "Qt and Graphviz. It needs nothing else on the computer: no Python, no Graphviz.\n\n"
         + how
         + "\nLicence: GNU General Public License version 3 only (LICENSE). The licences of the\n"
-        "bundled parts are in LICENSES/.\n"
+        "bundled parts are in LICENSES/.\n" + CREDITS_LINES
     )
+
+
+#: After the licence in INSTALL.txt and on the Information page of the Windows setup: where the
+#: credits and the disclaimer are, and that there is no warranty (documentation pass of 6.47.0)
+CREDITS_LINES = (
+    "CREDITS.md names the authors of each part and the sources that the program refers to.\n"
+    "DISCLAIMER.md says what the program does not promise: it comes with no warranty, and\n"
+    "qualified engineers check each output before it is used.\n"
+)
 
 
 INSTALL_SH = f"""#!/bin/sh
@@ -629,6 +638,37 @@ StartupWMClass={DIST_NAME}-gui
 COPYRIGHT = "2020-2026 Daniel Rojas and the WireViz contributors; 2026 0h3xn4"
 
 
+#: The fonts of the program (package data of hds, in the Workbench, the pictures and embedded in
+#: every PDF): (file pattern, copyright holder), each under the SIL Open Font License 1.1
+FONTS = (
+    ("Inter-*.ttf", "2016 The Inter Project Authors (https://github.com/rsms/inter)"),
+    (
+        "JetBrainsMono-*.ttf",
+        "2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)",
+    ),
+)
+
+
+def font_copyright() -> str:
+    """The paragraphs of the .deb copyright file for the fonts: one for the files of each font,
+    and the text of the SIL Open Font License 1.1, which /usr/share/common-licenses does not
+    hold (documentation pass of 6.47.0: the file named no OFL although the PDF documents in
+    /usr/share/doc/harness-design-studio embed the fonts)."""
+    fonts = f"{INSTALL_DIR_LINUX.lstrip('/')}/_internal/hds/fonts"
+    out = ""
+    for pattern, holder in FONTS:
+        out += (
+            f"\nFiles: {fonts}/{pattern}\nCopyright: {holder}\nLicense: OFL-1.1\n"
+            f"Comment: The PDF documents in {DEB_DOC_DIR} and the PDF files that the\n"
+            " program writes embed the letters of these fonts that they use.\n"
+        )
+    # the licence as the font project ships it (wrapped), from the line of its title on
+    shipped = (ROOT / "src" / "hds" / "fonts" / "OFL-1.1-Inter.txt").read_text(encoding="utf-8")
+    text = shipped[shipped.index("SIL OPEN FONT LICENSE") :].strip("\n")
+    body = "\n".join(f" {line}" if line.strip() else " ." for line in text.splitlines())
+    return out + f"\nLicense: OFL-1.1\n{body}\n"
+
+
 def _gzip(data: bytes) -> bytes:
     """gzip -9n: no name and no time in the header, so the same input gives the same bytes."""
     buf = io.BytesIO()
@@ -763,7 +803,8 @@ def stage_deb(app: Path, root: Path, version: str, docs: list[Path] | None = Non
         f"{INSTALL_DIR_LINUX.lstrip('/')}/graphviz/*\n"
         "Copyright: the authors of Python, the Python packages, Qt and Graphviz\n"
         "License: various\n"
-        f" The licence of each bundled part is in {INSTALL_DIR_LINUX}/LICENSES/.\n",
+        f" The licence of each bundled part is in {INSTALL_DIR_LINUX}/LICENSES/.\n"
+        + font_copyright(),
         encoding="utf-8",
     )
     # VAL3-05: the changelog of a native package, a manual page for each command, and the
@@ -1108,7 +1149,8 @@ def setup_info_text(version: str, docs: bool = False) -> str:
         "same way as the first one (for you only, or for all users). The setup stops when the\n"
         "program is installed in the other way, and changes nothing. The settings, team\n"
         "standards and copies of unsaved work stay.\n"
-        "\nLicence: GNU General Public License version 3 only.\n"
+        "\nLicence: GNU General Public License version 3 only. LICENSE, CREDITS.md and\n"
+        "DISCLAIMER.md are in the program folder.\n" + CREDITS_LINES
     )
 
 

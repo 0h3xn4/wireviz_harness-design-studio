@@ -16,7 +16,6 @@
 
 # The frozen program: hds, wireviz and their dependencies (pyproject.toml dependencies, gui)
 click==8.5.1
-colorama==0.4.6
 defusedxml==0.7.1
 et-xmlfile==2.0.0
 graphviz==0.21
