@@ -55,15 +55,15 @@ def _fresh(editor: BlockEditor) -> int:
 def test_the_count_follows_the_config_of_a_kind_changed_outside(
     flatsat: tuple[BlockEditor, Path], window: MainWindow
 ) -> None:
-    """R-CHKI-04: the Bench team removes its cover values from config/kinds/Bench/plan.json
-    (a team standard taken with git): after the window comes back to the front the head counts
-    as a fresh count does."""
+    """R-CHKI-04: the Bench team sets its cover values to null in config/kinds/Bench/plan.json
+    (a team standard taken with git; a key left out takes the base value since 6.48.0): after
+    the window comes back to the front the head counts as a fresh count does."""
     editor, folder = flatsat
     before = _count(editor)
     plan = folder / "config" / "kinds" / "Bench" / "plan.json"
     data = json.loads(plan.read_text("utf-8"))
     for key in COVER:
-        data.pop(key, None)
+        data[key] = None
     plan.write_text(json.dumps(data, indent=2), "utf-8")
     st = plan.stat()
     os.utime(plan, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))

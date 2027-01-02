@@ -593,23 +593,26 @@ To set or remove one key, type `harness-design-studio config config --set FILE.K
 A team can give other values for each kind of harness (sidecar `harness.kind`: `FM`, `EM`, `QM`, `Flatsat`, `TVAC` or a kind of `config/types.json`). Put them in the optional folder `kinds/<KIND>/` of the config folder, for example `config/kinds/FM/derating.json`.
 
 - A kind folder can hold only files with the names of the config files above: the seven files and `workmanship.json`. A kind folder has the name of a kind of the project (`FM`, `EM`, `QM`, `Flatsat`, `TVAC` or a kind of `config/types.json`). Another file or folder is an error. `types rename` renames the kind folder with the kind. A name that starts with a dot (for example `.gitkeep`) is left out.
-- For a harness of a kind, a file of its kind folder replaces the base file of the same name. The tool does not merge the two files key by key: the file of the kind is used as it is, with its own `placeholder`.
+- For a harness of a kind, a reviewed file of its kind folder changes only the keys that it holds. Each key that it leaves out keeps the value of the base file of the same name. A key is taken whole: a kind file with `ampacity_a_by_awg` or `families` replaces that whole table, not single rows of it. The sources under `_sources` of both files are kept, those of the kind file first. A base file that is still a placeholder gives no value under a kind file. (Before 6.48.0 a kind file replaced its base file as a whole.)
+- A key set to `null` in a file of a kind folder has no value for that kind: the base value does not count, and the rule that needs it shows *not checked* (for example `"release_blockers": null` in `kinds/Bench/plan.json`). Type `config config/kinds/Bench --set plan.release_blockers null`; `--unset plan.release_blockers` takes the `null` out, and the base value counts again.
+- A file of a kind folder that is still a placeholder (`"placeholder": true`) is not used: the base file counts for the kind, and the rule report names the kind file as a placeholder that is not used. Review it and set `placeholder` to `false` to use it.
+- **Projects of an earlier version.** Since 6.48.0 the base values hold for every kind where the kind file does not set them. A project with kind files can therefore show more release blockers (a `release_blockers` entry of the base `plan.json` now holds for the kind) and more checked rules (a base limit now counts for the kind) than before. Set a key to `null` in the kind file where a base value must not hold for that kind.
 - A harness without a kind, a kind without a folder, and a file that the kind folder does not have: the base file is used.
 - Each file of a kind folder has the rules of all files (above).
 - The tool has no values for a kind. It writes no kind folder by itself.
-- `config --set` and the Config window (**For harness kind**) write into `kinds/<KIND>/` only for a kind of the project: a folder for another name is refused, with the kind of the project when only the case differs (`kinds/flatsat`: *Did you mean kinds/Flatsat?*). Make a new kind in **Design > Types of the project…** (or `types add harness_kinds NAME`) first. They refuse the folder `kinds` itself and any folder inside a kind folder as the folder to write into, and a key of `library.json` in a kind folder. They write only the file of the key into a kind folder, never placeholder copies of the other files. When an Unset leaves a file of a kind folder with no value, the file goes, and so do the kind folder and `kinds` when that leaves them empty, so the base values count again.
-- A file of a kind folder that is a placeholder and holds no value still replaces its base file whole, so none of the base values of that file counts for the kind (`config --set` into a kind folder wrote such files before 6.47.0). `config DIR` and the top of **Design > Config and parts…** name such files, one line for each kind, with the way to remove them (the command `config config/kinds/<KIND> --unset FILE.placeholder …`; in the window the kind under **For harness kind**, the key `FILE.placeholder` and **Unset**). Nothing is removed by itself, and a file marked reviewed (`"placeholder": false`) is not named.
+- `config --set` and the Config window (**For harness kind**) write into `kinds/<KIND>/` only for a kind of the project: a folder for another name is refused, with the kind of the project when only the case differs (`kinds/flatsat`: *Did you mean kinds/Flatsat?*). Make a new kind in **Design > Types of the project…** (or `types add harness_kinds NAME`) first. They refuse the folder `kinds` itself and any folder inside a kind folder as the folder to write into, and a key of `library.json` in a kind folder. They write only the file of the key into a kind folder, never placeholder copies of the other files. When an Unset leaves a file of a kind folder with no value (a key set to `null` is a value), the file goes, and so do the kind folder and `kinds` when that leaves them empty.
+- The placeholder files with no value that `config --set` wrote into a kind folder before 6.47.0 no longer hide the base files: they are not used. You can remove one with `config config/kinds/<KIND> --unset FILE.placeholder`.
 
 The rule report (`drc`), `plan` and `export` print which files they used, for example:
 
 ```
-Config files (harness kind FM: a file of kinds/FM/ replaces the base file of the same name):
-  derating.json: kinds/FM/derating.json (kind FM)
-  emc.json: emc.json (base)
+Config files (harness kind FM: a file of kinds/FM/ changes the keys that it holds; the other keys come from the base file of the same name):
+  derating.json: kinds/FM/derating.json (kind FM) over derating.json (base)
+  emc.json: emc.json (base); kinds/FM/emc.json is a placeholder and not used
   segregation.json: none
 ```
 
-The JSON report holds the same data as `config`. The sheet *Provenance* of the harness plan lists each config file that it used (`config/kinds/FM/derating.json`) and the row *Config set*. The provenance file of `export` lists the files of the kind as inputs. `harness-design-studio config DIR` checks every file of the folder and of each kind folder.
+The JSON report holds the same data as `config`, with `over` (the base file under each kind file) and `unused` (each kind file that is a placeholder) when there are any. The sheet *Provenance* of the harness plan lists each config file that it read (`config/kinds/FM/derating.json` and `config/derating.json` under it) and the row *Config set*. The provenance file of `export` lists the file of the kind and the base file under it as inputs, so `export --check` sees a change of either. `harness-design-studio config DIR` checks every file of the folder and of each kind folder.
 
 ### derating.json
 
@@ -832,7 +835,7 @@ This example is fictitious (EXAMPLE):
 | --- | --- | --- | --- |
 | `signal_colours` | mapping of text to list of texts | a signal-name pattern (`*`, `?`, `[...]`; not empty, no spaces at the ends) to a list of one or more WireViz colour codes, each one time (`RD`, `BK`, `GNYE`: colours of two capital letters that WireViz knows) | A wire whose pin signal at either end matches a pattern must have a colour of its list. Case matters in a pattern. When a signal matches more than one pattern, the colour must be in each list. |
 
-The tool has no built-in colour code of signals. Without the file, when the file is a placeholder, or without `signal_colours`, the rule `wire-colour` is *not checked*. A wire on a pin of a connector with a pigtail colour code (sidecar `pigtail`) is left to the rule `pigtail-colour`, unless its leads are spliced to the harness wires (`pigtail_splice: true`): see [Pigtail colour codes](#pigtail-colour-codes). `harness-design-studio config` writes the file as a placeholder. A file of a kind folder (`kinds/FM/colours.json`) replaces the base file for a harness of that kind. The rule compares the colour of the wire as WireViz holds it (`colors`, or the colour of `color_code`).
+The tool has no built-in colour code of signals. Without the file, when the file is a placeholder, or without `signal_colours`, the rule `wire-colour` is *not checked*. A wire on a pin of a connector with a pigtail colour code (sidecar `pigtail`) is left to the rule `pigtail-colour`, unless its leads are spliced to the harness wires (`pigtail_splice: true`): see [Pigtail colour codes](#pigtail-colour-codes). `harness-design-studio config` writes the file as a placeholder. A file of a kind folder (`kinds/FM/colours.json`) changes the keys that it holds over the base file for a harness of that kind (`signal_colours` is one key: a kind file that holds it replaces the whole table). The rule compares the colour of the wire as WireViz holds it (`colors`, or the colour of `color_code`).
 
 This example is fictitious (EXAMPLE). It is not a colour code of a real project:
 
@@ -850,7 +853,7 @@ This example is fictitious (EXAMPLE). It is not a colour code of a real project:
 
 ### workmanship.json
 
-`workmanship.json` says which reference the bench follows for each process of a harness: a chapter of a workmanship standard or a work instruction of your team. It is optional: `harness-design-studio config` does not write it, and without it nothing changes (no sheet *Workmanship* in the plan, no input file in the provenance, no release blocker). The file is strict: a value that is not correct is an error that names the key. A file of a kind folder (`kinds/FM/workmanship.json`) replaces the base file for a harness of that kind.
+`workmanship.json` says which reference the bench follows for each process of a harness: a chapter of a workmanship standard or a work instruction of your team. It is optional: `harness-design-studio config` does not write it, and without it nothing changes (no sheet *Workmanship* in the plan, no input file in the provenance, no release blocker). The file is strict: a value that is not correct is an error that names the key. A file of a kind folder (`kinds/FM/workmanship.json`) changes the keys that it holds over the base file for a harness of that kind (`references` is one key: a kind file that holds it replaces all the references).
 
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
