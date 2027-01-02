@@ -23,7 +23,9 @@ BOM. Its `.tsv` holds them as written, but its `.html` page puts them in as HTML
 vanishes there and a `</table>` ends the table early (V645-E-03): `bom_item_problems` names them
 for a warning, never a refusal. `text_problems` gives the findings of a WireViz dict (the rule
 `text-not-drawable`, the explanation of a failed drawing); `new_text_problems` those that an edit
-adds (the Workbench refuses such an edit). This module changes nothing: the file keeps the text."""
+adds (the Workbench refuses such an edit); `held_texts` and `unheld_problems` those that a save
+adds to what the file held when it was read (`HarnessDoc.save` refuses such a save, for every
+command that writes a harness). This module changes nothing: the file keeps the text."""
 
 from __future__ import annotations
 
@@ -262,3 +264,24 @@ def explain(data: object) -> str:
     more = len(problems) - 1
     tail = f" ({more} more text{'s' if more > 1 else ''} like it: Check lists them)" if more else ""
     return f"{problems[0].message()}{tail}."
+
+
+def held_texts(text: str, data: Mapping[str, Any]) -> frozenset[tuple[str, str]]:
+    """(section, text) of each text that Graphviz cannot draw in the harness `data` read from
+    the file text `text`: the texts a file written by hand held already, which a save keeps. A
+    quick path: a file without `&`, `<` and `>` holds none."""
+    if "&" not in text and "<" not in text and ">" not in text:
+        return frozenset()
+    return frozenset((p.section, p.text) for p in text_problems(data))
+
+
+def unheld_problems(
+    data: Mapping[str, Any], held: frozenset[tuple[str, str]], text: str | None = None
+) -> list[TextProblem]:
+    """The texts of `data` that Graphviz cannot draw and that are not in `held` (`held_texts`
+    of the file as read): a text held anywhere in the same section still counts as held, so a
+    connector renamed or copied keeps it. `text`, the YAML of `data` when the caller has it,
+    gives the quick path of a harness without `&`, `<` and `>`."""
+    if text is not None and "&" not in text and "<" not in text and ">" not in text:
+        return []
+    return [p for p in text_problems(data) if (p.section, p.text) not in held]

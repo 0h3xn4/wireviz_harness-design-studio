@@ -26,6 +26,7 @@ from hds.adapter import (
     pin_key,
     tool_format_error,
 )
+from hds.drawn_texts import held_texts, unheld_problems
 from hds.files import PairError, atomic_write, disk_message, remove_with_backup, write_pair
 from hds.meta import (
     Meta,
@@ -174,6 +175,11 @@ class DocBase:
 
     header_meta = ""
 
+    #: (section, text) of the texts that Graphviz cannot draw which the file held when it was
+    #: read (`hds.drawn_texts.held_texts`): `save` writes them again, and refuses any other
+    #: such text (a new document holds none)
+    held_texts: frozenset[tuple[str, str]] = frozenset()
+
     def __init__(
         self,
         data: dict[str, Any] | None = None,
@@ -232,6 +238,7 @@ class DocBase:
         if checked:
             doc.check(harness)
         doc.header_yml = leading_comments(text)
+        doc.held_texts = held_texts(text, doc.data)
         if mp.is_file():
             doc.header_meta = leading_comments(read_utf8(mp, DocError))
         return doc
@@ -246,7 +253,9 @@ class DocBase:
         if not isinstance(raw, dict):
             raise DocError("The text holds no WireViz harness.")
         folder = Path(base) if base is not None else None
-        return cls(normalise(raw, folder), base=folder)
+        doc = cls(normalise(raw, folder), base=folder)
+        doc.held_texts = held_texts(text, doc.data)
+        return doc
 
     # ---- writing ----------------------------------------------------------------------------
     def to_yaml(self) -> str:
@@ -273,14 +282,20 @@ class DocBase:
         document. `keep` are the words of the files read before that YAML reads as something
         else (`hds.yaml_words`): where a value is still the one read, it is written as the file
         wrote it, in quotes (`written_again`; `numbers` are the own fields of the harness of the
-        kind number, which the sidecar words leave out)."""
+        kind number, which the sidecar words leave out). A text that Graphviz cannot draw
+        (`Smith & Sons`, VAL2-01) and that the file did not hold when it was read stops the save
+        with a `DocError`: neither upstream WireViz nor HDS could draw the harness any more. The
+        Workbench refuses such an edit before; this is the check for every other writer."""
         self.check()
+        yml = self.to_yaml()
+        problems = unheld_problems(self.data, self.held_texts, yml)
+        if problems:
+            raise DocError(f"{problems[0].message()}. Nothing was written.")
         path = Path(yaml_path)
         folder = path.parent
         plan, found = self._picture_plan(folder)
         mp = meta_path_for(path)
         meta = self.to_meta()
-        yml = self.to_yaml()
         if keep:
             yml = written_again(yml, [w for w in keep if w.file == path.name])
             if meta is not None:
