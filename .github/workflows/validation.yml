@@ -57,7 +57,8 @@ jobs:
       - name: The same checks as tests
         env:
           HDS_UPSTREAM_WIREVIZ: ${{ runner.temp }}/upstream/bin/wireviz
-        run: python -m pytest tests/test_validation_quick.py
+        # the dev extra brings pytest-qt, which stops pytest without Qt (no gui extra here)
+        run: python -m pytest -p no:pytestqt tests/test_validation_quick.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
