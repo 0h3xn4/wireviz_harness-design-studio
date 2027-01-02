@@ -161,6 +161,7 @@ CONNECTOR_FIELDS = [
     Field("id"),
     Field("type"),
     Field("subtype"),
+    Field("pins", number=int),  # the pin count: a larger one adds pins (V645-B-01)
     *(Field(k) for k in PART_KEYS),
     *(Field(k) for k in BODY_KEYS),
     Field("connector_notes"),  # the WireViz `notes` of the connector
@@ -216,11 +217,12 @@ HARNESS_FIELDS = [
 SPLICE_FIELD = Field(
     "splice_termination", TERMINATIONS, texts=dict(S.SPLICE_TERMINATIONS), empty=S.NOT_SET
 )
-# a splice or joint is no end of the harness: it has no Plan side
+# a splice or joint is no end of the harness: it has no Plan side; its pins are fixed (a
+# splice) or changed with Add input and Add output (a joint), not with Pins
 SPLICE_FIELDS = [
     *CONNECTOR_FIELDS[:3],
     SPLICE_FIELD,
-    *(f for f in CONNECTOR_FIELDS[3:] if f.key != "plan_side"),
+    *(f for f in CONNECTOR_FIELDS[3:] if f.key not in ("plan_side", "pins")),
 ]
 #: The columns of the accessories table: the headers of `ACCESSORY_COLUMN_KEYS`.
 ACCESSORY_COLUMNS = S.ACCESSORY_COLUMNS
@@ -246,6 +248,7 @@ FIELD_TIPS = {
     "pigtail_splice": S.PIGTAIL_SPLICE_TIP,
     "pigtail_length": S.PIGTAIL_LENGTH_TIP,
     "plan_side": S.PLAN_SIDE_TIP,
+    "pins": S.PIN_COUNT_TIP,
     "icd_order": S.ICD_ORDER_TIP,
     "icd_note": S.ICD_NOTE_TIP,
     "box_name": S.BOX_NAME_TIP,
@@ -333,6 +336,8 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
         doc.rename_connector(cid, value)
     elif key in ("type", "subtype"):
         doc.set_connector(cid, **{key: value})
+    elif key == "pins":
+        set_pin_count(doc, cid, value)
     elif key in PART_KEYS:
         doc.set_connector(cid, **{PART_KEYS[key]: value})
     elif key in BODY_KEYS:
@@ -343,6 +348,20 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
         doc.set_splice_termination(cid, value)
     else:
         set_connector_meta(doc, cid, key, value)
+
+
+def set_pin_count(doc: HarnessDoc, cid: str, count: int | None) -> int:
+    """Give `cid` `count` pins: the pins missing are added at the end, with the next free
+    numbers, as "+ pin" adds them (V645-B-01); the count of pins added. A smaller count is
+    refused: a pin is removed with Delete, which asks about its wires."""
+    have = len(doc.pins(cid))
+    if count is None:
+        raise DocError(S.PIN_COUNT_EMPTY)
+    if count < have:
+        raise DocError(S.PIN_COUNT_FEWER.format(cid=cid, n=have))
+    for _ in range(count - have):
+        doc.add_pin(cid)
+    return count - have
 
 
 def _edit_pin(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:

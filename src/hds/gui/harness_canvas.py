@@ -55,6 +55,8 @@ tests/gui/test_canvas_sync.py compares the two."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
@@ -86,8 +88,9 @@ from hds.gui.commands import (
     wire_id,
 )
 from hds.gui.fill_count import window_in_use
-from hds.gui.harness_arrange import DocumentSides, columns, walk_order
+from hds.gui.harness_arrange import DocumentSides, columns, room_below, walk_order
 from hds.gui.harness_canvas_items import (
+    ROW,
     AddPinItem,
     BlockItem,
     PinDot,
@@ -135,6 +138,7 @@ class HarnessCanvas(CanvasSync):
         self._nudge_timer = QTimer(self)
         self._nudge_timer.setSingleShot(True)
         self._nudge_timer.timeout.connect(self.end_nudge)
+        store.room_for_pins = self.room_for_pins  # a block that grows pushes down (V645-B-02)
         # the columns of Arrange for the document they were read from (the Tab walk)
         self._walk_columns: tuple[HarnessDoc, tuple[list[str], list[str], list[str]]] | None = None
         self.joint_action = QAction(S.TREAT_AS_JOINT, self)  # in the menu of a block
@@ -308,7 +312,9 @@ class HarnessCanvas(CanvasSync):
                 return
             if isinstance(item, AddPinItem):
                 cid = item.cid
-                pin = self.store.apply(S.UNDO_ADD_PIN.format(cid=cid), lambda d: d.add_pin(cid))
+                pin = self.store.apply(
+                    S.UNDO_ADD_PIN.format(cid=cid), lambda d: self._add_pin(d, cid)
+                )
                 if pin is not None:
                     self.store.select([pin_id(cid, pin)])
                 event.accept()
@@ -372,6 +378,31 @@ class HarnessCanvas(CanvasSync):
         before, self._moves = self._moves, None
         if before is not None:
             self._save_moves(before)
+
+    def _add_pin(self, doc: HarnessDoc, cid: str) -> str:
+        """ "+ pin": one more pin of `cid` in the edit `doc`, with room made under its block."""
+        pin = doc.add_pin(cid)
+        self.room_for_pins(doc, {cid: 1})
+        return pin
+
+    def room_for_pins(self, doc: HarnessDoc, rows: Mapping[str, int]) -> None:
+        """In the edit `doc`: the blocks under the blocks of `rows` (connector -> pin rows
+        added) move down so that the new rows do not cover them (`harness_arrange.room_below`,
+        V645-B-02), saved in the sidecar `layout`; the blocks that the canvas placed keep their
+        place too, as after a drag (R104 TPL-20)."""
+        rects = {
+            c: (b.pos().x(), b.pos().y(), b.rect().width(), b.rect().height())
+            for c, b in self.blocks.items()
+        }
+        tops = room_below(rects, {c: n * ROW for c, n in rows.items()})
+        if not tops:
+            return
+        layout = doc.meta.layout
+        for c, b in self.blocks.items():
+            if c in tops:
+                layout[c] = Point(round(b.pos().x()), round(tops[c]))
+            elif c not in layout and (c in rows or c in self._auto):
+                layout[c] = Point(round(b.pos().x()), round(b.pos().y()))
 
     def _save_moves(self, before: dict[str, QPointF]) -> bool:
         """Save the places of the blocks that stand elsewhere than in `before` in the sidecar

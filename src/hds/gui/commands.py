@@ -35,7 +35,7 @@ import hashlib
 import pickle
 import re
 import zlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
@@ -352,6 +352,11 @@ class DocStore(QObject):
         # gives the shipped types, so the edits that take a name or a choice from them are
         # refused with this text (`types_refusal`); the window sets it
         self.types_problem: Callable[[], str | None] = lambda: None
+        # in an edit (the document given), move the blocks under the blocks of connectors down
+        # for the pin rows added to them (connector -> rows), so that a block does not grow
+        # over the one below (V645-B-02); the Harness tab sets it, "+ pin" and the Pins field
+        # of the Inspector call it
+        self.room_for_pins: Callable[[HarnessDoc, Mapping[str, int]], None] = lambda _d, _r: None
         # an edit in progress that is not in the document yet (a run of arrow keys on the
         # Harness tab, R109): put in at the next change, save or saved-state question
         self._pending: Callable[[], object] | None = None
