@@ -94,6 +94,18 @@ def test_the_debian_changelog_is_the_section_of_the_version() -> None:
     )
 
 
+def test_the_debian_changelog_of_this_version_has_no_doubled_word() -> None:
+    """lintian spelling-error-in-changelog (a warning, which stops the package job): a doubled
+    word in the newest entry, as `config config` (the command and its folder) in the first
+    6.47.0 notes. Write `config ./config` instead."""
+    bi = _tool("build_installer")
+    from hds import __version__
+
+    text = bi.deb_changelog(__version__, (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    doubled = [m.group(0) for m in re.finditer(r"\b(\w+)\s+\1\b", text, re.IGNORECASE)]
+    assert not doubled
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="file modes and links of the .deb tree")
 def test_the_deb_has_a_changelog_manual_pages_overrides_and_0644_libraries(tmp_path: Path) -> None:
     bi = _tool("build_installer")
