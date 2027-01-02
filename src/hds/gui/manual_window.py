@@ -105,6 +105,7 @@ TAB_TOPICS: dict[str, Topic] = {
 #: The part of the manual for each window of the Workbench, by the name of its class (a
 #: subclass takes the part of its base). A window that is not here opens the Quick start.
 WINDOW_TOPICS: dict[str, Topic] = {
+    "PreferencesDialog": (_GS, "start-the-workbench"),  # Edit > Preferences…, item 8 there
     "AddConnectorDialog": (_GS, "add-two-connectors"),
     "CheckDialog": (_GS, "check-the-rules"),
     "ConfigDialog": (_GS, "give-the-config-folder"),
