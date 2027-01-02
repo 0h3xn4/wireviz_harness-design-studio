@@ -118,11 +118,12 @@ def test_meta_from_text_gives_the_pin_key_error_as_before(tmp_path: Path) -> Non
 
 
 # ---- SPD-07: export project by threads ----------------------------------------------------------
-def _item(k: int) -> Any:
-    return SimpleNamespace(file=f"W{k:03d}.yml", readable=True)
+def _item(k: int, folder: Path) -> Any:
+    """A stand-in harness of `folder` (its output folder, which the run locks, V645-S-05)."""
+    return SimpleNamespace(file=f"W{k:03d}.yml", stem=f"W{k:03d}", out_dir=folder, readable=True)
 
 
-def test_export_items_uses_threads_and_gives_the_list_order() -> None:
+def test_export_items_uses_threads_and_gives_the_list_order(tmp_path: Path) -> None:
     """Before: one harness after another in one thread. The first harness ends only after the
     third ended (in another thread), yet its result comes first."""
     seen: list[str] = []
@@ -137,7 +138,7 @@ def test_export_items_uses_threads_and_gives_the_list_order() -> None:
             third_done.set()
         return SimpleNamespace(item=item, result=None)
 
-    items = [_item(k) for k in range(8)]
+    items = [_item(k, tmp_path) for k in range(8)]
     got = list(pe.export_items(items, threads=3, export=export))
     assert waited == [True]
     assert [g.done.item for g in got] == items
@@ -158,7 +159,7 @@ def _serial_retries(stops: list[tuple[bool, bool]]) -> tuple[list[bool], list[bo
     return retries, stopped
 
 
-def test_the_retry_count_by_threads_is_that_of_one_after_another() -> None:
+def test_the_retry_count_by_threads_is_that_of_one_after_another(tmp_path: Path) -> None:
     """A harness whose dot stops asks then, after the harnesses before it ended: the same
     second tries as one after another, over random patterns of stops and random times."""
     r = random.Random(7)
@@ -185,7 +186,7 @@ def test_the_retry_count_by_threads_is_that_of_one_after_another() -> None:
                 end = second if asked[k] else True
             return SimpleNamespace(item=item, result=SimpleNamespace(dot_stopped=end))
 
-        items = [_item(k) for k in range(n)]
+        items = [_item(k, tmp_path) for k in range(n)]
         got = list(pe.export_items(items, threads=3, export=export))
         retries, stopped = _serial_retries(stops)
         assert [g.retry for g in got] == retries

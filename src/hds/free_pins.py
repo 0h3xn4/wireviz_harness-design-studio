@@ -56,6 +56,7 @@ from hds.connection_list import (
     ProjectNets,
     box_rows,
 )
+from hds.give_way import give_way
 from hds.library import NOT_CONNECTED
 from hds.mate_sheet import PINS_NOT_KNOWN, BoxPins, pins_not_known
 from hds.ods import Sheet, table_sheet
@@ -256,6 +257,7 @@ def _reached(
     blind: dict[str, dict[str, None]] = {}
     near_device: dict[str, dict[str, None]] = {}
     for r in connections.rows:
+        give_way()  # a worker of the Workbench may let other work go first (V645-S-01)
         near = near_name(r.device, r.box_connector, devices, pins) if r.box_connector else None
         if near is not None:
             given = (r.device, r.box_connector)

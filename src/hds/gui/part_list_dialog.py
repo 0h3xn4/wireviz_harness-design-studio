@@ -44,6 +44,7 @@ from hds.drc.parts import FIELDS, PART_MARKS, PartEdit, part_source, plan_part
 from hds.gui import strings as S
 from hds.gui.a11y import field_help, name_controls, refill_rows
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, widen
+from hds.gui.theme import mark
 
 #: The columns of the list: part ID and the fields that tell parts apart.
 LIST_FIELDS = ("category", "part_number", "manufacturer", "description", "approval")
@@ -170,6 +171,7 @@ class PartListDialog(Dialog):
         self.box.addWidget(self.outcome)
         self.new_button = QPushButton(S.PARTLIST_NEW)
         self.save_button = QPushButton(S.PARTLIST_SAVE)
+        mark(self.save_button, "primary")  # the one main action of the window (V645-V-02)
         self.remove_button = QPushButton(S.PARTLIST_REMOVE)
         close = QPushButton(S.CLOSE)
         self.new_button.clicked.connect(self.new_part)

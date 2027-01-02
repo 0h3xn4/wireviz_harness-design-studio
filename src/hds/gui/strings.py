@@ -116,6 +116,13 @@ RESTORE_KEPT: Final = "Restore"
 DELETE_KEPT: Final = "Delete copy"
 UNDO_RESTORE_KEPT: Final = "Restore work that was not saved"
 RESTORED_KEPT: Final = "Restored the work that was not saved. Save it to give it a file name."
+# a kept copy of work on a file (read-only, or its copy waited): named, and offered to Save
+# with the config of its folder (V645-E-04)
+KEPT_ORIGIN: Final = "; work on {name} in {folder}"
+RESTORED_KEPT_FROM: Final = (
+    "Restored the work on {name} that was not saved. Save offers {name} in {folder}, and the "
+    "rules use the config of that folder; the file there may have changed since."
+)
 DELETED_KEPT: Final = "Deleted the kept copy of the work that was not saved."
 # a question before the only copy of unsaved work goes (UX-FILES-05): no undo
 DELETE_KEPT_TITLE: Final = "Delete the kept copy?"
@@ -556,6 +563,9 @@ SYSTEM_SAVES_ITSELF: Final = (
 )
 # Save As into another project: the config folder of the new folder (HF3-20)
 SAVED_CONFIG_SWITCHED: Final = "The rules now use the config of the new folder. {config}."
+SAVED_CONFIG_NONE: Final = (
+    "The new folder has no config folder: the rules now use none, as a reopen does."
+)
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
 OPENED_EXAMPLE_PROJECT: Final = (
     "Opened the block diagram of the example project in {folder} on the System tab. "
@@ -1757,6 +1767,16 @@ PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
 PEXP_CANCELLED: Final = "Nothing was exported."
+# Stop in Export project (V645-S-06)
+PEXP_STOP: Final = "Stop"
+PEXP_STOP_HELP: Final = (
+    "Stop the export: the harnesses that are being exported are finished, no other is started. "
+    "Closing the window stops it too."
+)
+PEXP_STOPPING_BUTTON: Final = "Stopping…"
+PEXP_STOPPING: Final = (
+    "Stopping: the harnesses that are being exported are finished, no other is started."
+)
 # outputs changed by hand and filled-in plans are never replaced without a word (HF3-04, HF4-01)
 PEXP_REPLACE_TITLE: Final = "Replace changed outputs?"
 PEXP_REPLACE_TEXT: Final = (
@@ -5342,6 +5362,16 @@ OVERWRITE_SIDECAR_TEXT: Final = (
     "{meta} changed on disk since you opened {name}: another program changed the change "
     "register or other details. Save your version over it? What the other program wrote goes."
 )
+# the sidecar was removed, not changed, since the harness was opened (E2E-H-11)
+OVERWRITE_SIDECAR_GONE_TEXT: Final = (
+    "{meta} was removed from the disk since you opened {name}; {name} did not change. Save your "
+    "version? The save writes {meta} again, with the change register and other details of your "
+    "version."
+)
+OVERWRITE_SIDECAR_GONE_EMPTY: Final = (
+    "{meta} was removed from the disk since you opened {name}; {name} did not change. Save your "
+    "version? Your version has no details for {meta}, so it stays removed."
+)
 OVERWRITE_BOTH_TEXT: Final = (
     "{name} and {meta} changed on disk since you opened them. Save your version over them?"
 )
@@ -5628,7 +5658,8 @@ BOM_ITEM_COLUMNS: Final = (
 )
 BOM_ITEMS_HINT: Final = (
     "Type a description in the empty last row to add a line; clear its description to remove "
-    "it. Designators: the parts it goes with, such as J1, J2."
+    "it. The part numbers, manufacturer and supplier are further right: scroll sideways. "
+    "Designators: the parts it goes with, such as J1, J2."
 )
 BOM_ITEMS_DESIGNATORS_TIP: Final = (
     "The names of the connectors or cables that the line goes with, with a comma between them "
@@ -5638,6 +5669,11 @@ UNDO_ADD_BOM_ITEM: Final = "Add the parts list line {description}"
 UNDO_REMOVE_BOM_ITEM: Final = "Remove the parts list line {description}"
 UNDO_SET_BOM_ITEM: Final = "Set the {column} of a parts list line"
 UNDO_PASTE_BOM_ITEMS: Final = "Paste parts list lines"
+# a parts list text that the HTML page of the WireViz BOM reads as markup: kept, with a warning
+# (V645-E-03; the rule bom-text-markup lists it)
+BOM_ITEM_MARKUP: Final = (
+    "Kept. Note: {problem}. Check lists it as bom-text-markup until you change it."
+)
 # a cable that moved wires left with none (REC-11)
 EMPTY_CABLES_TITLE: Final = "Cable without wires"
 EMPTY_CABLE_TEXT: Final = (

@@ -53,6 +53,7 @@ from hds.adapter import (
 )
 from hds.config import Config
 from hds.files import atomic_write, atomic_write_bytes
+from hds.give_way import give_way
 from hds.inline import End as PairEnd
 from hds.inline import InlinePairs, inline_pairs
 from hds.meta import meta_path_for
@@ -81,7 +82,9 @@ class ProjectError(ValueError):
     """The folder holds no harness, a harness cannot be read, or the file cannot be written."""
 
 
-@dataclass(frozen=True)
+# slots: a project of 400 harnesses has tens of thousands of these, kept while it is open
+# (V645-S-03)
+@dataclass(frozen=True, slots=True)
 class BoxPinRow:
     """One pin of a box connector that a harness connector reaches."""
 
@@ -237,6 +240,7 @@ class ProjectNets:
         self._of: dict[str, _Harness] = {}
         self._sides: dict[str, _Sides] = {}
         for name, view in views:
+            give_way()  # a worker of the Workbench may let other work go first (V645-S-01)
             hit = None if kept is None else kept.get(name)
             self._of[name] = hit if hit is not None and hit.view is view else _harness(view)
 
@@ -462,7 +466,7 @@ def box_rows(project: ProjectNets, harness: str) -> tuple[list[BoxPinRow], list[
     its connectors that name no box connector."""
     view = project.view(harness)
     kind = view.meta.harness.kind
-    rows = [BoxPinRow(**{**r.__dict__, "kind": kind}) for r in _rows_of(project, harness)]
+    rows = [replace(r, kind=kind) for r in _rows_of(project, harness)]
     return rows, _unchecked(view, harness)
 
 
@@ -517,6 +521,7 @@ def same_unit(a: str | None, b: str | None) -> bool:
 def _claims(rows: Sequence[BoxPinRow]) -> tuple[list[BoxPinRow], tuple[Claim, ...]]:
     by_pin: dict[tuple[str, str, str], dict[str, str | None]] = {}
     for r in rows:
+        give_way()
         if r.box_connector:
             by_pin.setdefault((r.device, r.box_connector, r.pin), {}).setdefault(r.claimant, r.kind)
     claims: list[Claim] = []
@@ -529,9 +534,10 @@ def _claims(rows: Sequence[BoxPinRow]) -> tuple[list[BoxPinRow], tuple[Claim, ..
                 claims.append(Claim(*key, group, kind))
     out = []
     for r in rows:
+        give_way()
         who = by_pin.get((r.device, r.box_connector, r.pin), {}) if r.box_connector else {}
         others = tuple(x for x, k in who.items() if x != r.claimant and same_unit(k, r.kind))
-        out.append(r if not others else BoxPinRow(**{**r.__dict__, "claimed_by": others}))
+        out.append(r if not others else replace(r, claimed_by=others))
     return out, tuple(claims)
 
 
@@ -666,7 +672,11 @@ def connection_list(
     their nets when the caller has them already."""
     if project is None:
         project = ProjectNets(views)
-    return joined_list(folder, views, {name: box_rows(project, name) for name, _ in views})
+    rows_of: dict[str, tuple[Sequence[BoxPinRow], Sequence[str]]] = {}
+    for name, _view in views:
+        give_way()  # a worker of the Workbench may let other work go first (V645-S-01)
+        rows_of[name] = box_rows(project, name)
+    return joined_list(folder, views, rows_of)
 
 
 def joined_list(

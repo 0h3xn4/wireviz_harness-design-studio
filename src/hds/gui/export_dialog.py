@@ -161,9 +161,9 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
     when the folder holds no provenance file of this harness."""
     from hds.adapter import config_for
     from hds.meta import meta_path_for
+    from hds.project_status import checked_outputs
     from hds.provenance import (
         InputFile,
-        check_outputs,
         input_files,
         provenance_path,
         sha256_bytes,
@@ -192,7 +192,7 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
             # the config files and the library files of library-drift (roadmap R12)
             base = path.parent if path is not None else folder
             inputs += input_files(None, None, kind_config, base=base, meta=store.doc.meta)
-        result = check_outputs(prov, inputs)
+        result = checked_outputs(prov, inputs)  # also what the provenance lacks (V645-S-05)
     except (OSError, ValueError) as exc:
         return S.OUTPUTS_UNCHECKED.format(error=exc)
     if result.ok:

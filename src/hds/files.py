@@ -16,7 +16,8 @@
 - `disk_state`: the content hash of files, to see a change on disk.
 - `autosave_paths`: the crash-recovery copies `<file>.autosave` of the Workbench, and
   `autosave_base_path`: the record `<file>.yml.base.autosave` of the file state that a copy was
-  made from (E2E-H-02), so that a copy older than the file on disk can say so.
+  made from (E2E-H-02), so that a copy older than the file on disk can say so, with the copy that
+  it belongs to (V645-U-03).
 - `disk_message`: an `OSError` in plain words.
 - `can_write`: whether a save can write a file and its sidecar (else the Workbench opens the file
   read-only).
@@ -655,22 +656,36 @@ def write_autosave(
         with contextlib.suppress(FileNotFoundError):
             record.unlink()
     else:
-        text = json.dumps({"yml": base[0], "meta": base[1]}, sort_keys=True)
+        # the copy that the record belongs to: an older HDS writes a copy and leaves the record
+        # of this one beside it, which then describes no copy (V645-U-03)
+        copy = disk_state([a_yml])[0]
+        text = json.dumps({"yml": base[0], "meta": base[1], "copy": copy}, sort_keys=True)
         atomic_write(record, text + "\n", backup=False)
 
 
 def read_autosave_base(yml: Path) -> tuple[str | None, str | None] | None:
     """The file state (`disk_state` of the `.yml` and the sidecar) that the autosave copy of
-    `yml` was made from; None when the copy has no record (a copy of HDS 6.43 or older) or the
-    record cannot be read."""
+    `yml` was made from; None when the copy has no record (a copy of HDS 6.43 or older), the
+    record cannot be read, or it is not the record of the copy that is there now: an older HDS
+    wrote that copy over the one of the record, or the record of HDS 6.45.0 names no copy
+    (V645-U-03). The caller then goes by the times of the files. A record with no copy beside it
+    is removed."""
+    record = autosave_base_path(yml)
+    copy = autosave_paths(yml, yml)[0]
     try:
-        data = json.loads(autosave_base_path(yml).read_text(encoding="utf-8"))
+        data = json.loads(record.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    if not copy.exists():
+        with contextlib.suppress(OSError):
+            record.unlink()
         return None
     if not isinstance(data, dict):
         return None
     y, m = data.get("yml"), data.get("meta")
     if not isinstance(y, str) or not (m is None or isinstance(m, str)):
+        return None
+    if data.get("copy") is None or data.get("copy") != disk_state([copy])[0]:
         return None
     return y, m
 

@@ -85,7 +85,9 @@ EXPORT_SUFFIXES = (".ods", ".csv", ".tsv")
 WIRED_WORD = "wired"  # the State cell of a wired pin in the file (the window shows none)
 
 
-@dataclass(frozen=True)
+# slots: a project of 400 harnesses has tens of thousands of these, kept while it is open
+# (V645-S-03)
+@dataclass(frozen=True, slots=True)
 class DevicePin:
     """One row of the pins of a device: a pin of a box connector and one harness connector on
     it, or the pin alone when no wire reaches it. `state`: `WIRED` (""), `FREE`, `SPARE`,

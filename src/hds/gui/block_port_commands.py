@@ -37,6 +37,7 @@ from hds.gui.block_harness_commands import HarnessCommands
 from hds.gui.carry_dialog import files_text
 from hds.gui.device_pins_window import DevicePinsWindow
 from hds.gui.dialogs import MessageBox
+from hds.gui.fill_count import window_needs_low
 from hds.gui.link_check_job import LinkCheckJobs
 from hds.gui.link_pins_window import LinkPinsWindow
 from hds.library import (
@@ -195,7 +196,10 @@ class PortCommands(HarnessCommands):
         if self.views_error is not None:
             return None
         names = [b.name for b in self.diagram.blocks]
-        return self._pins.of(self.folder, self.views or [], names, self._views_key, self._devices())
+        with window_needs_low():  # the Go to… warm-up that makes them gives way no more
+            return self._pins.of(
+                self.folder, self.views or [], names, self._views_key, self._devices()
+            )
 
     def device_pins_of(self, device: str) -> tuple[list[DevicePin], str]:
         """The rows of Pins of `device` and the line above them."""

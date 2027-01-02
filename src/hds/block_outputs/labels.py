@@ -171,6 +171,7 @@ def _label_place(
     bundles: bool = False,
     index: _Index | None = None,
     own: int = -1,
+    edges: int = 0,
 ) -> tuple[float, float]:
     """Where along the line its label goes, in this order of choice:
     1. the first place on the line or just above or below it (from `where` outward) that covers
@@ -195,7 +196,11 @@ def _label_place(
     `taken` and the runs of all lines by grid cell (`_Index`), with `own` the number of this
     line in it (instead of `others`); None makes one. The index only finds the boxes and runs
     near a place sooner, and a place is tested by its edges, worked out as the `Box` of the
-    place would: the place is the same with or without it (LAG-01)."""
+    place would: the place is the same with or without it (LAG-01).
+    `edges`: the number of thin boxes along the edges of the subsystem frames that follow the
+    blocks in `taken`. 1. is first tried off them (a label across the edge of a frame hid it and
+    read as the label of neither side, V645-B-06); where no such place is free, the choice is
+    made as if they were not there (a label far from its line with a leader reads worse)."""
     w, h = width + 6.0, SMALL_SIZE * 1.5
     steps = [0.5 + k * 0.05 * sign for k in range(1, 10) for sign in (-1, 1)]
     tries = (where, 0.5, *steps)
@@ -207,6 +212,7 @@ def _label_place(
         index, own = _Index(taken, [*others, points]), len(others)
     index.sync()
     count = len(taken)  # the boxes taken before this label (the place is added at the end)
+    lo = blocks + edges  # the first box that is neither a block nor the edge of a frame
     free, covered = index.free, index.covered
     on_line: dict[float, Point] = {}
 
@@ -274,7 +280,7 @@ def _label_place(
         for k in itertools.compress(range(len(ok)), ok):
             e = far_edges[k]
             # (the cells of `e` are among the cells of its box with air around it, noted below)
-            if quiet(e, cells_of(e), blocks, count) and plain(far_places[k], e):
+            if quiet(e, cells_of(e), lo, count) and plain(far_places[k], e):
                 tried, found = k + 1, far_places[k]
                 break
         index.note(far_rooms[:tried])
@@ -335,18 +341,26 @@ def _label_place(
         place = fallback()
         return place if free(box_at(place), 0, blocks) else None
 
-    def bundle_choice() -> Place | None:
+    def clear(e: _Edges) -> bool:
+        """Covers nothing, not the edge of a frame either, and no other line runs between it
+        and the nearest point of its line (a place moved off a frame edge can sit beside a
+        bend of its line, nearer to another part of it than to its anchor)."""
+        centre = (e[0] + w / 2, e[1] + h / 2)
+        return free(e, 0, count) and not index.crossed(_foot(points, centre), centre, own)
+
+    def across_edges(e: _Edges) -> bool:  # covers nothing but the edges of frames
+        return free(e, 0, lo) if lo >= count else free(e, 0, blocks) and free(e, lo, count)
+
+    def bundle_choice(clear: Callable[[_Edges], bool] = across_edges) -> Place | None:
         """With `bundles`: a place on the line with no parallel neighbour through it; else, when
         only such places were free (a bundle, not a crowd), one beside the bundle (the outer
         line of a bundle); else the first free place on the line, as without bundles. The far
         places are only tried for a line in a bundle, so a crowded diagram costs no more."""
-        near = _first(places, box_at, lambda p, b: free(b, 0, count) and plain(p, b))
+        near = _first(places, box_at, lambda p, b: clear(b) and plain(p, b))
         if near is None or not bundles or unbundled(near, box_at(near)):
             return near
         later = places[places.index(near) + 1 :]  # the places before `near` are not free
-        found = _first(
-            later, box_at, lambda p, b: unbundled(p, b) and free(b, 0, count) and plain(p, b)
-        )
+        found = _first(later, box_at, lambda p, b: unbundled(p, b) and clear(b) and plain(p, b))
         if found is not None:
             return found
         reach = w / 2 + 6 * h  # beside the bundle: near it, not across the sheet
@@ -356,7 +370,7 @@ def _label_place(
             lambda p, b: (
                 unbundled(p, b)
                 and roomy(b)
-                and free(b, blocks, count)
+                and free(b, lo, count)
                 and nearest_plain(b)
                 and plain(p, b)
             ),
@@ -364,9 +378,10 @@ def _label_place(
         return beside if beside is not None else near
 
     choices: tuple[Callable[[], Place | None], ...] = (
+        lambda: bundle_choice(clear) if edges else None,
         bundle_choice,
         far_choice,
-        lambda: _first(places, box_at, lambda p, b: free(b, 0, count)),
+        lambda: _first(places, box_at, lambda p, b: across_edges(b)),
         clear_fallback,
         lambda: min(  # (after `far_choice` tried and noted every far place)
             itertools.compress(far(), roomy_far()), key=lambda p: labels(box_at(p)), default=None
@@ -418,14 +433,15 @@ def _label_shapes(
     blocks: int = 0,
     ceiling: float | None = None,
     square: bool = False,
+    edges: int = 0,
 ) -> list[Shape]:
     """The labels of the interface lines, placed where they cover no block and no label (see
-    `_label_place`; `blocks`: the number of block boxes at the start of `taken`; `ceiling`: no
-    label put off its line goes above it; `square`: right-angle lines, labels kept off bundles
-    of parallel lines)."""
+    `_label_place`; `blocks`: the number of block boxes at the start of `taken`, `edges` the
+    number of boxes of frame edges after them; `ceiling`: no label put off its line goes above
+    it; `square`: right-angle lines, labels kept off bundles of parallel lines)."""
     out: list[Shape] = []
     texts = [_label(i, status.get(i.id)) for i, _, _ in lines]
-    places = _placed(lines, texts, taken, least, blocks, ceiling, square)
+    places = _placed(lines, texts, taken, least, blocks, ceiling, square, edges)
     for (i, pts, _), label, (mx, my) in zip(lines, texts, places, strict=True):
         st = status.get(i.id)
         wide = text_width(label, SMALL_SIZE)
@@ -467,6 +483,7 @@ def _placed(
     blocks: int,
     ceiling: float | None,
     square: bool,
+    edges: int = 0,
 ) -> tuple[Point, ...]:
     """The centre of the label of each line (`_label_place`, in the order of `lines`), with the
     places added to `taken`. The places depend only on the points of the lines, the label texts
@@ -489,6 +506,7 @@ def _placed(
         blocks,
         ceiling,
         square,
+        edges,
     )
     with _PLACED_LOCK:
         hit = _PLACED.get(key)
@@ -509,7 +527,7 @@ def _placed(
     for n, ((_, pts, where), text) in enumerate(zip(lines, texts, strict=True)):
         stop_point()  # a drawing in the Workbench worker that a newer change replaced
         wide = text_width(text, SMALL_SIZE)
-        label = (key[0][n][0], where, wide, least, ceiling, square)
+        label = (key[0][n][0], where, wide, least, ceiling, square, edges)
         labels.append(label)
         index.sync()
         with _PLACED_LOCK:
@@ -529,7 +547,17 @@ def _placed(
             continue
         index.read()
         place = _label_place(
-            pts, where, wide, taken, least, blocks, ceiling, bundles=square, index=index, own=n
+            pts,
+            where,
+            wide,
+            taken,
+            least,
+            blocks,
+            ceiling,
+            bundles=square,
+            index=index,
+            own=n,
+            edges=edges,
         )
         index.reading = False
         box_cells, run_cells = frozenset(index.box_reads), frozenset(index.run_reads)

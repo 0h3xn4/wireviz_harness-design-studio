@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 
 from hds.gui import strings as S
 from hds.gui.dialogs import Dialog, _button_row, note_label, widen
+from hds.gui.theme import mark
 
 #: The shapes that show as a table (the rest is JSON on several lines).
 TABLE_SHAPES = ("list", "pairs", "map", "map_list")
@@ -187,6 +188,7 @@ class ValueEditor(Dialog):
         self.problem = note_label()
         self.box.addWidget(self.problem)
         self.set_button = QPushButton(S.VALUE_EDIT_SET)
+        mark(self.set_button, "primary")  # the one main action of the window (V645-V-02)
         cancel = QPushButton(S.CANCEL)
         self.set_button.clicked.connect(self.try_set)
         cancel.clicked.connect(self.reject)

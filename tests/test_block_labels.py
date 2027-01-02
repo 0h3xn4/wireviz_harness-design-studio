@@ -20,6 +20,7 @@ import pytest
 
 from hds.block_outputs import Rect, Text, drawing, layout, text_width
 from hds.block_outputs.jumps import _crossing
+from hds.block_outputs.placement import folded_view
 from hds.block_outputs.routes import _lines
 from hds.block_verify import link_status, verify
 from hds.blocks import (
@@ -113,7 +114,9 @@ def _labels_across_lines(diagram: Diagram, **kwargs: object) -> list[tuple[str, 
     """The labels with another line between them and their own line: (label, other line)."""
     d = drawing(diagram, **kwargs)  # type: ignore[arg-type]
     ox, oy = d.origin
-    lines = {i.id: (i.label, list(pts)) for i, pts, _ in _lines(diagram, layout(diagram))}
+    # the lines as drawn: a folded subsystem is one box with the links to its inside merged
+    shown = folded_view(diagram, kwargs.get("status"))[0]  # type: ignore[arg-type]
+    lines = {i.id: (i.label, list(pts)) for i, pts, _ in _lines(shown, layout(diagram))}
     out = []
     for t in _labels(diagram, **kwargs):
         own = str(t.key).split(":", 1)[1]

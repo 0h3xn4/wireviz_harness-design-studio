@@ -21,6 +21,7 @@ from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.config import ConfigError, library_folder
 from hds.device_pins import ProjectPins
 from hds.free_pins import block_names
+from hds.give_way import give_way
 from hds.gui import graphviz_check
 from hds.gui import strings as S
 from hds.gui.a11y import status_hushed
@@ -34,7 +35,6 @@ from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_text, docume
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
 from hds.gui.export_dialog import ExportDialog
-from hds.gui.fill_count import window_goes_first
 from hds.gui.go_to import GoToDialog, Target, harness_files, project_targets
 from hds.gui.icd_dialog import IcdDialog, ask_icd_file
 from hds.gui.library_window import LibraryWindow
@@ -268,7 +268,7 @@ class DialogCommands(EditCommands):
 
         def work() -> None:
             made = pins()
-            cache.harnesses(folder, harness_files(folder), between=window_goes_first)
+            cache.harnesses(folder, harness_files(folder), between=give_way)
             cache.pin_rows(folder, made)
 
         self._go_to_warm.start(work)

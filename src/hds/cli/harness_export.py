@@ -7,7 +7,10 @@ and the label list; `--check`, `--project` and `--release`, and the options of t
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+import signal
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +28,16 @@ from hds.cli.harness_base import _config_of, _config_used, _view
 
 # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
 SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
+#: the exit code of `export --project` stopped with Ctrl+C (V645-S-06), as a shell gives a
+#: program ended by it
+STOPPED = 130
+STOPPING = (
+    "Stopping (Ctrl+C): the harnesses that are being exported are finished, no other is started."
+)
+STOPPED_NOTE = (
+    "Stopped (Ctrl+C): {n} of {total} harness{es} not exported; {their} outputs are as they "
+    "were. Run the command again to export {them}."
+)
 DOT_ONCE_FROM_NOW = (
     "Graphviz dot was stopped on both tries for {n} harnesses: the drawing of each of the rest is "
     "tried once only."
@@ -37,7 +50,8 @@ def export_check(args: argparse.Namespace) -> int:
     from hds.adapter import config_for
     from hds.export import check_lines
     from hds.meta import load_meta, meta_path_for
-    from hds.provenance import check_outputs, input_files, provenance_path
+    from hds.project_status import checked_outputs
+    from hds.provenance import input_files, provenance_path
 
     yml = _input(args.file)
     if args.meta is not None and not Path(args.meta).is_file():
@@ -50,7 +64,8 @@ def export_check(args: argparse.Namespace) -> int:
     if not prov.is_file():
         _out(f"{prov}: there is no provenance file. Export first.")
         return FAIL
-    result = check_outputs(prov, input_files(yml, meta, config, meta=sidecar))
+    # also the outputs of an export that the provenance file does not list (V645-S-05)
+    result = checked_outputs(prov, input_files(yml, meta, config, meta=sidecar))
     for line in check_lines(result, yml, out_dir, meta, folder, bool(sidecar.changes)):
         _out(line)
     return OK if result.ok else FAIL
@@ -221,6 +236,7 @@ def export_project(args: argparse.Namespace) -> int:
     (`hds.project_export`), one line each, then a summary. Code 1 when one could not be read or
     exported or refused to replace a changed output (and with `--strict` / `--release` as for
     one file, over every harness of the folder)."""
+    from hds.export import ExportBusy
     from hds.project_export import ProjectError, export_item, list_project
 
     if args.file is not None:
@@ -242,9 +258,27 @@ def export_project(args: argparse.Namespace) -> int:
     if args.check:
         return _project_check(listing)
     _out(f"config folder: {listing.config}" if listing.config else "config folder: none")
-    done = _export_items(args, listing, export_item)
+    try:
+        done = _export_items(args, listing, export_item)
+    except ExportBusy as exc:  # another export writes into an output folder (V645-S-05)
+        _err(f"{PROG} export: {exc}")
+        return FAIL
     _out(listing.summary(done))
     _refused_hints(done, listing.folder)
+    stopped = [d for d in done if d.stopped]
+    if stopped:
+        n, total = len(stopped), len(done)
+        one = n == 1
+        _err(
+            STOPPED_NOTE.format(
+                n=n,
+                total=total,
+                es="" if total == 1 else "es",
+                their="its" if one else "their",
+                them="it" if one else "them",
+            )
+        )
+        return STOPPED
     bad = any(d.failed for d in done)
     if args.strict and any(d.open_errors for d in done):
         _err("design rules: open errors (--strict: code 1)")
@@ -264,12 +298,37 @@ def _export_items(args: argparse.Namespace, listing: Any, export_item: Any) -> l
     list, as one after another."""
     from hds.drc import folder_run
 
-    with folder_run():
-        return _export_each(args, listing, export_item)
+    with folder_run(), _ctrl_c() as stop:
+        return _export_each(args, listing, export_item, stop)
 
 
-def _export_each(args: argparse.Namespace, listing: Any, export_item: Any) -> list[Any]:
-    """`_export_items` (within `folder_run`)."""
+@contextmanager
+def _ctrl_c() -> Iterator[threading.Event]:
+    """An event that Ctrl+C sets while the block runs, in place of a KeyboardInterrupt in the
+    middle of the export (V645-S-06): the harnesses that run end as they are and their lines
+    are printed, no other starts. Only the main thread can catch the signal: elsewhere the
+    event is never set."""
+    stop = threading.Event()
+    if threading.current_thread() is not threading.main_thread():
+        yield stop
+        return
+
+    def caught(_signum: int, _frame: Any) -> None:
+        if not stop.is_set():
+            _err(STOPPING)
+        stop.set()
+
+    before = signal.signal(signal.SIGINT, caught)
+    try:
+        yield stop
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+def _export_each(
+    args: argparse.Namespace, listing: Any, export_item: Any, stop: threading.Event | None = None
+) -> list[Any]:
+    """`_export_items` (within `folder_run`); `stop`: no harness starts once it is set."""
     from hds.project_export import DOT_RETRY_HARNESSES, export_items
 
     options: dict[str, Any] = {
@@ -283,7 +342,7 @@ def _export_each(args: argparse.Namespace, listing: Any, export_item: Any) -> li
         "overview_paper": _paper(args),
         "labels": args.labels,
     }
-    exported = export_items(listing.items, export=export_item, **options)
+    exported = export_items(listing.items, export=export_item, stop=stop, **options)
     done = []
     twice = 0  # harnesses whose drawing was stopped on both tries
     for one in exported:

@@ -34,13 +34,16 @@ from fnmatch import fnmatchcase
 
 from hds.adapter import ConnectorView, HarnessView
 from hds.connection_list import ProjectNets, Reached, pin_signal
+from hds.give_way import give_way
 from hds.pin_rows import natural_key
 from hds.verify_icd import End, Link, Net, Pin
 
 COLUMNS = ("Signal", "Harness", "Kind", "Wire", "From", "To")
 
 
-@dataclass(frozen=True)
+# slots: a project of 400 harnesses has tens of thousands of these, kept while it is open
+# (V645-S-03)
+@dataclass(frozen=True, slots=True)
 class SignalRow:
     """One wire of a harness of the folder and the names it is found by."""
 
@@ -143,6 +146,7 @@ def signal_rows(
     for harness, view in views:
         kind = view.meta.harness.kind
         for net in project.nets(harness):
+            give_way()  # a worker of the Workbench may let other work go first (V645-S-01)
             own = {id(k): _own_names(project, harness, k) for k in net.links}
             shared = tuple(dict.fromkeys(n for names in own.values() for n in names))
             for k in net.links:
