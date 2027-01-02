@@ -268,7 +268,7 @@ class ConfigPlan:
                 f"reviews it and sets {name}.placeholder false."
             )
             if found is not None:
-                line = f"{KINDS_DIR}/{found[1]}/{line} " + KIND_FILE_WHOLE.format(
+                line = f"{KINDS_DIR}/{found[1]}/{line} " + _KIND_FILE_WHOLE.format(
                     file=f"{name}.json", kind=found[1]
                 )
             out.append(line)
@@ -404,7 +404,7 @@ def is_kind_folder(directory: Path) -> bool:
 
 
 #: After the placeholder line of a kind file, and in the warning on a kind file without a value
-KIND_FILE_WHOLE = (
+_KIND_FILE_WHOLE = (
     "It replaces {file} whole for harness kind {kind}: a key that it does not hold has no value "
     "for the harnesses of that kind."
 )
