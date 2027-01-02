@@ -6,7 +6,7 @@ and whether it may be combined with this GPL-3.0-only program.
 The allow-list holds the licences that the runtime dependencies really declare (checked on the
 installed distributions: click BSD-3-Clause, PyYAML MIT, pillow MIT-CMU, graphviz MIT, openpyxl and
 et-xmlfile MIT, defusedxml PSFL, PySide6-Essentials and shiboken6 "LGPL-3.0-only OR GPL-2.0-only
-OR GPL-3.0-only", colorama on Windows BSD) plus the other common GPL-3.0-compatible licences.
+OR GPL-3.0-only") plus the other common GPL-3.0-compatible licences.
 A licence that is not on the list, an empty or unknown licence, and an exception (WITH) are
 rejected: a person must check it and extend the list.
 

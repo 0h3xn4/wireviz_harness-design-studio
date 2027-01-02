@@ -1,0 +1,140 @@
+position,identification_number,colours
+1,0,Black
+2,1,Brown
+3,2,Red
+4,3,Orange
+5,4,Yellow
+6,5,Green
+7,6,Blue
+8,7,Violet
+9,8,Gray
+10,9,White
+11,90,White Black
+12,91,White Brown
+13,92,White Red
+14,93,White Orange
+15,94,White Yellow
+16,95,White Green
+17,96,White Blue
+18,97,White Violet
+19,98,White Gray
+20,901,White Black Brown
+21,902,White Black Red
+22,903,White Black Orange
+23,904,White Black Yellow
+24,905,White Black Green
+25,906,White Black Blue
+26,907,White Black Violet
+27,908,White Black Gray
+28,912,White Brown Red
+29,913,White Brown Orange
+30,914,White Brown Yellow
+31,915,White Brown Green
+32,916,White Brown Blue
+33,917,White Brown Violet
+34,918,White Brown Gray
+35,923,White Red Orange
+36,924,White Red Yellow
+37,925,White Red Green
+38,926,White Red Blue
+39,927,White Red Violet
+40,928,White Red Gray
+41,934,White Orange Yellow
+42,935,White Orange Green
+43,936,White Orange Blue
+44,937,White Orange Violet
+45,938,White Orange Gray
+46,945,White Yellow Green
+47,946,White Yellow Blue
+48,947,White Yellow Violet
+49,948,White Yellow Gray
+50,956,White Green Blue
+51,957,White Green Violet
+52,958,White Green Gray
+53,967,White Blue Violet
+54,968,White Blue Gray
+55,978,White Violet Gray
+56,9012,White Black Brown Red
+57,9013,White Black Brown Orange
+58,9014,White Black Brown Yellow
+59,9015,White Black Brown Green
+60,9016,White Black Brown Blue
+61,9017,White Black Brown Violet
+62,9018,White Black Brown Gray
+63,9023,White Black Red Orange
+64,9024,White Black Red Yellow
+65,9025,White Black Red Green
+66,9026,White Black Red Blue
+67,9027,White Black Red Violet
+68,9028,White Black Red Gray
+69,9034,White Black Orange Yellow
+70,9035,White Black Orange Green
+71,9036,White Black Orange Blue
+72,9037,White Black Orange Violet
+73,9038,White Black Orange Gray
+74,9045,White Black Yellow Green
+75,9046,White Black Yellow Blue
+76,9047,White Black Yellow Violet
+77,9048,White Black Yellow Gray
+78,9056,White Black Green Blue
+79,9057,White Black Green Violet
+80,9058,White Black Green Gray
+81,9067,White Black Blue Violet
+82,9068,White Black Blue Gray
+83,9078,White Black Violet Gray
+84,9123,White Brown Red Orange
+85,9124,White Brown Red Yellow
+86,9125,White Brown Red Green
+87,9126,White Brown Red Blue
+88,9127,White Brown Red Violet
+89,9128,White Brown Red Gray
+90,9134,White Brown Orange Yellow
+91,9135,White Brown Orange Green
+92,9136,White Brown Orange Blue
+93,9137,White Brown Orange Violet
+94,9138,White Brown Orange Gray
+95,9145,White Brown Yellow Green
+96,9146,White Brown Yellow Blue
+97,9147,White Brown Yellow Violet
+98,9148,White Brown Yellow Gray
+99,9156,White Brown Green Blue
+100,9157,White Brown Green Violet
+101,9158,White Brown Green Gray
+102,9167,White Brown Blue Violet
+103,9168,White Brown Blue Gray
+104,9178,White Brown Violet Gray
+105,9234,White Red Orange Yellow
+106,9235,White Red Orange Green
+107,9236,White Red Orange Blue
+108,9237,White Red Orange Violet
+109,9238,White Red Orange Gray
+110,9245,White Red Yellow Green
+111,9246,White Red Yellow Blue
+112,9247,White Red Yellow Violet
+113,9248,White Red Yellow Gray
+114,9256,White Red Green Blue
+115,9257,White Red Green Violet
+116,9258,White Red Green Gray
+117,9267,White Red Blue Violet
+118,9268,White Red Blue Gray
+119,9278,White Red Violet Gray
+120,9345,White Orange Yellow Green
+121,9346,White Orange Yellow Blue
+122,9347,White Orange Yellow Violet
+123,9348,White Orange Yellow Gray
+124,9356,White Orange Green Blue
+125,9357,White Orange Green Violet
+126,9358,White Orange Green Gray
+127,9367,White Orange Blue Violet
+128,9368,White Orange Blue Gray
+129,9378,White Orange Violet Gray
+130,9456,White Yellow Green Blue
+131,9457,White Yellow Green Violet
+132,9458,White Yellow Green Gray
+133,9467,White Yellow Blue Violet
+134,9468,White Yellow Blue Gray
+135,9478,White Yellow Violet Gray
+136,9567,White Green Blue Violet
+137,9568,White Green Blue Gray
+138,9578,White Green Violet Gray
+139,9678,White Blue Violet Gray

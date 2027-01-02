@@ -1,10 +1,10 @@
 # Family-group codes and part classes
 
-ECSS-Q-ST-30-11C gives each derating table for a set of *family-group codes*. A family-group code names a family of parts, for example `02-05`. This worksheet maps the codes that the standard names to the part classes that you write as `category` in `config/parts.json`.
+ECSS-Q-ST-30-11C Rev.2 gives each derating table for a set of *family-group codes*. A family-group code names a family of parts, for example `02-05`. This worksheet maps the codes that the standard names to the part classes that you write as `category` in `config/parts.json`.
 
 The worksheet states only what the standard says. The standard does not say which connector style is in which code. That is in a document that is not part of this repository. A parts engineer must fill in the last column for the parts of a project.
 
-> **Important.** Harness Design Studio does not read family-group codes. It does not read the `category` of a part either. The rules apply the factors of the config folder to every connector part and every wire part. This is conservative when a part is in the family of the table. It is not justified when a part is outside it.
+> **Important.** Harness Design Studio does not read family-group codes. The rules do not read the `category` of a part either (only the part pickers of the Workbench use it, to offer connector, wire and shield parts). The rules apply the factors of the config folder to every connector part and every wire part. This is conservative when a part is in the family of the table. It is not justified when a part is outside it.
 >
 > The `families` of `parts.json` are something else: connector families that give a contact rating (for example `Micro-D (MIL-DTL-83513)`), matched by part number. They are not the family-group codes of this worksheet.
 

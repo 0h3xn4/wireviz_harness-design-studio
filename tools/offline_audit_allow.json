@@ -11,7 +11,7 @@
     {
       "kind": "program",
       "name": "git",
-      "reason": "Git, only for `harness-design-studio diff --rev`, `drc --release --since` and `wires --project --since` (src/hds/git_show.py): `git rev-parse` and `git show REV:PATH` read a file (or the file list of a folder) of a revision from the object store of the local repository. Every Git transport is off (`-c protocol.allow=never`) and a partial clone fetches nothing (`GIT_NO_LAZY_FETCH=1`), so it cannot reach a remote. No other step starts it."
+      "reason": "Git, only through src/hds/git_show.py: `harness-design-studio diff --rev` and `diff --project --rev` (File > Changes in the project since…), `drc --release --since`, `wires --project --since`, `blocks diff --since` and `blocks export --mark-changes` (Highlight > Changed since…, which also lists the tags), `changes` and Design > Change register… > Suggest from Git… (whether the folder is in a work tree), and the revision line of the PDF for print, the connection overview PDF and the block diagram PDF. `git rev-parse`, `git show REV:PATH`, `git ls-tree`, `git cat-file --batch`, `git status` and `git for-each-ref` read a file, the files of a folder, the state of a file or the tags of the local repository from its object store. Every Git transport is off (`-c protocol.allow=never`) and a partial clone fetches nothing (`GIT_NO_LAZY_FETCH=1`), so it cannot reach a remote. No other step starts it."
     },
     {
       "kind": "command",

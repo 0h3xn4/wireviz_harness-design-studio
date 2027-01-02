@@ -1,0 +1,67 @@
+name: validation
+
+# The quick validation checks of docs/VALIDATION.md (tools/validation/quick.py): Harness Design
+# Studio against established tools and standards, case by case. References: ngspice (voltage
+# drop), the MIL-STD-681F and MIL-DTL-83513/3K colour tables of tools/validation/reference/
+# (pigtail codes), and upstream WireViz 0.4.1 from PyPI in a venv of its own (the BOM of every
+# shipped example; it must never go into the HDS environment, where it would replace
+# src/wireviz). The results are kept as a workflow artifact. A later version of HDS that no
+# longer agrees with a reference fails this check.
+on:
+  # A push runs CI only on master. A branch is checked through its pull request (no second run
+  # of the same commit), or by hand with workflow_dispatch.
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays: a reference tool that changed on the runner shows here
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Graphviz and ngspice
+        run: |
+          # The runner image's packages.microsoft.com source answers 403 at times and stops
+          # apt-get update (exit 100); nothing below comes from it, so drop it first.
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz ngspice
+      - run: python -m pip install -c packaging/constraints.txt -e ".[dev]"
+      - name: Upstream WireViz 0.4.1 in a venv of its own
+        run: |
+          python -m venv "$RUNNER_TEMP/upstream"
+          "$RUNNER_TEMP/upstream/bin/python" -m pip install "wireviz==0.4.1"
+          "$RUNNER_TEMP/upstream/bin/wireviz" --version
+      - name: Versions of the references
+        run: |
+          ngspice --version | head -n 2
+          dot -V
+      - name: Quick validation checks
+        run: |
+          python tools/validation/quick.py all validation-results \
+            --cases 60 --wireviz "$RUNNER_TEMP/upstream/bin/wireviz"
+      - name: The same checks as tests
+        env:
+          HDS_UPSTREAM_WIREVIZ: ${{ runner.temp }}/upstream/bin/wireviz
+        # -p no:pytest-qt: the dev extra brings pytest-qt, and this job has no Qt (no gui extra)
+        run: python -m pytest -p no:pytest-qt tests/test_validation_quick.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: validation-results
+          path: validation-results/**/results.csv
+          if-no-files-found: warn

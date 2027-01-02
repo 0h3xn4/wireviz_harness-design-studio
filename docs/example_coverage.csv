@@ -293,6 +293,7 @@ menu:go_to,flatsat/system.blocks.yaml,"Edit > Go to… (Ctrl+P): type W104 IF-6 
 menu:rename_signal,flatsat/W202.yml,"Edit > Rename signal… (a signal in every harness of the project: the places first, case twins and config files listed and not changed; see cli:rename-signal)",rename-signal
 menu:next_connector,-,"Edit > Next connector, Tab on the Harness canvas (selecting, no element of its own; the arrow keys move the selected blocks into the sidecar layout as a drag does)",
 menu:previous_connector,-,"Edit > Previous connector, Shift+Tab on the Harness canvas (selecting, no element of its own)",
+menu:preferences,-,"Edit > Preferences…: colour scheme, text size, your name, team standards folder, settings folder, start card row, remembered choices (the person on this computer, no element of a project)",
 menu:add_connector,flatsat/W204.yml,"Insert > Add connector (the inline P2); its row Part lists the generic parts of the materials list first (FS-GEN-MD09-F (generic)) and writes the WireViz pn, mpn and manufacturer and the sidecar part_id",
 menu:add_splice,flatsat/W206.yml,Insert > Add splice (SP1),
 menu:add_solder_joint,flatsat/W201.yml,"Insert > Add solder joint…: Inputs 2, Outputs 2 (S1: IN1, IN2, OUT1, OUT2)",
@@ -541,9 +542,12 @@ setting:export/pdf_paper,-,File > Export… or File > Export project…: Paper o
 setting:export/overview_paper,-,File > Export… or File > Export project…: the paper of Connection overview (PDF),-
 setting:export/labels,-,File > Export… or File > Export project…: the tick Label list (.csv),-
 setting:pin_face/view,-,"Inspector, select a connector: the Face of the connector, its view (mating face of its own side or of the other side, or wire side)",-
-setting:standards_folder,-,Design > Team standards…: Change folder…,-
-setting:start_card/learn_hidden,-,The start card: Hide on the row Open example… / Getting started; Help > Example and manual on the start card shows it again,-
+setting:standards_folder,-,"Design > Team standards…: Change folder…; Edit > Preferences…: Team standards, Change… or Use default",-
+setting:start_card/learn_hidden,-,"The start card: Hide on the row Open example… / Getting started; Help > Example and manual on the start card or Edit > Preferences…: Start card shows it again",-
 setting:tool_import/templates,-,File > Import > Harness from the tool format…: Choose… the templates files,-
+setting:preferences/colour_scheme,-,"Edit > Preferences…: Colour scheme (Follow the system, Light, Dark); Restore defaults sets it back",-
+setting:preferences/text_scale,-,"Edit > Preferences…: Text size (100 % to 200 %); Restore defaults sets it back",-
+setting:preferences/your_name,-,"Edit > Preferences…: Your name (the first By of a new change and Waived by of a waiver); empty it or Restore defaults",-
 proposal:goals,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: tick the goals and put them in order (the first counts most), then Save for team (apart, one-type, plugs, fewest)","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
 proposal:max_plugs,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: Most plugs per harness (4), then Save for team","blocks propose flatsat --goals apart,one-type,plugs,fewest --max-plugs 4 --save-goals"
 proposal:_sources,flatsat/config/proposal.json,"System tab: Diagram > Propose harnesses…: Source of the team goals, then Save for team (the source of the goals and the most plugs; empty, the sources in the file stay)",-

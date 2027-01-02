@@ -44,8 +44,8 @@ The exact version of each Python package of a release is in its SBOM (`sbom-*.cd
 
 | Work | Authors | Licence | Where it is |
 | --- | --- | --- | --- |
-| [Inter](https://github.com/rsms/inter) (font) | The Inter Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/`; Inter and Inter SemiBold are also embedded, with only the letters each document uses, in every PDF that Harness Design Studio writes (the harness sheet, the connection overview, the block diagram), which the licence allows. The embedded font keeps its copyright and licence notice. |
-| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (font) | The JetBrains Mono Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/` |
+| [Inter](https://github.com/rsms/inter) (font) | The Inter Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/`; Inter and Inter SemiBold are also embedded, with only the letters each document uses, in every PDF that Harness Design Studio writes (the harness sheet, the connection overview, the block diagram), which the licence allows. The embedded font keeps its copyright and licence notice. The PDF documents in the packages embed it too. |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (font) | The JetBrains Mono Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/`; also embedded in the PDF documents in the packages (the code and commands) |
 | [Lucide](https://lucide.dev) (icon shapes), with parts from [Feather](https://feathericons.com) | Lucide Contributors; Cole Bemis | ISC and MIT | `src/hds/gui/icons.py`, `src/hds/gui/resources/` |
 
 The program icon, the banner and the pictures of the documents are made for Harness Design Studio (GPL-3.0-only).
@@ -57,14 +57,15 @@ The `.deb`, `.tar.gz`, Windows setup and `.zip` packages hold a complete program
 - **Linux.** Graphviz and the libraries that Graphviz and Qt need come from the Ubuntu 24.04 packages. The Debian copyright file of each Ubuntu package is in `LICENSES/ubuntu/`, and the licence texts that these files name from `/usr/share/common-licenses` are in `LICENSES/ubuntu/common-licenses/`.
 - **Windows.** Graphviz comes from its Windows release. It brings the libraries GTS, cairo, pixman, Pango, GLib, libffi, gettext (libintl), GNU libiconv, PCRE2, HarfBuzz, GNU FriBidi, FreeType, Fontconfig, Expat, libpng, zlib, bzip2 and Brotli, and the Microsoft Visual C++ run time. `LICENSES/graphviz-windows/README.txt` names the project and the licence of each file.
 - **Python.** `LICENSES/Python.txt` also holds the licences of the code that is compiled into Python, for example libmpdec and HACL\*. On Windows, Python, Qt and Graphviz bring the Microsoft Visual C++ run time and the Windows Universal C Runtime (`LICENSES/graphviz-windows/msvc-runtime.txt`).
+- **Pillow.** The Pillow wheel brings its own copies of libraries: libavif, Brotli, FreeType, HarfBuzz, libjpeg-turbo, Little CMS, liblzma, OpenJPEG, libpng, libtiff, libwebp, libXau, libxcb and Zstandard (on Linux in the folder `pillow.libs`). The licence file of Pillow in `LICENSES/` holds their licence texts, and the Linux SBOM names the licence of each library.
 - **FreeType.** The packages hold FreeType (in the Windows Graphviz bundle, and on Linux from Ubuntu when Graphviz needs it). This software is based in part on the work of the FreeType Team ([freetype.org](https://freetype.org)). Portions of this software are copyright © The FreeType Project. All rights reserved.
 - **Qt.** Qt and Qt for Python are offered under the LGPL-3.0-only, the GPL-2.0-only, the GPL-3.0-only or a commercial licence of The Qt Company. The packages use them under the LGPL-3.0-only (`LICENSES/LGPL-3.0.txt`) and hold no commercial Qt licence; the notice of the commercial licence that the Windows wheels of Qt for Python carry is not copied into the packages. The Qt libraries hold code of other authors (for example zlib, HarfBuzz, PCRE2, libjpeg, libpng, libtiff, libwebp and the Unicode data); `LICENSES/qt-third-party.txt` in each package lists it with the copyright lines and licence texts that Qt names in the `qt_attribution.json` files of the same Qt version, and the other libraries in the Qt folder of the package: ICU 73.2 on Linux, and on Windows Mesa 11.2.2 with LLVM 3.6.2, the software OpenGL `opengl32sw.dll`.
-- **Both.** The packages are made with [PyInstaller](https://pyinstaller.org) (GPL-2.0-or-later with the PyInstaller bootloader exception). The Windows setup is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell, with portions by Martijn Laan (the Inno Setup License).
+- **Both.** The packages are made with [PyInstaller](https://pyinstaller.org) (GPL-2.0-or-later with the PyInstaller bootloader exception; the run-time hooks that it puts into each program are Apache-2.0; both licence texts are in `LICENSES/pyinstaller.txt`). The Windows setup is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell, with portions by Martijn Laan (the Inno Setup License).
 - **Source code.** `LICENSES/SOURCES.txt` in each package names the version of each part and where its source code is. Each release also has the source code of the bundled parts under the LGPL, the GPL and the EPL, in the exact versions of its packages, as release files: `harness-design-studio-<version>-source-linux.tar` (Qt, Qt for Python and the Ubuntu source package of each bundled Ubuntu library and of Graphviz) and `harness-design-studio-<version>-source-windows.tar` (Qt, Qt for Python, Graphviz, GTS, cairo, Pango, GLib, gettext, libiconv and FriBidi, with the build recipe that the Graphviz project used). `MANIFEST.tsv` in each archive names every file with its SHA-256 and where it came from.
 
 ## Tools that build and test the program
 
-These tools are not in the program or its packages. The project uses them to test the program and to make its documents: pytest and its plug-ins (pytest-qt, pytest-xdist, pytest-timeout, pytest-cov), mypy, Ruff, jsonschema, markdown-it-py, pypdf, Playwright with Chromium (the PDF documents), the CycloneDX tools (the SBOMs) and GitHub Actions.
+These tools are not in the program or its packages. The project uses them to test the program, to check its packages and to make its documents: pytest and its plug-ins (pytest-qt, pytest-xdist, pytest-timeout, pytest-cov) with coverage.py, mypy, Ruff, jsonschema, the REUSE tool (the licence lines of every file), markdown-it-py, pypdf, Playwright with Chromium (the PDF documents), the CycloneDX format (the SBOMs), the advisory databases of osv.dev (the vulnerability scan), lintian (the check of the `.deb`), strace and Xvfb (the offline audit and the Workbench tests on Linux) and GitHub Actions.
 
 ## Standards and documents that the program refers to
 
@@ -72,12 +73,14 @@ The rules, the plans and the manuals name these documents. Harness Design Studio
 
 | Document | Publisher | Where the program uses it |
 | --- | --- | --- |
-| ECSS-Q-ST-30-11C, Derating of EEE components | European Cooperation for Space Standardization (ECSS) | The requirement IDs of the rules, the family-group codes, the opt-in derating profile |
-| ECSS-E-ST-20-07C, Electromagnetic compatibility | ECSS | The requirement IDs of the rules |
+| ECSS-Q-ST-30-11C Rev.2, Derating of EEE components | European Cooperation for Space Standardization (ECSS) | The requirement IDs of the rules, the family-group codes, the opt-in derating profile |
+| ECSS-E-ST-20-07C Rev.2, Electromagnetic compatibility | ECSS | The requirement IDs of the rules |
 | ESCC 3901, wires and cables | European Space Components Coordination (ESCC) | One requirement ID of the rules |
-| NASA-STD-8739.4A with Change 2, Workmanship Standard for Crimping, Interconnecting Cables, Harnesses, and Wiring | NASA | The workmanship references of `workmanship.json` |
-| MIL-STD-681, the colour code by pin number | U.S. Department of Defense | The shipped pigtail colour code, as Glenair prints it in "MIL-STD-681 Color Code Chart for Micro-D Connectors" |
-| MIL-DTL-83513, micro-D connectors | U.S. Department of Defense | A name of a connector family in the examples |
+| NASA-STD-8739.4A with Change 4, Workmanship Standard for Crimping, Interconnecting Cables, Harnesses, and Wiring | NASA | The workmanship references of the opt-in profile `nasa-std-8739.4a` and of `workmanship.json` in the flatsat example |
+| MIL-STD-681, the colour code by pin number | U.S. Department of Defense | The shipped pigtail colour code `MIL-STD-681`: Table I of MIL-STD-681F with Change 1 in order, as Glenair prints it in "MIL-STD-681 Color Code Chart for Micro-D Connectors" |
+| MIL-DTL-83513, micro-D connectors | U.S. Department of Defense | A name of a connector family in the examples and of the opt-in profile `mil-dtl-83513`; the shipped pigtail colour code `MIL-DTL-83513/3` (note 5 of that sheet). The specification gives no contact current rating |
+| MIL-DTL-24308, D-subminiature connectors | U.S. Department of Defense | The pin faces of the high-density D-sub inserts (arrangement 2) in the Inspector and the connection overview |
+| Micro-D Performance Specifications (page A-12, Rev. 12.07.20), which names EIA-364-70 as the test of its current rating | Glenair, Inc. | The contact rating of 3 A of the opt-in profile `mil-dtl-83513`: a maker's rating, not a value of MIL-DTL-83513 |
 | IEC 60757, DIN 47100 and the other colour codes of WireViz | IEC, DIN and the other publishers | The colour names and codes of WireViz (`docs/syntax.md`) |
 
 ## The example data
@@ -105,6 +108,7 @@ An AI coding assistant generated most of the Harness Design Studio code, tests a
 
 - **This program and WireViz:** GPL-3.0-only, in [`LICENSE`](LICENSE). Copyright 2020-2026 Daniel Rojas and the WireViz contributors; 2026 0h3xn4.
 - **The fonts and the icons:** beside them in `src/hds/fonts/` and `src/hds/gui/resources/`; [`REUSE.toml`](REUSE.toml) names their authors and licences.
+- **The files of the repository:** each file names its licence in its SPDX lines or in [`REUSE.toml`](REUSE.toml), and the folder [`LICENSES/`](LICENSES) holds each licence text that they name (`reuse lint` checks it).
 - **The release packages:** the folder `LICENSES/` of the installed program holds the licence text of Python, of each Python package, of Qt, of Graphviz and of each library, and `SOURCES.txt`.
 
 When a work on this page is missing or named wrongly, please tell us in an [issue](https://github.com/0h3xn4/wireviz_harness-design-studio/issues).

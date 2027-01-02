@@ -370,6 +370,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "config": ("Config and parts…", ""),
     "types": ("Types of the project…", ""),
     "standards": ("Team standards…", ""),
+    "preferences": (
+        "Preferences…",
+        "Your colour scheme, text size and name on this computer; projects and exported files "
+        "do not change",
+    ),
     "project_parts": (
         "Parts of the project…",
         "The part numbers that the harnesses of the project use, the generic ones first; "
@@ -1953,6 +1958,14 @@ CONFIG_KINDS_ALL: Final = (
 )
 CONFIG_UNREAD: Final = (
     "The config folder {folder} cannot be read, so the rules use none of its values: {error}"
+)
+# a file of a kind folder that holds no value hides its base file (config --set before 6.47.0)
+CONFIG_EMPTY_KIND: Final = (
+    "Each of {files} in kinds/{kind} holds no value and replaces the base file of its name whole "
+    "for harness kind {kind}, so none of the base values counts for those harnesses. If nobody "
+    "put it there on purpose (config --set into a kind folder wrote such files before 6.47.0), "
+    "remove it: choose {kind} under For harness kind, the key FILE.placeholder of the file, "
+    "and Unset."
 )
 CONFIG_PROJECT_CHANGED: Final = "The open harness is in {project} now: the window shows its config."
 CONFIG_NO_PROJECT: Final = "no project folder yet"
@@ -5741,3 +5754,90 @@ SETTINGS_DAMAGED: Final = (
     "The settings file {file} is damaged: the settings that cannot be read use their defaults "
     "(the recent files, the export choices). Each setting made again is saved."
 )
+# Edit > Preferences… (the preferences of the person on this computer, hds.gui.preferences)
+PREF_TITLE: Final = "Preferences"
+PREF_NOTE: Final = (
+    "How the Workbench looks and what it fills in for you, on this computer. Each change is "
+    "saved and shown at once."
+)
+PREF_MORE: Final = (
+    "Preferences never change a project, a check or an exported file: a colleague with other "
+    "preferences makes the same files from the same project. The settings of a project and "
+    "of the team are in Design > Config… and Design > Types of the project…."
+)
+PREF_LOOK: Final = "Appearance"
+PREF_SCHEME: Final = "Colour scheme"
+PREF_SCHEME_SYSTEM: Final = "Follow the system"
+PREF_SCHEME_SYSTEM_NOW: Final = "Follow the system (now {name})"
+PREF_SCHEME_LIGHT: Final = "Light"
+PREF_SCHEME_DARK: Final = "Dark"
+PREF_SCHEME_NAMES: Final = {"light": "light", "dark": "dark"}
+PREF_TEXT_SIZE: Final = "Text size"
+PREF_TEXT_SIZE_ITEM: Final = "{percent} %"
+PREF_TEXT_SIZE_DEFAULT: Final = "{percent} % (default)"
+PREF_TEXT_SIZE_NOTE: Final = (
+    "The text of every window, in addition to the display scaling of the system. The text "
+    "size of Windows (Accessibility > Text size) does not reach the Workbench; this does."
+)
+PREF_YOU: Final = "You"
+PREF_NAME: Final = "Your name"
+PREF_NAME_PLACEHOLDER: Final = "such as A. Person"
+PREF_NAME_NOTE: Final = (
+    "The first value of By in a new row of Design > Change register… and of Waived by when "
+    "you waive a finding; you can still change it there. Empty: {login}."
+)
+PREF_NAME_NOTE_LOGIN: Final = (
+    "your login name “{login}” for a waiver, the name of the row before for a change"
+)
+PREF_NAME_NOTE_NO_LOGIN: Final = "the name of the row before for a change, none for a waiver"
+PREF_FOLDERS: Final = "Folders"
+PREF_STANDARDS: Final = "Team standards"
+PREF_STANDARDS_CHANGE: Final = "Change…"
+PREF_STANDARDS_DEFAULT: Final = "Use default"
+PREF_STANDARDS_CHANGE_NAME: Final = "Change the team standards folder"
+PREF_STANDARDS_DEFAULT_NAME: Final = "Use the default team standards folder"
+PREF_STANDARDS_TITLE: Final = "Folder of the team standards"
+PREF_STANDARDS_NOTE: Final = (
+    "Where Design > Team standards… lists the standards of your team, for example a shared "
+    "drive. The same as Change folder… there."
+)
+PREF_SETTINGS: Final = "Settings folder"
+PREF_COPY_PATH: Final = "Copy path"
+PREF_COPY_PATH_NAME: Final = "Copy the path of the settings folder"
+PREF_SETTINGS_NOTE: Final = (
+    "Holds these preferences, the recent files, the error log workbench-errors.log and the "
+    "copies of unsaved work (unsaved/). Give the error log when you report a problem."
+)
+PREF_START: Final = "Start card"
+PREF_LEARN: Final = "Show the row Open example… and User manual"
+PREF_REMEMBERED: Final = "Remembered choices"
+PREF_REMEMBERED_NOTE: Final = (
+    "Export remembers the PDF tick, the paper and the label list, the pin face its side and "
+    "Import tool files its templates. Forget them, and these windows start with their first "
+    "choices the next time they open."
+)
+PREF_FORGET: Final = "Forget remembered choices"
+PREF_RESTORE: Final = "Restore defaults"
+PREF_RESTORE_TIP: Final = (
+    "Follow the system, 100 %, no name, the default standards folder and the row on the start "
+    "card shown. The remembered choices stay."
+)
+PREF_OUT_SCHEME: Final = "Colour scheme: {scheme}."
+PREF_OUT_TEXT_SIZE: Final = "Text size: {percent} %."
+PREF_OUT_NAME: Final = "Your name: {name}. New changes and waivers offer it."
+PREF_OUT_NAME_NONE: Final = (
+    "No name kept: a new change offers the name of the row before, a waiver “{login}”."
+)
+PREF_NO_LOGIN: Final = "no name"
+PREF_OUT_STANDARDS: Final = "Team standards folder: {folder}."
+PREF_OUT_COPIED: Final = "Copied {path} to the clipboard."
+PREF_OUT_LEARN_SHOWN: Final = "The start card shows the row Open example… and User manual."
+PREF_OUT_LEARN_HIDDEN: Final = "The start card hides the row Open example… and User manual."
+PREF_OUT_FORGOT: Final = "Forgot {n} remembered choices."
+PREF_OUT_FORGOT_ONE: Final = "Forgot 1 remembered choice."
+PREF_OUT_FORGOT_NONE: Final = "No window had a remembered choice."
+PREF_OUT_RESTORED: Final = (
+    "Restored the defaults: follow the system, 100 %, no name, the default standards folder, "
+    "the row on the start card shown."
+)
+PREF_OUT_RESTORED_NAME: Final = " Your name was {name}; type it again to keep it."

@@ -32,7 +32,9 @@ for the options of one command.
 .B harness-design-studio gui
 opens the Workbench, as
 .BR harness-design-studio-gui (1)
-does.
+does. The Command Line Reference of the manuals
+(HDS-CLI_Command-Line-Reference.pdf, see FILES) describes each command and
+each option.
 .SH OPTIONS
 .TP
 .BR \-h ", " \-\-help
@@ -40,6 +42,117 @@ Show the commands and exit.
 .TP
 .B \-\-version
 Show the version of the program and of its WireViz core, and exit.
+.SH COMMANDS
+.TP
+.B render
+The WireViz outputs of a harness: diagram (SVG, PNG), BOM and HTML page.
+.TP
+.B drc
+Check the design rules of a harness; with
+.BR \-\-project ,
+the status table of a folder of harnesses or the values still to fill in.
+.TP
+.B plan
+Write the harness plan (.ods) and verify it; with
+.BR \-\-retest ,
+list the tests to repeat after a change.
+.TP
+.B export
+The diagram, the BOM, the harness plan, the rule report and the provenance
+file in one go; with
+.BR \-\-project ,
+every harness of a folder whose outputs are not current.
+.TP
+.B config
+Make a config folder (files to fill in), apply a profile, or set or remove one
+key of a config file.
+.TP
+.B import\-parts
+Merge a parts list into config/parts.json.
+.TP
+.B wires
+Import or export the wire list of a harness; with
+.BR \-\-project ,
+the connection list, the interfaces, the bench sheets, the parts list and the
+trace matrix of a folder.
+.TP
+.B schema
+Write the JSON Schemas of the sidecar, the config files and the block diagram.
+.TP
+.B diff
+List what changed between two harnesses and their sidecars, or in a project
+since a Git revision. A file that holds no harness is refused.
+.TP
+.B verify
+Check a harness against an ICD wire list (crossed, missing, extra wires).
+.TP
+.B changes
+List the change register of a harness, add a row, or suggest its text from Git.
+.TP
+.B library
+List, add and save the connectors and devices of a connector library.
+.TP
+.B parts
+Replace a part number everywhere in a project, or list where a part is used.
+.TP
+.B import\-tool
+Import harness files of the tool format (pinlevel, pinfunction).
+.TP
+.B blocks
+Check, list, draw, verify and compare the block diagram of a project, rename a
+block, import a changed list, make new harnesses from its links, and propose
+harnesses.
+.TP
+.B rename\-connector
+Rename a connector of a harness and each mates_connector of the other sidecars
+of the folder that names it.
+.TP
+.B rename\-signal
+Rename a signal in every harness of a folder; the list of places comes first.
+.TP
+.B types
+List, add, rename or remove the block types, models, interface types, harness
+kinds, pin terminations and pigtail colour codes of a project.
+.TP
+.B standard
+Save the config folder of a project as a team standard, list the standards, or
+apply one.
+.TP
+.B gui
+Open the Workbench, empty unless a file is given.
+.SH EXIT STATUS
+.TP
+.B 0
+The command is done; for
+.BR drc ,
+no open error.
+.TP
+.B 1
+The command found a problem: an open design rule error, a file that is missing
+or not correct, a WireViz error, a failed step of an export, or outputs that
+.B export \-\-check
+finds not current.
+.TP
+.B 2
+Wrong use of the command: an unknown command or option, or a missing argument.
+.PP
+.B diff
+and
+.B verify
+give 0 when the files are equal or match, 1 when they differ, and 2 for wrong
+use or a file that they cannot read.
+.B import\-tool
+gives 3 when cable lengths without a unit are not written.
+.B export \-\-project
+stopped with Ctrl+C gives 130.
+.SH ENVIRONMENT
+.TP
+.B HDS_STANDARDS
+The folder of the team standards of
+.BR "harness-design-studio standard" .
+.TP
+.B SOURCE_DATE_EPOCH
+When set, the export records this time in the provenance file.
 .SH FILES
 .TP
 .I /opt/harness-design-studio/

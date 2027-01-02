@@ -12,7 +12,10 @@ with English subtitles (`.vtt`):
 3. `HDS-3-design-and-check-a-harness-for-electrical-engineers.mp4`: design and check a harness (6 min).
 4. `HDS-4-build-test-and-rework-for-AIT-engineers.mp4`: build, test and rework (5 min).
 
-They are also files of the 6.43.1 release. They are not in the program or its packages.
+They are also files of the 6.43.1 release. They are not in the program or its packages. The
+branch `tutorial-videos` holds the same files: a release attaches them only when its workflow
+runs with the input `videos` ticked. A later version of the program can look different from
+the videos; the user manual of your version (`F1`) is the reference.
 
 The narrator is an AI voice (Chatterbox Turbo by Resemble AI), made from a voice sample of the
 owner of the repository with the owner's consent. The credits and the disclaimer for the videos
