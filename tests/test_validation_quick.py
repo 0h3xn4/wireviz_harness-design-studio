@@ -57,6 +57,17 @@ def test_the_bom_equals_upstream_wireviz(tmp_path: Path) -> None:
     assert total >= 20 and bad == 0, (tmp_path / "results.csv").read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(
+    not os.environ.get("HDS_UPSTREAM_WIREVIZ"),
+    reason="HDS_UPSTREAM_WIREVIZ (the wireviz command of upstream WireViz 0.4.1) is not set",
+)
+def test_a_relative_output_folder_works(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Upstream WireViz runs in the folder of each harness: the output folder must be absolute."""
+    monkeypatch.chdir(tmp_path)
+    q = _quick()
+    assert q.main(["upstream-bom", "rel", "--wireviz", os.environ["HDS_UPSTREAM_WIREVIZ"]]) == 0
+
+
 def test_a_missing_reference_is_named_and_gives_exit_code_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

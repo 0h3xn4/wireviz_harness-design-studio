@@ -339,6 +339,7 @@ def check_upstream_bom(out: Path, wireviz: str | None) -> tuple[int, int]:
         raise MissingReference(
             "give --wireviz: the wireviz command of a separate venv with the PyPI WireViz 0.4.1"
         )
+    out = out.resolve()
     version = _run([wireviz, "--version"]).stdout.strip()
     rows: list[dict[str, object]] = []
     for src in shipped_harnesses():
@@ -377,6 +378,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "pigtail": check_pigtail,
         "upstream-bom": lambda o: check_upstream_bom(o, args.wireviz),
     }
+    # absolute: upstream WireViz runs in the folder of each harness, where a relative OUT
+    # would point somewhere else
+    args.out = args.out.resolve()
     names = list(checks) if args.check == "all" else [args.check]
     code = 0
     for name in names:
