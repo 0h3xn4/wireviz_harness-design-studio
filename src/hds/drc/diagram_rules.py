@@ -851,6 +851,42 @@ def built_links(ctx: Ctx, diagram: Diagram) -> list[Interface]:
     ]
 
 
+def link_line_pins(ctx: Ctx) -> dict[tuple[str, str], tuple[str, str, str]]:
+    """Pin -> (line, link id, block) for each pin whose signal is the name of a line of the
+    interface type of a link that the harness builds (`built_links`), on a connector that
+    carries the link at one of its blocks (`_carrying`) and has no library record
+    (`mates_connector`): there the name is that of the line of the link (New harness… names
+    the pins so), not the direction of the pin; a library connector names its pins as the
+    device does. Empty for a harness not saved, or a folder without a readable block diagram.
+    Made once per check; `wire-direction` reads it."""
+    return ctx.cached("link_line_pins", lambda: _link_line_pins(ctx))
+
+
+def _link_line_pins(ctx: Ctx) -> dict[tuple[str, str], tuple[str, str, str]]:
+    view = ctx.view
+    if view.path is None:
+        return {}
+    folder = view.path.parent
+    diagram = _diagram_of(folder, _types_of(view, folder))
+    if diagram is None:
+        return {}
+    out: dict[tuple[str, str], tuple[str, str, str]] = {}
+    for i in built_links(ctx, diagram):
+        lines = set(diagram.types.interface_lines(i.type))
+        if not lines:
+            continue
+        for block in i.ends:
+            for cid in _carrying(ctx, diagram, i, block):
+                c = ctx.connectors[cid]
+                if c.meta.mates_connector:  # the names of the library device
+                    continue
+                for pin in c.pins:
+                    signal = ctx.signal((cid, pin))
+                    if signal in lines:
+                        out[(cid, pin)] = (signal, i.id, block)
+    return out
+
+
 SHIELD_WORDS = {"overall": "an overall shield", "pairs": "shielded twisted pairs"}
 
 
