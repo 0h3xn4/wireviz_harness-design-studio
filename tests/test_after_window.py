@@ -8,6 +8,7 @@ stopped for 0.7-1.1 s while the worker drew the status)."""
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -45,8 +46,48 @@ def test_the_drawing_waits_while_the_window_paints(monkeypatch: pytest.MonkeyPat
     done, out = _waiter(threading.Event())
     assert not done.wait(0.2)
     fill_count.window_free()
-    assert done.wait(10)
+    assert done.wait(10), _state()
     assert out == [False]
+
+
+def _state() -> str:
+    """What `after_window` waits for, in the message of a failed wait (a wait of 10 s on a
+    Windows runner stopped a release gate once, with no trace of the cause)."""
+    now = time.monotonic()
+    return (
+        f"busy {fill_count._busy[0]} for {now - fill_count._busy[1]:.2f} s, "
+        f"awake {now - fill_count._awake[0] if fill_count._awake[0] else 0:.2f} s, "
+        f"used {now - fill_count._used_at[0]:.2f} s ago, "
+        f"threads {[t.name for t in threading.enumerate()]}"
+    )
+
+
+def test_an_event_in_another_thread_does_not_hold_the_drawing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An event of the window that runs in another thread neither paints the window nor counts
+    (and cannot race the count of the window thread): the drawing goes on at once."""
+    monkeypatch.setattr(fill_count, "BUSY_CAP_S", 60.0)
+    entered, leave = threading.Event(), threading.Event()
+
+    def other() -> None:
+        fill_count.window_busy()
+        entered.set()
+        leave.wait(10)
+        fill_count.window_free()
+
+    thread = threading.Thread(target=other, daemon=True)
+    thread.start()
+    try:
+        assert entered.wait(10)
+        assert fill_count._busy[0] == 0
+        done, out = _waiter(threading.Event())
+        assert done.wait(10), _state()
+        assert out == [False]
+    finally:
+        leave.set()
+        thread.join(10)
+    assert fill_count._busy[0] == 0
 
 
 def test_a_stop_ends_the_wait_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
