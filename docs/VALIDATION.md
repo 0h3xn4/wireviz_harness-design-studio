@@ -34,11 +34,13 @@ project's own requirements, or the inspection and test of the real harness. See
   files identical to PyPI). The bills of materials equal what upstream WireViz makes, byte for
   byte, on 45 example harnesses. The plan, CSV, JSON, provenance, diff and KiCad import outputs
   agree with LibreOffice, Python's csv reader, jq, jsonschema, sha256sum, git and kicad-cli on
-  every case. The fonts of the PDF files are embedded from 6.47.0 on.
+  every case. From 6.47.0 on, the fonts of the PDF files are embedded (checked on the published
+  6.47.0 files).
 - **Found and fixed:** 40 issues (2 high, 11 medium, 27 low), listed below. None of them gave a
   wrong calculation result. The two high ones were mirrored high-density D-sub faces and a block
   diagram edit that stopped all later saves of the diagram. 38 are fixed in 6.46.0 and were
-  checked again on the published 6.46.0 files; the PDF fonts are fixed in 6.47.0; one is a
+  checked again on the published 6.46.0 files; the PDF fonts are fixed in 6.47.0 and were checked
+  again on its published files; one is a
   problem of the upstream WireViz HTML page.
 - **No established counterpart.** Some checks are conventions of HDS itself (signal name
   matching, data completeness rules, exit codes). For those, the reference is a truth table
@@ -67,7 +69,8 @@ harnesses and the shipped examples. No customer data was used.
 ## Results by area
 
 Version checked: HDS 6.45.0 (tag v6.45.0), 1 January 2027. Every row that failed was run again on
-the published files of 6.46.0 (tag v6.46.0), 2 January 2027. *Fixed in* names the version that
+the published files of 6.46.0 (tag v6.46.0), 2 January 2027, and the PDF font rows on those of
+6.47.0 (tag v6.47.0). *Fixed in* names the version that
 holds the fix; "-" means nothing had to be fixed.
 
 ### Calculations and electrical rules
@@ -126,7 +129,7 @@ holds the fix; "-" means nothing had to be fixed.
 | Workbench settings file | Python configparser (strict) | 8 round trips + a damaged file | Round trips agree. 6.46.0 names a damaged file in the status bar (VAL3-15) | 6.46.0 |
 | Types, standards and library commands | The published schemas; upstream WireViz render | 21 commands | All files valid, all harnesses render | - |
 | Drawings with two Graphviz versions | Graphviz 2.43 (Ubuntu) and 16.1.2 (built from the release's source archive) | 45 harnesses | Identical BOM, .gv and texts | - |
-| Screen reader use | Orca 46.1 (Linux) and NVDA 2026.1 (Windows) | the changed windows | Earlier findings closed. In 6.45.0 one button was announced with the wrong name (VAL3-11); in 6.46.0 its accessible name is its text (read through Qt's accessibility interface, not heard again with Orca) | 6.46.0 |
+| Screen reader use | Orca 46.1 (Linux) and NVDA 2026.1 (Windows) | the changed windows | Earlier findings closed. In 6.45.0 one button was announced with the wrong name (VAL3-11); in 6.46.0 its accessible name is its text (read through Qt's accessibility interface), and on the published 6.47.0 Orca says "Create diagram push button" | 6.46.0 |
 
 ### Packages and licences
 
@@ -147,9 +150,9 @@ holds the fix; "-" means nothing had to be fixed.
 | Drawing, BOM and HTML equal what WireViz makes | Upstream WireViz 0.4.1 on the same file with the same Graphviz | 45 harnesses | BOM byte-equal on all. The drawings differ only by the revision line HDS adds. 6.45.0 moved a user's own graph label (VAL2-05); 6.46.0 keeps it | 6.46.0 |
 | Tool format with templates (`import-tool`) | `wireviz --prepend` | 2 + wrong inputs | Equal | - |
 | SVG, PNG and HTML files are valid | xmllint with the SVG 1.1 DTD, rsvg-convert, pngcheck, W3C Nu checker, html5lib | 301 files | 270 of 301; all 31 errors are one error of the upstream din-6771 HTML page (VAL2-07). It needs a change in upstream WireViz | upstream |
-| Harness PDF for print | qpdf, Poppler, MuPDF | 100 PDFs, A0 to A4 | Valid, paper sizes and BOM rows right. 6.45.0 cut words and numbers in the BOM beside a tall drawing (VAL2-03, fixed in 6.46.0). Up to 6.46.0 the fonts are not embedded, so some characters can print as `?` (VAL2-04) | 6.46.0; fonts 6.47.0 |
+| Harness PDF for print | qpdf, Poppler, MuPDF | 100 PDFs, A0 to A4 | Valid, paper sizes and BOM rows right. 6.45.0 cut words and numbers in the BOM beside a tall drawing (VAL2-03, fixed in 6.46.0). Up to 6.46.0 the fonts were not embedded, so some characters could print as `?` (VAL2-04). 6.47.0: fonts embedded in 63 of 63 PDFs (A4, A3, A0), and `Ü ↔ ß` and `Ω µ` print | 6.46.0; fonts 6.47.0 |
 | Print text limit (`pdf_min_text_mm`) and the printed "smallest text" figure | MuPDF (image placement), Poppler, SVG font sizes | 84 PDFs + one harness of 1480 wires | Kept on all 84. In 6.45.0 a drawing over 32767 px was shrunk by Graphviz to 59.5 % while the PDF said 100 % (VAL2-02), and the figure showed the title frame's text (VAL2-11). 6.46.0: limit kept on 90 of 90 with the big harness, printed figure = measured size on 90 of 90 | 6.46.0 |
-| Connection overview PDF | As above; groups recounted from the upstream parse | 23 PDFs | All counts and ends agree; fonts not embedded up to 6.46.0 (VAL2-04) | 6.47.0 (fonts) |
+| Connection overview PDF | As above; groups recounted from the upstream parse | 23 PDFs | All counts and ends agree. Fonts not embedded up to 6.46.0 (VAL2-04); 6.47.0: embedded in 18 of 18 | 6.47.0 (fonts) |
 | Harness plan (.ods) | ODF validator 0.13, LibreOffice 24.2 | 23 | Agrees on all | - |
 | Reading a plan a person filled in (`verify`, retest) | LibreOffice Calc fills in and saves the plan | 4 | Agrees. 6.46.0 says that an .xlsx is an Excel workbook and how to save it as .ods (VAL2-08) | 6.46.0 |
 | Reading tables (wire import, parts import) | Tables saved by LibreOffice (.ods, .xlsx, .csv) | 6 + parts | Agrees. 6.46.0 gives the row of the sheet, empty rows counted (VAL2-09) | 6.46.0 |
