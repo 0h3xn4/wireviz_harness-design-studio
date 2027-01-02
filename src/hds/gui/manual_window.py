@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QFocusEvent,
     QFont,
@@ -477,9 +477,16 @@ class Page(QTextEdit):
 
     def caret_to_view(self) -> None:
         """The caret at the first line in view, when the person scrolled it out of view (with
-        the wheel or the scroll bar): Tab into the page reads what is shown."""
-        if not self.viewport().rect().intersects(self.cursorRect()):
-            self.put_caret(self.cursorForPosition(self.viewport().rect().topLeft()).position())
+        the wheel or the scroll bar): Tab into the page reads what is shown. The top edge of the
+        view often falls between two lines (the space of a paragraph or a heading), and the text
+        at it is then the line above, out of view; and left of a table (the words of Quick start)
+        the text is the heading above the table. Go down, and across, until a line is in view."""
+        view = self.viewport().rect()
+        for y in range(view.top(), view.bottom(), 4):
+            for x in range(view.left(), view.right(), max(view.width() // 4, 1)):
+                if view.intersects(self.cursorRect()):
+                    return
+                self.put_caret(self.cursorForPosition(QPoint(x, y)).position())
 
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt name)
         self.caret_to_view()

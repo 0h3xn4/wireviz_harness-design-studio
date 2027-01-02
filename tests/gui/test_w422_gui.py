@@ -218,6 +218,25 @@ def test_w422_01_tab_into_a_scrolled_page_reads_the_lines_in_view(
     assert page.textCursor().position() > 0
 
 
+def test_w422_01_the_caret_comes_into_view_wherever_the_page_is_scrolled(
+    book: ManualWindow, qtbot: Any
+) -> None:
+    """The top edge of the view often falls between two lines or left of a table (the words of
+    Quick start); the caret went to the line above, out of view, on a third of the scroll values
+    of Quick start (gui (windows-2022) of release PR 975)."""
+    page = book.page
+    book.resize(900, 500)
+    bar = page.verticalScrollBar()
+    out = []
+    for value in range(0, bar.maximum(), 11):
+        page.put_caret(0)
+        bar.setValue(value)
+        page.caret_to_view()
+        if not page.viewport().rect().intersects(page.cursorRect()):
+            out.append(value)
+    assert not out
+
+
 def test_w422_01_enter_on_a_link_says_where_it_went_on_linux(
     book: ManualWindow, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
