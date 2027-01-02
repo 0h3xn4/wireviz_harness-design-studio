@@ -58,6 +58,7 @@ ACTION_ICONS = {
     "config": "config",
     "types": "types",
     "standards": "standards",
+    "preferences": "preferences",
     "project_parts": "parts",
     "help": "help",
     "about": "info",
@@ -280,6 +281,8 @@ class WindowActions(DialogCommands):
         a("config", self.show_config)
         a("types", lambda: self.show_types())
         a("standards", lambda: self.show_standards())
+        # Ctrl+,: the key of Preferences of many programs on Linux and Windows
+        a("preferences", lambda: self.show_preferences(), "Ctrl+,")
         a("requirements", lambda: self.show_requirements())
         a("change_register", lambda: self.show_change_register())
         a("project_parts", lambda: self.show_project_parts())
@@ -334,6 +337,26 @@ class WindowActions(DialogCommands):
             act.setToolTip(S.TAB_ACTION_TIP.format(tab=label.replace("&", "")))
             act.triggered.connect(lambda _checked=False, p=page: self.go_to_tab(p))
             self.actions_[key] = act
+
+    def show_preferences(self) -> QWidget:
+        """Edit > Preferences…: the colour scheme, the text size, your name and the folders of
+        the person on this computer (`hds.gui.preferences_dialog`); a new team standards folder
+        reaches the Team standards window at once."""
+        from hds.gui.preferences_dialog import PreferencesDialog
+
+        def make() -> PreferencesDialog:
+            d = PreferencesDialog(learn_hidden, self.start_card.set_learn_hidden, self)
+            self.start_card.learn_hidden_changed.connect(lambda _h: d.refresh())
+            d.standards_changed.connect(lambda _f: self._standards_follow())
+            return d
+
+        return self._dialog("preferences", make)
+
+    def _standards_follow(self) -> None:
+        standards = self.dialogs.get("standards")
+        reload = getattr(standards, "reload", None)
+        if callable(reload):
+            reload()
 
     def go_to_tab(self, page: QWidget) -> None:
         """Show the tab `page` and put the keyboard focus into it (the canvas, the table, the
@@ -418,6 +441,8 @@ class WindowActions(DialogCommands):
                 None,
                 "next_connector",
                 "previous_connector",
+                None,
+                "preferences",  # of the person, not of the project (Design > Config…)
             ],
             S.MENU_INSERT: [
                 "add_connector",

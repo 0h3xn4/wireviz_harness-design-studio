@@ -26,6 +26,8 @@ from hds.gui.theme.style import ThemeStyle
 from hds.gui.theme.tokens import DARK, LIGHT, NUMBER_FEATURES, PX_PER_PT, SPACING, TYPE_SCALE
 
 MODES = ("system", "light", "dark")  # "system" follows the colour scheme of the system
+#: The text sizes of Edit > Preferences, as a share of the base size (1.0: 13 px at 100 %).
+TEXT_SCALES = (1.0, 1.15, 1.3, 1.5, 1.75, 2.0)
 
 _current: ThemeManager | None = None
 
@@ -83,6 +85,7 @@ class ThemeManager(QObject):
         super().__init__()
         self.mode = "system"
         self.name = "light"
+        self.text_scale = 1.0  # Edit > Preferences > Text size (one of TEXT_SCALES)
         self._app: QApplication | None = None
         self._watching = False
         self._style: ThemeStyle | None = None
@@ -104,17 +107,17 @@ class ThemeManager(QObject):
         return n
 
     # ---- fonts ----------------------------------------------------------------------------------
-    @staticmethod
-    def base_font() -> QFont:
+    def base_font(self) -> QFont:
         """The application font: Inter at the base size (13 px at 100 %), in points so that it
         follows the display scaling of the system (and the text scale of the Ubuntu desktop,
         which reaches Qt as the logical DPI). The Windows text size (Settings > Accessibility >
         Text size) does not reach Qt 6.12: on Windows Server 2022 and 2025, at 100 to 225 %,
         Qt reported Segoe UI 9 pt as its default and system font every time, before the start
-        and while running (R123, A11Y-16). The display scaling of Windows covers that case."""
+        and while running (R123, A11Y-16). The display scaling of Windows covers that case, and
+        so does the text size of Edit > Preferences (`text_scale`)."""
         f = QFont()
         f.setFamily(fonts.ui_family())
-        f.setPointSizeF(TYPE_SCALE["base"] / PX_PER_PT)
+        f.setPointSizeF(TYPE_SCALE["base"] / PX_PER_PT * self.text_scale)
         f.setWeight(fonts.weight(400))
         return f
 
@@ -161,6 +164,26 @@ class ThemeManager(QObject):
             self._sheet = True
         else:
             self._repolish(app)
+        self.changed.emit()
+
+    def set_text_scale(self, app: QApplication, scale: float) -> None:
+        """Make the text of the Workbench `scale` times the base size (one of `TEXT_SCALES`;
+        another value takes the nearest), at once: the application font changes, and a widget
+        with a font of its own (a heading, the title of a window) grows by the same share."""
+        scale = min(TEXT_SCALES, key=lambda s: abs(s - scale))
+        old, self.text_scale = self.text_scale, scale
+        if self._style is None or scale == old:  # not applied yet: `apply` uses the scale
+            return
+        app.setFont(self.base_font())
+        # the style sheet style keeps the font that each widget had when it was polished: the
+        # same sheet set again polishes every widget with the new application font
+        app.setStyleSheet(app.styleSheet())
+        for w in app.allWidgets():
+            if w.testAttribute(Qt.WidgetAttribute.WA_SetFont):
+                f = QFont(w.font())
+                if f.pointSizeF() > 0:
+                    f.setPointSizeF(f.pointSizeF() * scale / old)
+                    w.setFont(f)
         self.changed.emit()
 
     @staticmethod
