@@ -887,6 +887,14 @@ IO: dict[str, tuple[str, str]] = {
         "The selected item of the block diagram, the types of the project",
         "The Properties at the right of the System tab; each change one undo step",
     ),
+    "hds.gui.preferences": (
+        "The settings file of the Workbench",
+        "The colour scheme, text size and name of the person on this computer",
+    ),
+    "hds.gui.preferences_dialog": (
+        "The preferences, the team standards folder, the row to learn of the start card",
+        "Preferences saved and shown at once (Edit > Preferences…)",
+    ),
     "hds.gui.standards_dialog": (
         "The standards folder, the config folder of the project",
         "Team standards saved or applied (Design > Team standards…)",
