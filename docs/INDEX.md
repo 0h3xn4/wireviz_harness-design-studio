@@ -29,11 +29,13 @@ This page lists the documents of this repository. The repository holds WireViz (
 | [Requirement trace](TRACEABILITY.md) | How each requirement of the tool traces to its code and its tests ([table](traceability.csv)), and the metrics tool |
 | [Components](COMPONENTS.md) | Each module of `src/hds`: its layer, purpose, inputs, outputs and imports, made from the code |
 | [Requirements of 5.3.0](REQUIREMENTS_5.3.md) | How each of the 187 requirements of Harness Design Studio 5.3.0 maps onto this tool: met, still to build, or not possible on the WireViz core ([table](requirements_5.3_map.csv)) |
+| [Tutorial videos](videos/README.md) | Four short videos of the Workbench of version 6.43 with the made-up flatsat example, each with English subtitles |
+| Manual pages ([`packaging/man/`](../packaging/man)) | `man harness-design-studio`, `man harness-design-studio-gui` and `man wireviz`: the commands in short, installed by the `.deb` |
 | [Changelog](../CHANGELOG.md) | The changes of Harness Design Studio |
 | [Contributing](../CONTRIBUTING.md) | How to propose a change, the rules and the tests |
-| [Support](../.github/SUPPORT.md), [Security](../.github/SECURITY.md) | What to expect, and how to report a vulnerability |
-| [Credits and sources](../CREDITS.md) | Each work that Harness Design Studio uses or refers to (WireViz, Graphviz, Qt, the Python packages, the fonts and icons, the libraries of the packages, the standards), with its authors and its licence |
-| [Disclaimer](../DISCLAIMER.md) | No warranty, not certified, no claim of compliance, not endorsed by the sources, names and trademarks of their owners, made-up example data |
+| [Support](../.github/SUPPORT.md), [Security](../.github/SECURITY.md), [Code of conduct](../.github/CODE_OF_CONDUCT.md) | What to expect, what the program does about security and how to report a vulnerability, and how to take part in issues and pull requests |
+| [Credits and sources](../CREDITS.md) | Each work that Harness Design Studio uses or refers to (WireViz, Graphviz, Qt, the Python packages, the fonts and icons, the libraries of the packages, the standards and the maker's data, the tools of the tutorial videos), with its authors and its licence |
+| [Disclaimer](../DISCLAIMER.md) | No warranty, not certified, no claim of compliance, not endorsed by the sources, names and trademarks of their owners, made-up example data, the tutorial videos |
 
 The release packages (the `.deb`, the `.tar.gz`, the `.zip` and the Windows setup) also hold these documents as a set of PDF documents, made by `tools/build_pdfs.py`. The `.deb` puts them into `/usr/share/doc/harness-design-studio/`; the other packages have them in the `docs` folder of the program. They are not separate files of the release. The wheel and the source do not hold them.
 
