@@ -101,11 +101,13 @@ def cmd_library(args: argparse.Namespace) -> int:
         entry = lib.find_any(args.entry)
         if isinstance(entry, CableEntry):
             cid = add_cable(doc, entry)
-            _out(f"added the cable {cid} from the library entry {entry.name}")
+            done = f"added the cable {cid} from the library entry {entry.name}"
         else:
             cid = add_entry(doc, entry)
-            _out(f"added {cid} from the library entry {entry.name}")
-        for p in [*doc.save(yml), *doc.copied]:
+            done = f"added {cid} from the library entry {entry.name}"
+        saved = [*doc.save(yml), *doc.copied]  # a refused save says so and adds nothing
+        _out(done)
+        for p in saved:
             if p is not None:
                 _out(f"wrote {p}")
         return OK
@@ -326,11 +328,12 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
         device = find_device(lib, args.device, exclude)
         chosen = device.connectors if args.all else (args.connector or None)
         names = add_device(doc, device, chosen)
-        _out(f"added {', '.join(names)} from the device {device.name}")
         left = [c for c in device.connectors if c in device.excluded and chosen is None]
+        saved = [*doc.save(yml), *doc.copied]  # a refused save says so and adds nothing
+        _out(f"added {', '.join(names)} from the device {device.name}")
         if left:
             _out(f"left out (exclude of library.json): {', '.join(left)}")
-        for p in [*doc.save(yml), *doc.copied]:
+        for p in saved:
             if p is not None:
                 _out(f"wrote {p}")
         return OK
