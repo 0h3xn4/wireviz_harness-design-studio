@@ -135,6 +135,7 @@ class PreferencesDialog(Dialog):
         mark(hint, "muted")
         if note is not None:  # a row with no note has no hidden label either
             col.addWidget(hint)
+        col.addStretch(1)  # a taller row keeps its note under its field
         self.form.addRow(label, box)
         return hint
 
