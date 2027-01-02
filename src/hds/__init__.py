@@ -10,7 +10,7 @@ __version__ = "6.46.0"
 
 #: The line at the foot of every PDF that hds draws (the harness print sheet, the connection
 #: overview, the block diagram): the short disclaimer of DISCLAIMER.md, so that it stays with the
-#: document when it is passed on. Plain ASCII: the PDF standard fonts hold it.
+#: document when it is passed on. Plain ASCII: every font holds it.
 OUTPUT_NOTICE = (
     "Made with Harness Design Studio: no warranty, not certified for any use. "
     "Qualified engineers must check this document before it is used."

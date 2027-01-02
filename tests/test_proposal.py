@@ -412,7 +412,8 @@ def test_an_end_not_known_counts_one_plug_per_link(plan: Path) -> None:
     doc = HarnessDoc.load(plan / f"{can.name}.yml")
     pcdu = {c: m.interface for c, m in doc.meta.connectors.items() if m.mates_device == "PCDU"}
     assert pcdu == {"PCDU": "CAN bus", "PCDU_2": "CAN bus"}
-    assert doc.connectors["PCDU"]["pins"] == [1]
+    # one pin for each line of the CAN bus type (CAN_H, CAN_L, GND), no longer one (V645-B-01)
+    assert doc.connectors["PCDU"]["pins"] == [1, 2, 3]
 
 
 def test_the_box_connector_choices_say_what_they_are_for(plan: Path) -> None:

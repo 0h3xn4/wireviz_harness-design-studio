@@ -29,7 +29,11 @@ the results were measured on another article: `plan of an older revision`, not c
 When the harness or its sidecar changed after the export that wrote the plan, its results are
 marked as written for the harness as it was (HF5-05), unless only the change register changed:
 then the next export carries them over (`hds.ods.carry.carries_plan`), and the note says so
-(HF8-12).
+(HF8-12). The same when the plan was written by another version of HDS and the harness and its
+tests are the same (V645-U-01). When something else changed (the design, a config or library
+file, another output), the note gives that reason and the copy that an export with --force
+keeps (`hds.ods.carry.carry_reason`); when the plan holds no result, it names the newest copy
+of an earlier plan that holds some (`<stem>.results-<date>.ods`).
 
 When the team gives its own words for a passed and a failed test (`plan.json` `result_words`,
 roadmap R143, for example PASS and FAIL), each test is counted by the first word of its result
@@ -89,6 +93,19 @@ REGISTER_ONLY = (
 )
 # where the list of the tests to repeat is, after the counts of a changed plan (R168)
 RETEST_HINT = "see the retest list"
+# the note when the plan was written by another version of HDS and the harness and its tests are
+# the same, so its results stay (V645-U-01)
+VERSION_ONLY = (
+    "written by {old}; the harness and its tests are the same, so the next export carries the "
+    "results over"
+)
+# the note when the next export does not carry the results over for another reason (V645-U-01)
+NOT_CARRIED = (
+    "the next export does not carry the results over: {reason}; with --force it keeps this "
+    "plan as {copy}"
+)
+# where the results of an earlier plan are when the plan holds none (V645-U-01)
+KEPT_COPY = "earlier results are in the kept copy {name}"
 SPREADSHEET_COPIES = (".xlsx", ".xls")  # where results may be when the .ods holds none (HF3-26)
 
 
@@ -346,7 +363,33 @@ def _elsewhere(path: Path) -> str:
                 f"results may be in the sheet {copies[0]} of {path.name}; only the sheet "
                 f"{TEST} is counted"
             )
-    return ""
+    kept = kept_copy(path)
+    return KEPT_COPY.format(name=kept.name) if kept is not None else ""
+
+
+_COPIES: dict[Path, tuple[int, dict[str, list[Path]]]] = {}  # folder -> (its mtime, copies)
+
+
+def kept_copy(path: str | Path) -> Path | None:
+    """The newest copy `<stem>.results-<date>.ods` of an earlier plan next to the plan `path`
+    that holds a written result (`keep_old_plan`, V645-U-01); None when there is none. The
+    folder is listed once while it does not change (the status asks for each harness)."""
+    p = Path(path)
+    try:
+        stamp = p.parent.stat().st_mtime_ns
+        cached = _COPIES.get(p.parent)
+        if cached is None or cached[0] != stamp:
+            found: dict[str, list[Path]] = {}
+            with os.scandir(p.parent) as entries:
+                for e in entries:
+                    stem, dot, rest = e.name.partition(".results-")
+                    if dot and rest.endswith(".ods"):
+                        found.setdefault(stem, []).append(Path(e.path))
+            _COPIES[p.parent] = cached = (stamp, found)
+        copies = sorted(cached[1].get(p.stem, []), key=lambda c: c.stat().st_mtime_ns)
+    except OSError:
+        return None
+    return next((c for c in reversed(copies) if written_results(c)), None)
 
 
 def _join(*notes: str) -> str:
@@ -390,26 +433,50 @@ def plan_results(
         return PlanResults(NO_TESTS)
     words = result_words(view.config if config is None else config)
     found_results = _counted(view, path, rows, expected, order, words)
-    if found_results.written and harness_changed_since(view, folder):
-        if _carried_over(view, folder):  # the decision of the export (HF8-12)
-            note = f"{path.name}: {REGISTER_ONLY}"
-            return replace(found_results, note=_join(note, found_results.note))
-        note = (
-            f"{path.name}: the harness changed after the export that wrote this plan; its "
-            "results were written for the harness as it was"
-        )
-        return replace(found_results, harness_changed=True, note=_join(note, found_results.note))
+    if found_results.written:
+        return _carry_note(view, Path(folder), path, found_results)
     return found_results
 
 
-def _carried_over(view: HarnessView, folder: str | Path) -> bool:
-    """True when the next export without --force writes the plan again with its results carried
-    over: only the change register changed since the export that wrote it (HF7-04, HF8-12;
-    `hds.ods.carry.carries_plan`, the same decision as the export)."""
-    from hds.ods.carry import carries_plan  # it reads the plan with this module
+def _carry_note(view: HarnessView, folder: Path, path: Path, found: PlanResults) -> PlanResults:
+    """`found` with the note on the written results when the harness, an input or the version
+    of HDS changed after the export that wrote the plan at `path`: the next export carries them
+    over (HF8-12, V645-U-01), or why not (`hds.ods.carry.carry_reason`); marked as written for
+    the harness as it was when its design changed (HF5-05)."""
+    from hds.ods.carry import carries_plan, carry_reason  # they read the plan with this module
+    from hds.provenance import DESIGN_CHANGED, provenance_path, read_quietly, version_change
 
-    carry = carries_plan(Path(folder), view)
-    return carry is not None and carry.written > 0
+    doc = read_quietly(provenance_path(folder, view.name))
+    if doc is None or not (_inputs_changed(view, doc) or version_change(doc)):
+        return found
+    carry = carries_plan(folder, view)
+    if carry is not None and carry.written:  # the decision of the export (HF8-12)
+        text = VERSION_ONLY.format(old=carry.old_version) if carry.old_version else REGISTER_ONLY
+        return replace(found, note=_join(f"{path.name}: {text}", found.note))
+    reason = carry_reason(folder, view)
+    if not reason:
+        return found
+    if reason.endswith(DESIGN_CHANGED):
+        note = f"{path.name}: {reason}; its results were written for the harness as it was"
+        return replace(found, harness_changed=True, note=_join(note, found.note))
+    note = NOT_CARRIED.format(reason=reason, copy=f"{path.stem}.results-<date>.ods")
+    return replace(found, note=_join(f"{path.name}: {note}", found.note))
+
+
+def _inputs_changed(view: HarnessView, doc: dict[str, Any]) -> bool:
+    """True when an input file of `view` differs from those of the provenance `doc`."""
+    from hds.provenance import view_inputs
+
+    then = {
+        (str(x.get("role", "")), str(x.get("file"))): x.get("sha256")
+        for x in doc.get("inputs") or []
+        if isinstance(x, dict)
+    }
+    try:
+        now = {(i.role, i.file): i.sha256 for i in view_inputs(view)}
+    except (OSError, ValueError):
+        return False
+    return then != now
 
 
 def harness_changed_since(view: HarnessView, folder: str | Path) -> bool:
@@ -666,6 +733,7 @@ __all__ = [
     "expected_rows",
     "judged_counts",
     "keep_old_plan",
+    "kept_copy",
     "outputs_folder",
     "plan_path",
     "plan_results",

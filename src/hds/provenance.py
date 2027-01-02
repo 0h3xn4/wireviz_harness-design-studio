@@ -455,37 +455,76 @@ def register_not_moved(doc: dict[str, Any] | None, view: HarnessView) -> str | N
     return REGISTER_NOT_MOVED.format(name=view.name, version=version)
 
 
-def register_only_change(doc: dict[str, Any] | None, view: HarnessView) -> bool:
-    """True when the provenance `doc` of the last export records the harness as designed, and
-    only the change register or the layout changed since (HF7-04): the same versions of the tool,
-    WireViz and Graphviz, the same input files with the same SHA-256 except the sidecar, the same
-    `design_sha256`, and a plan check that did not fail. The tests of the plan are then the same."""
+# the reasons of `design_difference`: the export that wrote a plan made it from another harness
+DESIGN_CHANGED = "the harness changed after the export that wrote this plan"
+INPUT_CHANGED = "{files} changed after the export that wrote this plan"
+PLAN_CHECK_FAILED = "the check of this plan failed at the export that wrote it"
+NO_RECORD = "the export that wrote this plan recorded no SHA-256 of the design"
+
+
+def design_difference(doc: dict[str, Any] | None, view: HarnessView) -> str | None:
+    """Why the harness `view` is not the one that the export of the provenance `doc` made its
+    plan from, for a person (`DESIGN_CHANGED`, `INPUT_CHANGED` naming the files, ...); None
+    when it is the same (HF7-04, V645-U-01): the same `design_sha256` (the `.yml` and the
+    sidecar without its change register and layout), the same files with the same SHA-256 for
+    every other input (config, library), and a plan check that did not fail. The versions of
+    the tool, WireViz and Graphviz are not compared here (`version_change`). None also without
+    a provenance `doc` (nothing to compare)."""
     if doc is None:
-        return False
+        return None
     old = doc.get("change_register")
     now = design_sha256(view)
-    if not isinstance(old, dict) or now is None or old.get("design_sha256") != now:
-        return False
-    if (doc.get("tool_version"), doc.get("wireviz_version")) != (
-        hds.__version__,
-        wireviz_version(),
-    ):
-        return False
-    dot_then, dot_now = doc.get("graphviz_version"), graphviz_version()
-    if dot_then and dot_now and dot_then != dot_now:
-        return False
-    plan = doc.get("plan_check")
-    if isinstance(plan, dict) and plan.get("status") == "failed":
-        return False
+    if not isinstance(old, dict) or not isinstance(old.get("design_sha256"), str):
+        return NO_RECORD
+    if now is None or old.get("design_sha256") != now:
+        return DESIGN_CHANGED
     # the sidecar may differ, or be new (a register added to a harness without one): its
     # design is compared by `design_sha256`; every other input is the same file
     then = {
-        (str(x.get("role", "")), x["file"]): x["sha256"]
+        (str(x.get("role", "")), str(x.get("file"))): x.get("sha256")
         for x in doc.get("inputs") or []
-        if x.get("role") != "sidecar"
+        if isinstance(x, dict) and x.get("role") != "sidecar"
     }
     current = {(i.role, i.file): i.sha256 for i in view_inputs(view) if i.role != "sidecar"}
-    return then == current
+    if then != current:
+        keys = then.keys() | current.keys()
+        files = sorted({f for key in keys if then.get(key) != current.get(key) for f in [key[1]]})
+        shown = ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
+        return INPUT_CHANGED.format(files=shown)
+    plan = doc.get("plan_check")
+    if isinstance(plan, dict) and plan.get("status") == "failed":
+        return PLAN_CHECK_FAILED
+    return None
+
+
+def version_change(doc: dict[str, Any] | None) -> str:
+    """The programs that made the export of the provenance `doc` when they are not those of now:
+    `Harness Design Studio 6.43.1` (the tool), or `WireViz 0.4.0`, `Graphviz 2.43.0` when only
+    those differ (joined by `, `); empty when they are the same or there is no `doc`."""
+    if doc is None:
+        return ""
+    out = []
+    tool = doc.get("tool_version")
+    if tool != hds.__version__:
+        out.append(f"{TOOL_NAME} {tool}")
+    wire = doc.get("wireviz_version")
+    if wire != wireviz_version():
+        out.append(f"WireViz {wire}")
+    dot_then, dot_now = doc.get("graphviz_version"), graphviz_version()
+    if dot_then and dot_now and dot_then != dot_now:
+        out.append(f"Graphviz {dot_then}")
+    return ", ".join(out)
+
+
+def register_only_change(doc: dict[str, Any] | None, view: HarnessView) -> bool:
+    """True when the provenance `doc` of the last export records the harness as designed, and
+    only the change register or the layout changed since (HF7-04): the same versions of the tool,
+    WireViz and Graphviz (`version_change`), the same input files with the same SHA-256 except
+    the sidecar, the same `design_sha256`, and a plan check that did not fail
+    (`design_difference`). The tests of the plan are then the same."""
+    if doc is None:
+        return False
+    return design_difference(doc, view) is None and not version_change(doc)
 
 
 def stamp(view: HarnessView) -> dict[str, Any]:
@@ -800,6 +839,7 @@ __all__ = [
     "REGISTER_OLDER_EXPORTED",
     "REGISTER_OFF_PATTERN",
     "check_outputs",
+    "design_difference",
     "design_sha256",
     "environment",
     "file_label",
@@ -815,6 +855,7 @@ __all__ = [
     "read_quietly",
     "register_not_moved",
     "register_only_change",
+    "version_change",
     "register_record",
     "sha256_bytes",
     "sha256_file",

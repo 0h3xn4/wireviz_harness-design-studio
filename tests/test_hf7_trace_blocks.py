@@ -306,16 +306,18 @@ def test_the_review_page_has_an_invisible_text_layer() -> None:
     """Fails before the fix: the page was one picture with no text."""
     import zlib
 
-    from hds.block_outputs import TEXT_LAYER, pdf, pdf_page
+    from hds.block_outputs import TEXT_LAYER, pdf, pdf_page, pdf_string
     from hds.blocks import FILE_NAME, load_blocks
 
     diagram = load_blocks(FLATSAT / FILE_NAME)
     data = pdf(diagram, heading="Project flatsat")
     content = _contents(data)
     assert b"BT 3 Tr" in content  # render mode 3: neither filled nor stroked
-    for name in (b"(OBC) Tj", b"(TRX) Tj", b"(RS422 TM/TC) Tj", b"Project flatsat"):
-        assert name in content
-    assert b"/BaseFont /Helvetica /Encoding /WinAnsiEncoding" in data
+    for name in ("OBC", "TRX", "RS422 TM/TC"):
+        assert pdf_string(name) + b" Tj" in content
+    assert pdf_string("Project flatsat")[:-1] in content  # the start of the title line
+    # the font of the text layer is embedded (VAL2-04; Helvetica, not embedded, before)
+    assert b"/Subtype /Type0" in data and b"/FontFile2" in data and b"/Type1" not in data
     # the picture is the same, pixel for pixel, as the page that is painted
     page, _ = pdf_page(diagram, heading="Project flatsat  \u00b7  folded: AOCS")
     rest = data.split(b"/Filter /FlateDecode /Length ", 1)[1]
@@ -337,13 +339,14 @@ def test_pdftotext_finds_the_names_of_the_review_pdf(
     for name in ("OBC", "TRX", "CAMERA", "RS422 TM/TC", "Project flatsat"):
         assert name in text
     fonts = subprocess.run(["pdffonts", str(path)], capture_output=True, text=True, check=True)
-    assert "Helvetica" in fonts.stdout
+    assert "Inter-Regular" in fonts.stdout and "Helvetica" not in fonts.stdout
     if shutil.which("pdfinfo"):
         info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, check=True)
         assert "Pages:           1" in info.stdout and not info.stderr
 
 
 def test_the_overview_pdf_has_the_text_layer_too() -> None:
+    from hds.block_outputs import pdf_string
     from hds.connection_list import load_views
     from hds.overview_pdf import overview_pages
 
@@ -351,4 +354,5 @@ def test_the_overview_pdf_has_the_text_layer_too() -> None:
     data, _, _ = overview_pages(views, revision=None)
     content = _contents(data)
     assert b"BT 3 Tr" in content
-    assert b"(EX-DS09P-BS [W105:OBC:J3]) Tj" in content and b"(TRX_J2) Tj" in content
+    assert pdf_string("EX-DS09P-BS [W105:OBC:J3]") + b" Tj" in content
+    assert pdf_string("TRX_J2") + b" Tj" in content

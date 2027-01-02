@@ -15,8 +15,17 @@ asks for a new harness. The new harness holds **only its end connectors**, one s
   device). The person can choose other connectors of the device
   (`EndChoice.connectors`);
 - else (no device, or no connector chosen): one connector named after the block, to fill in,
-  with the sidecar `mates_device` (and `interface` when one interface ends at the block). WireViz
-  needs at least one pin: it has the one pin `1`, which the person replaces.
+  with the sidecar `mates_device` (and `interface` when one interface ends at the block). It has
+  one pin for each line of the types of the links that end there (`end_pins`: an RS422 type
+  with the lines TX+, TX-, RX+, RX- gives the pins 1 to 4), or the pins typed in the window
+  (`EndChoice.pins`); a type without lines gives the one pin `1`, as WireViz needs one
+  (V645-B-01).
+
+The ends stand apart (V645-B-03): the connectors of a block at which the chosen links only
+start get the sidecar `plan_side: near`, of a block at which they only end `plan_side: far`, so
+that the Harness tab shows the from-block left and the to-block right before the first wire, as
+the plan and the connection overview do. A block at which one link starts and another ends
+gets no side: its wires decide.
 
 The sidecar gets `harness.kind` (the model the harness is for) and `harness.implements` (the
 interface ids). No wire, no cable, no pin assignment: the AIT engineer builds the harness the
@@ -36,11 +45,13 @@ from hds.adapter import HarnessView
 from hds.block_verify import Verification, same_name
 from hds.blocks import Diagram, Interface, no_common_model_text
 from hds.file_names import device_name_message, windows_device
+from hds.harness_sides import FAR, NEAR
 from hds.library import Device, Library, LibraryError, add_device, find_device
 from hds.meta import ConnectorMeta, HarnessMeta, MetaError, interface_text, load_meta, meta_path_for
+from hds.pins import PinSpecError
 from hds.yaml_writer import DocError, HarnessDoc
 
-PLACEHOLDER_PINS = "1"  # the one pin of a connector to fill in (WireViz needs one)
+PLACEHOLDER_PINS = "1"  # the one pin of a connector to fill in whose links name no lines
 
 
 class NewHarnessError(ValueError):
@@ -62,6 +73,9 @@ class EndChoice:
     # the interfaces whose end at this block is a connector to fill in, one connector each,
     # beside the box connectors of the device here (Propose harnesses…, R222)
     fill_in: tuple[str, ...] = ()
+    # the pins of the connector to fill in, typed as in Add connector (`1-4`, `A, B, GND`);
+    # empty: one pin for each line of the links that end at the block (`end_pins`, V645-B-01)
+    pins: str = ""
 
 
 def interfaces_of(diagram: Diagram, ids: Sequence[str]) -> list[Interface]:
@@ -130,6 +144,30 @@ def default_ends(
     return out
 
 
+def end_pins(diagram: Diagram, interfaces: Sequence[Interface], block: str) -> int:
+    """The pin count of a connector to fill in at `block` for `interfaces`: the lines of the
+    interface types of those that end at the block, added up (R71 `lines`), at least 1
+    (V645-B-01)."""
+    lines = sum(len(diagram.types.interface_lines(i.type)) for i in interfaces if block in i.ends)
+    return max(lines, 1)
+
+
+def pins_text(count: int) -> str:
+    """The pins `1` to `count` as Add connector takes them: `1`, `1-4`."""
+    return PLACEHOLDER_PINS if count <= 1 else f"1-{count}"
+
+
+def end_side(interfaces: Sequence[Interface], block: str) -> str | None:
+    """The end of the harness at `block` (V645-B-03): `near` when the links `interfaces` that
+    reach the block all start there, `far` when they all end there, else None."""
+    starts = {i.from_block == block for i in interfaces if block in i.ends}
+    if starts == {True}:
+        return NEAR
+    if starts == {False}:
+        return FAR
+    return None
+
+
 def connector_base(block: str, fallback: str = "X") -> str:
     """The first part of the name of a connector that mates the block `block`: its name with
     `_` for each run of characters that a connector name cannot hold (letters, digits, _ + and
@@ -151,13 +189,13 @@ def _free(doc: HarnessDoc, name: str) -> str:
     return out
 
 
-def _add_placeholder(doc: HarnessDoc, block: str) -> str:
-    """Add a connector to fill in for the block `block` (the one pin `1`); its name. A name that
-    cannot be made names the block (E2E-S-06)."""
+def _add_placeholder(doc: HarnessDoc, block: str, pins: str) -> str:
+    """Add a connector to fill in for the block `block` with the pins `pins` (as typed in Add
+    connector); its name. A name that cannot be made names the block (E2E-S-06)."""
     cid = _free(doc, block)
     try:
-        doc.add_connector(cid, PLACEHOLDER_PINS)
-    except DocError as exc:
+        doc.add_connector(cid, pins or PLACEHOLDER_PINS)
+    except (DocError, PinSpecError) as exc:  # pins typed in New harness… (V645-B-01)
         raise NewHarnessError(f"the block {block}: {exc}") from exc
     return cid
 
@@ -183,41 +221,59 @@ def new_harness(
     except ValueError as exc:
         raise NewHarnessError(str(exc)) from exc
     for end in ends:
-        device = None
-        if end.device is not None and end.connectors and library is not None:
-            try:
-                device = find_device(library, end.device)
-            except LibraryError as exc:
-                raise NewHarnessError(str(exc)) from exc
-        if device is not None:
-            try:  # the connectors mate the block, also one not named as its device (E2E-S-02)
-                add_device(
-                    doc,
-                    device,
-                    list(end.connectors),
-                    mates=end.block,
-                    prefix=None if end.block == device.name else connector_base(end.block),
-                )
-            except (LibraryError, DocError) as exc:
-                raise NewHarnessError(f"{end.block}: {exc}") from exc
-            if not end.fill_in:
-                continue
-        mine = [i for i in chosen if end.block in i.ends]
-        if end.fill_in:  # one connector to fill in for each of these links (Propose harnesses…)
-            for i in mine:
-                if i.id in end.fill_in:
-                    cid = _add_placeholder(doc, end.block)
-                    doc.meta.connectors[cid] = ConnectorMeta(
-                        mates_device=end.block, interface=i.name or None
-                    )
-            continue
-        names = list(dict.fromkeys(i.name for i in mine if i.name))
-        cid = _add_placeholder(doc, end.block)
-        meta = ConnectorMeta(mates_device=end.block)
-        if len(names) == 1:
-            meta = replace(meta, interface=names[0])
-        doc.meta.connectors[cid] = meta
+        before = set(doc.connectors)
+        _add_end(doc, diagram, chosen, end, library)
+        side = end_side(chosen, end.block)
+        if side is not None:  # the from-block left, the to-block right (V645-B-03)
+            for cid in doc.connectors:
+                if cid not in before:
+                    doc.meta.connectors[cid] = replace(doc.meta.connector(cid), plan_side=side)
     return doc
+
+
+def _add_end(
+    doc: HarnessDoc,
+    diagram: Diagram,
+    chosen: Sequence[Interface],
+    end: EndChoice,
+    library: Library | None,
+) -> None:
+    """Add the connectors of the end `end` (see `new_harness`)."""
+    device = None
+    if end.device is not None and end.connectors and library is not None:
+        try:
+            device = find_device(library, end.device)
+        except LibraryError as exc:
+            raise NewHarnessError(str(exc)) from exc
+    if device is not None:
+        try:  # the connectors mate the block, also one not named as its device (E2E-S-02)
+            add_device(
+                doc,
+                device,
+                list(end.connectors),
+                mates=end.block,
+                prefix=None if end.block == device.name else connector_base(end.block),
+            )
+        except (LibraryError, DocError) as exc:
+            raise NewHarnessError(f"{end.block}: {exc}") from exc
+        if not end.fill_in:
+            return
+    mine = [i for i in chosen if end.block in i.ends]
+    if end.fill_in:  # one connector to fill in for each of these links (Propose harnesses…)
+        for i in mine:
+            if i.id in end.fill_in:
+                cid = _add_placeholder(doc, end.block, pins_text(end_pins(diagram, [i], end.block)))
+                doc.meta.connectors[cid] = ConnectorMeta(
+                    mates_device=end.block, interface=i.name or None
+                )
+        return
+    names = list(dict.fromkeys(i.name for i in mine if i.name))
+    pins = end.pins.strip() or pins_text(end_pins(diagram, chosen, end.block))
+    cid = _add_placeholder(doc, end.block, pins)
+    meta = ConnectorMeta(mates_device=end.block)
+    if len(names) == 1:
+        meta = replace(meta, interface=names[0])
+    doc.meta.connectors[cid] = meta
 
 
 # ---- several links at once (roadmap R70) -------------------------------------------------------

@@ -1025,6 +1025,15 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "pigtail_length": "Pigtail lead length",
     "plan_side": "Plan side",
 }
+# the Pins field of a connector in the Inspector (V645-B-01)
+PIN_COUNT_TIP: Final = (
+    "The count of pins. Type a larger number to add pins at the end, with the next numbers, "
+    "as + pin on the block does. To remove a pin, click its dot and press Delete."
+)
+PIN_COUNT_EMPTY: Final = "Type the count of pins, for example 4."
+PIN_COUNT_FEWER: Final = (
+    "{cid} has {n} pins. To remove a pin, click its dot on the canvas and press Delete."
+)
 # the end of the harness of a connector in the plan and the connection overview (TPL-01)
 PLAN_SIDE_TIP: Final = (
     "The end of the harness that this connector is on in the harness sheet of the plan and in "
@@ -1391,7 +1400,8 @@ ABOUT: Final = (
     "- Graphviz, by AT&T Corp. and the Graphviz authors (EPL-1.0)\n"
     "- Python (PSF licence); Qt and Qt for Python, PySide6 (LGPL-3.0)\n"
     "- click, PyYAML, Pillow, graphviz, openpyxl, et-xmlfile, defusedxml\n"
-    "- The fonts Inter and JetBrains Mono (SIL Open Font License 1.1)\n"
+    "- The fonts Inter (also embedded in each PDF) and JetBrains Mono (SIL Open Font "
+    "License 1.1)\n"
     "- Icons from Lucide and Feather (ISC, MIT)\n\n"
     "The rules and manuals refer to the standards\n"
     "ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C, ESCC 3901, NASA-STD-8739.4A, MIL-STD-681.\n\n"
@@ -1584,7 +1594,8 @@ TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
 # File > Compare with file… (REC-19, `hds.diff`: the logic of `diff OLD NEW`)
 COMPARE_TITLE: Final = "Compare with file"
 COMPARE_CHOOSE: Final = "Choose the harness file to compare with"
-COMPARE_FILTER: Final = "WireViz harness (*.yml *.yaml)"
+# only harness files: a sidecar or system.blocks.yaml is no harness (V645-R-04)
+COMPARE_FILTER: Final = "WireViz harness (*.yml)"
 COMPARE_COLUMNS: Final = ("Kind", "Name", "Change", "Fields")
 COMPARE_DIFFERENCES: Final = "Differences"
 COMPARE_FILE: Final = "Compared with: {path}"
@@ -4128,8 +4139,11 @@ BLK_NEW_KIND: Final = "Harness kind (model)"
 BLK_NEW_END: Final = "End at {block}"
 BLK_NEW_DEVICE: Final = "Connectors of the library device {device}:"
 BLK_NEW_NO_DEVICE: Final = (
-    "{block} has no library device: the harness gets one connector {block} to fill in (one pin)."
+    "{block} has no library device: the harness gets one connector {block} to fill in, with "
+    "the pins below (one for each line of the link type). Type other pins if you need them."
 )
+#: the pins of a connector to fill in of New harness… (V645-B-01)
+BLK_NEW_PINS: Final = "Pins of {block}"
 BLK_NEW_CHOOSE_ONE: Final = (
     "{n} connectors of {device} have this interface, so none is ticked: tick the one this "
     "harness plugs into."
@@ -5466,6 +5480,22 @@ EXPORT_PLAN_CARRIED_CELLS: Final = (
 EXPORT_NOT_CARRIED: Final = (
     "Not carried into the new plan: {n} typed cell(s) ({cells}). They are in the kept copy {copy}."
 )
+
+# ---- V645-U-01: the results of a plan that another version of HDS wrote are carried over -------
+EXPORT_PLAN_CARRIED_VERSION: Final = (
+    "Plan rewritten by {now}: {name} carries over its {n} written test result(s); {old} wrote "
+    "it, and the harness and its tests are the same."
+)
+EXPORT_PLAN_CARRIED_CELLS_VERSION: Final = (
+    "Plan rewritten by {now}: {name} carries over {n} cell(s) that people typed in besides the "
+    "test results ({sheets})."
+)
+EXPORT_NOT_CARRIED_VERSION: Final = (
+    "Not carried into the new plan: {n} cell(s) ({cells}), typed in or written by {old} other "
+    "than this version writes them. They are in the kept copy {copy}."
+)
+# after ASK_CHANGED_PLAN: why the export does not carry the results over
+ASK_CHANGED_WHY: Final = "Its results are not carried over: {reason}."
 
 # ---- HF8-16: Find lists a wire under the signal of the pins at its ends (R-HFF-61) --------------
 # the signals of the two end pins of a wire without a label of its own: `SENSE_A / SENSE_B`

@@ -436,11 +436,26 @@ class ExportDialog(Dialog):
         written = written_results(plan) if plan.name in changed else 0
         if written:
             head = S.ASK_CHANGED_PLAN.format(plan=plan.name, n=written, copy=copy_name(plan).name)
+            why = self._not_carried(folder)
+            if why:  # the real reason, not only "changed" (V645-U-01)
+                head += " " + S.ASK_CHANGED_WHY.format(reason=why)
             retest = self._retest_counts(plan)
             if retest:
                 head += " " + S.ASK_CHANGED_RETEST.format(counts=retest)
             text = head + ("\n\n" + text if len(changed) > 1 else "")
         return text
+
+    def _not_carried(self, folder: Path) -> str:
+        """Why the export does not carry the written results of the plan over
+        (`hds.ods.carry_reason`, V645-U-01); empty when it cannot tell."""
+        from hds.adapter import HarnessError
+        from hds.config import ConfigError
+        from hds.ods import carry_reason
+
+        try:
+            return carry_reason(folder, document_view(self.store, self.config_dir()))
+        except (HarnessError, ConfigError, OSError, ValueError):
+            return ""
 
     def _retest_counts(self, plan: Path) -> str:
         """`1 new, 3 changed, 1 gone, 2 unchanged tests` of the harness in the editor against
@@ -598,21 +613,7 @@ class ExportDialog(Dialog):
                     )
                 )
         if result.carried is not None:  # only the change register changed (HF7-04)
-            plan = f"{result.stem}.ods"
-            if result.carried or not result.carried_cells:
-                lines.append(S.EXPORT_PLAN_CARRIED.format(n=result.carried, name=plan))
-            if result.carried_cells:  # the other cells the bench typed (HF8-08)
-                lines.append(
-                    S.EXPORT_PLAN_CARRIED_CELLS.format(
-                        name=plan, n=result.carried_cells, sheets=result.carried_sheets
-                    )
-                )
-            if result.not_carried and result.kept is not None:  # never without a word (HF8-08)
-                lines.append(
-                    S.EXPORT_NOT_CARRIED.format(
-                        n=result.not_carried_count, cells=result.not_carried, copy=result.kept.name
-                    )
-                )
+            lines += _carried_lines(result)
         if result.register_note:  # the harness changed, its change register did not (HF7-01)
             lines.append(result.register_note)
         # the rows of the register that name nothing of the harness and its plan (HF7-05)
@@ -669,3 +670,35 @@ def _failed_status(lines: list[str]) -> str:
     prefix = S.EXPORT_NOT_DONE.format(step="")
     first = next((line for line in lines if line.startswith(prefix)), None)
     return S.EXPORT_SOME_FAILED if first is None else f"{S.EXPORT_SOME_FAILED} {first}"
+
+
+def _carried_lines(result: Any) -> list[str]:
+    """The lines of the export `result` (`hds.export.ExportResult`) on a plan written again with
+    the typed cells carried over: for the change register (HF7-04, HF8-08) or by this version of
+    HDS over a plan of another version (V645-U-01); never a cell dropped without a word."""
+    import hds
+    from hds.provenance import TOOL_NAME
+
+    plan, old = f"{result.stem}.ods", result.carried_from
+    now = f"{TOOL_NAME} {hds.__version__}"
+    lines = []
+    if result.carried or not result.carried_cells:
+        if old:
+            lines.append(
+                S.EXPORT_PLAN_CARRIED_VERSION.format(n=result.carried, name=plan, now=now, old=old)
+            )
+        else:
+            lines.append(S.EXPORT_PLAN_CARRIED.format(n=result.carried, name=plan))
+    if result.carried_cells:  # the other cells the bench typed (HF8-08)
+        text = S.EXPORT_PLAN_CARRIED_CELLS_VERSION if old else S.EXPORT_PLAN_CARRIED_CELLS
+        lines.append(
+            text.format(name=plan, n=result.carried_cells, sheets=result.carried_sheets, now=now)
+        )
+    if result.not_carried and result.kept is not None:
+        text = S.EXPORT_NOT_CARRIED_VERSION if old else S.EXPORT_NOT_CARRIED
+        lines.append(
+            text.format(
+                n=result.not_carried_count, cells=result.not_carried, copy=result.kept.name, old=old
+            )
+        )
+    return lines

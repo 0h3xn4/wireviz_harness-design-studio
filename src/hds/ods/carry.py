@@ -30,6 +30,17 @@ from the open items and the input files of this export and are not compared. A p
 sheet and heading (LAG-08): those rows are the tool's and are passed over; a text typed into one
 of their empty columns is not carried and named.
 
+The same holds across an update of HDS (V645-U-01): when the plan was written by another
+version of HDS (or of WireViz or Graphviz) and the harness, its sidecar design and every other
+input are the same, the export carries the results over too (`PlanCarry.old_version` names the
+version). The plan of the export is then made again by this version, so what the other version
+wrote differently is compared with care: the version line of the *Cover* is read with the
+versions of now, and the rows of *Review* (the rule report of the version that wrote it) are not
+compared; only a text in a column that the person added there is named. A test result is still
+carried only to the test with the same tool cells (*Test* to *Expected*), and only when the test
+rows of the plan are exactly those that this version makes for the harness (`test_carry`).
+`carry_reason` says why an export does not carry the results over.
+
 `plan_carry` gives None, so that the export refuses without --force as before, when a typed cell
 cannot be matched reliably: two rows of the plan fit it, two typed rows fit one row, the column
 headings of a work sheet are gone, the test rows are not exactly those of the harness (or of
@@ -79,6 +90,9 @@ class PlanCarry:
     results: dict[tuple[str, ...], tuple[str, str]] = field(default_factory=dict)
     cells: CarriedCells = field(default_factory=dict)
     left: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # the programs that wrote the filled plan when they are not those of now (V645-U-01):
+    # `Harness Design Studio 6.43.1` (`hds.provenance.version_change`); empty when the same
+    old_version: str = ""
 
     @property
     def written(self) -> int:
@@ -164,9 +178,18 @@ class _Compare:
     headings; the rows above them are not compared)."""
 
     def __init__(
-        self, name: str, old: list[tuple[int, list[str]]], then: Sheet, work: bool, d: _Diff
+        self,
+        name: str,
+        old: list[tuple[int, list[str]]],
+        then: Sheet,
+        work: bool,
+        d: _Diff,
+        stamps: Sequence[tuple[str, str]] = (),
     ) -> None:
         self.name, self.old, self.d = name, old, d
+        self.stamps = stamps  # (text of the version that wrote the plan, text of now)
+        # the rule report of another version: only a column that the person added is named
+        self.loose = bool(stamps) and name == REVIEW
         self.rows = [_kinds(r) for r in then.rows]
         self.t_head = self.o_head = -1
         self.colmap: dict[int, int] | None = None  # old column -> column of `then` (None: same)
@@ -231,8 +254,20 @@ class _Compare:
                 vals[c], back[c] = text, j
         return vals, back, extra
 
+    def _now(self, text: str) -> str:
+        """`text` with the versions of the programs that wrote the plan read as those of now
+        (the version line of the *Cover*, V645-U-01)."""
+        for then, now in self.stamps:
+            text = text.replace(then, now)
+        return text
+
     def _row(self, n: int, cells: list[str]) -> None:
-        vals, back, extra = self._values(cells)
+        raw, back, extra = self._values(cells)
+        if self.loose:  # the rows of another version: only what the person added is named
+            for j in extra:
+                self.d.leave(self.name, f"{column(j)}{n}")
+            return
+        vals = {c: self._now(t) for c, t in raw.items()}
         if not any(t.strip() for t in vals.values()) and not extra:
             return
         aligned = n - 1 - self.o_head + self.t_head
@@ -260,7 +295,7 @@ class _Compare:
             self.used.add(pick)
             for c in self.typed(pick, vals):
                 if self.kind(pick, c)[1] == FILL and self.name not in TOOL_ONLY:
-                    self.d.carried[self.name, pick, c] = vals[c]
+                    self.d.carried[self.name, pick, c] = raw[c]
                 else:
                     refs.append(back[c])
         for j in refs:
@@ -313,11 +348,15 @@ def plan_carry(
     exported: str | None = None,
     overview: str | None = None,
     overview_then: str | None = None,
+    old_version: str = "",
+    stamps: Sequence[tuple[str, str]] = (),
 ) -> PlanCarry | None:
     """What the plan of `view` written again carries over from the filled plan at `path` (see
     the module). `exported`: the latest change version of the export that wrote that plan;
     `overview_then`, `overview`: the connection overview that the plan of that export and the
-    new plan name. None when a typed cell cannot be matched reliably or nothing was typed."""
+    new plan name; `old_version`: the programs that wrote it when they are not those of now
+    (`hds.provenance.version_change`), with `stamps`, their version texts and those of now
+    (V645-U-01). None when a typed cell cannot be matched reliably or nothing was typed."""
     p = Path(path)
     results = test_carry(view, p)
     if results is None:
@@ -343,7 +382,7 @@ def plan_carry(
                 if any(t.strip() for _, cells in old for t in cells):
                     d.leave(name, WHOLE_SHEET)
                 continue
-            _Compare(name, old, then_sheets[name], name in work, d).run()
+            _Compare(name, old, then_sheets[name], name in work, d, stamps).run()
     except (OSError, OdsError, _Unsure):
         return None
     cells: CarriedCells = {}
@@ -357,7 +396,7 @@ def plan_carry(
                 continue
         d.leave(name, f"{column(c)}{r + 1}")
     left = tuple((name, tuple(refs)) for name, refs in d.left.items())
-    carry = PlanCarry(results, cells, left)
+    carry = PlanCarry(results, cells, left, old_version)
     if not (carry.results or carry.cells or carry.left):
         return None  # nothing typed that the new plan would lose: as before
     return carry
@@ -381,6 +420,19 @@ def changed_outputs(out_dir: Path, stem: str) -> list[str]:
     return out
 
 
+def _stamps(before: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    """The version texts of the programs of the export `before` and those of now, where they
+    differ: how the version line of a plan of that export reads (V645-U-01)."""
+    import hds
+    from hds.provenance import TOOL_NAME, wireviz_version
+
+    pairs = (
+        (f"{TOOL_NAME} {before.get('tool_version')}", f"{TOOL_NAME} {hds.__version__}"),
+        (f"WireViz {before.get('wireviz_version')}", f"WireViz {wireviz_version()}"),
+    )
+    return tuple((then, now) for then, now in pairs if then != now)
+
+
 def carry_over(
     out_dir: Path,
     view: HarnessView,
@@ -391,24 +443,28 @@ def carry_over(
     """What the plan `<stem>.ods` in `out_dir` that people filled in carries over into the plan
     an export writes again (HF7-04, HF8-08; `plan_carry`): the plan is the only output changed
     after the last export (`changed`), and only the change register or the layout changed since
-    that export (`before`, its provenance: `hds.provenance.register_only_change`). `overview`:
-    the connection overview that the new plan names. None when the export must refuse without
-    --force (a typed cell cannot be matched reliably, nothing is typed)."""
-    from hds.provenance import register_only_change
+    that export, or the versions of HDS, WireViz or Graphviz (V645-U-01; `before`, its
+    provenance: `hds.provenance.design_difference`). `overview`: the connection overview that
+    the new plan names. None when the export must refuse without --force (a typed cell cannot
+    be matched reliably, nothing is typed; `carry_reason` says why)."""
+    from hds.provenance import design_difference, version_change
 
     plan = plan_path(out_dir, view.name)
-    if list(changed) != [plan.name] or not register_only_change(before, view):
+    if list(changed) != [plan.name] or before is None or design_difference(before, view):
         return None
-    record = (before or {}).get("change_register")
+    record = before.get("change_register")
     exported = record.get("latest_version") if isinstance(record, dict) else None
     then = f"{view.name}{OVERVIEW_SUFFIX}"
-    wrote = {o.get("file") for o in (before or {}).get("outputs") or [] if isinstance(o, dict)}
+    wrote = {o.get("file") for o in before.get("outputs") or [] if isinstance(o, dict)}
+    old_version = version_change(before)
     return plan_carry(
         view,
         plan,
         exported=exported if isinstance(exported, str) else None,
         overview=overview,
         overview_then=then if then in wrote else None,
+        old_version=old_version,
+        stamps=_stamps(before) if old_version else (),
     )
 
 
@@ -426,12 +482,48 @@ def carries_plan(out_dir: Path, view: HarnessView) -> PlanCarry | None:
     return carry_over(folder, view, changed, read_quietly(provenance_path(folder, view.name)))
 
 
+# ---- why an export does not carry the results over (V645-U-01) ---------------------------------
+OTHER_OUTPUTS = "{files} changed after the export too"
+TESTS_DIFFER = "its test rows are not exactly the tests that this version makes for the harness"
+NOT_MATCHED = "a typed cell cannot be matched with a row of the new plan"
+WRITTEN_BY = "written by {old}"
+
+
+def carry_reason(out_dir: Path, view: HarnessView) -> str:
+    """Why an export without --force into `out_dir` does not write the filled plan of `view`
+    again with its results carried over, for a person (`hds.provenance.DESIGN_CHANGED`,
+    `INPUT_CHANGED`, `OTHER_OUTPUTS`, `TESTS_DIFFER`, `NOT_MATCHED`, led by `written by
+    Harness Design Studio 6.43.1; ` when another version wrote it). Empty when it carries them
+    over, when the plan is not changed after the export, or without a provenance file (a plan
+    made by `plan`)."""
+    from hds.provenance import design_difference, provenance_path, read_quietly, version_change
+
+    folder = Path(out_dir)
+    plan = plan_path(folder, view.name)
+    changed = changed_outputs(folder, view.name) if folder.is_dir() else []
+    before = read_quietly(provenance_path(folder, view.name))
+    if plan.name not in changed or before is None:
+        return ""
+    old = version_change(before)
+    lead = WRITTEN_BY.format(old=old) + "; " if old else ""
+    others = [n for n in changed if n != plan.name]
+    why = design_difference(before, view)
+    if why:
+        return lead + why
+    if others:
+        return lead + OTHER_OUTPUTS.format(files=", ".join(others))
+    if carry_over(folder, view, changed, before) is not None:
+        return ""
+    return lead + (TESTS_DIFFER if test_carry(view, plan) is None else NOT_MATCHED)
+
+
 __all__ = [
     "OVERVIEW_SUFFIX",
     "CarriedCells",
     "PlanCarry",
     "carries_plan",
     "carry_over",
+    "carry_reason",
     "changed_outputs",
     "plan_carry",
     "then_view",

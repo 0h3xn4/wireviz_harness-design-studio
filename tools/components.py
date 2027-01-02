@@ -57,6 +57,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.signal_names",
             "hds.pin_words",  # the direction words and headings of a team's pin table (R104)
             "hds.manual",  # the pages of the user manual in the package
+            "hds.truetype",  # a shipped TrueType font read and cut to a subset (VAL2-04)
         ),
     ),
     (
@@ -71,7 +72,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.sexpr",
             "hds.odf_read",
             "hds.pin_face",  # the places of the pins on a picture of the face (R101)
-            "hds.pdf_fonts",  # the widths of text in the standard fonts of a PDF (VIS6-07)
+            # the fonts embedded in the PDFs: widths, text, font objects (VIS6-07, VAL2-04)
+            "hds.pdf_fonts",
             # names that Graphviz dot reads on Windows (R217): the time limit and the frozen start
             "hds.dot_names",
             # whether a dot that has not ended has finished its drawing (DOTSTOP-01): the limit
@@ -1299,8 +1301,13 @@ IO: dict[str, tuple[str, str]] = {
         "fragment",
     ),
     "hds.pdf_fonts": (
-        "A text and a font size",
-        "Its width in Helvetica or Helvetica-Bold, from the font metrics of the standard fonts",
+        "A text and a font size; the texts that the pages of a PDF show",
+        "Its width in Inter or Inter SemiBold; the text as a PDF string; the embedded subset "
+        "fonts of the PDF (font, descriptor, font file, ToUnicode, CIDToGIDMap)",
+    ),
+    "hds.truetype": (
+        "A TrueType font file that the package ships (`src/hds/fonts/`)",
+        "Its glyphs, widths and metrics; a subset font file with only the glyphs asked for",
     ),
     "hds.sexpr": ("S-expression text (a KiCad netlist)", "A tree of atoms and lists with lines"),
     "hds.odf_read": (

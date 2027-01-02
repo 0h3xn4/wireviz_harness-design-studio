@@ -26,6 +26,7 @@ import pytest
 from PIL import Image
 from test_harness_pdf import Pdf, _frame, grey_png
 
+from hds.block_outputs import pdf_string
 from hds.cli import main
 from hds.harness_pdf import LEADS_HEAD, MARK, TINT, VALUE_PT, sheet_pdf, split_note, write_sheet
 from hds.print_sheet import GRAPHVIZ_FONT_PT, SheetLayout, place_drawing
@@ -180,8 +181,13 @@ def test_the_tile_keeps_a_line_height_away_from_the_heading() -> None:
         heads = [
             (float(m.group(1)), float(m.group(2)))
             for m in re.finditer(
-                rb"/F\d %s Tf [\d.-]+ %s Td \((?:Next to it|Drawing sheet)"
-                % (NUM.encode(), NUM.encode()),
+                rb"/F\d %s Tf [\d.-]+ %s Td (?:%s|%s)"
+                % (
+                    NUM.encode(),
+                    NUM.encode(),
+                    pdf_string("Next to it")[:-1],
+                    pdf_string("Drawing sheet")[:-1],
+                ),
                 content,
             )
         ]

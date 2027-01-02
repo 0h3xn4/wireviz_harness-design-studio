@@ -42,6 +42,7 @@ from hds.block_harness import (
     batch_rows,
     check_names,
     default_ends,
+    end_pins,
     folder_kinds,
     interfaces_of,
     kinds_of_harnesses,
@@ -49,6 +50,7 @@ from hds.block_harness import (
     name_series,
     new_harness,
     next_names,
+    pins_text,
     taken_names,
 )
 from hds.block_outputs import ChangeMarks, item_key
@@ -151,6 +153,7 @@ class LinkHarnessDialog(_Ask):
         self.setWindowTitle(S.BLK_NEW_TITLE)
         self._ends = ends
         self.ticks: dict[str, dict[str, QCheckBox]] = {}
+        self.pins: dict[str, QLineEdit] = {}  # block -> the pins of its connector to fill in
         box = QVBoxLayout(self)
         # the one header (VIS10-04): one sentence, the rest behind How this works (F1)
         self.header = WindowHeader(
@@ -176,6 +179,13 @@ class LinkHarnessDialog(_Ask):
             box.addWidget(heading)
             if end.device is None:
                 box.addWidget(note_label(S.BLK_NEW_NO_DEVICE.format(block=end.block)))
+                pins = QLineEdit(end.pins)  # the Add connector syntax (V645-B-01)
+                pins.setPlaceholderText(S.PINS_PLACEHOLDER)
+                pins.setAccessibleName(S.BLK_NEW_PINS.format(block=end.block))
+                self.pins[end.block] = pins
+                pins_form = QFormLayout()
+                pins_form.addRow(S.BLK_NEW_PINS.format(block=end.block), pins)
+                box.addLayout(pins_form)
                 continue
             box.addWidget(note_label(S.BLK_NEW_DEVICE.format(device=end.device)))
             ticks: dict[str, QCheckBox] = {}
@@ -221,7 +231,8 @@ class LinkHarnessDialog(_Ask):
         for end in self._ends:
             ticks = self.ticks.get(end.block)
             if ticks is None:
-                out.append(end)
+                pins = self.pins.get(end.block)
+                out.append(end if pins is None else replace(end, pins=pins.text().strip()))
                 continue
             chosen = tuple(c for c, tick in ticks.items() if tick.isChecked())
             out.append(replace(end, connectors=chosen))
@@ -793,6 +804,7 @@ class HarnessCommands(CanvasCommands):
                     else e
                     for e in default_ends(self.diagram, ids, library)
                 ]
+            ends = self._with_pins(ids, ends)
             if ask:
                 answer = self.ask_new_harness(ids, self.kind_choices(ids), ends)
                 if answer is None:
@@ -804,6 +816,17 @@ class HarnessCommands(CanvasCommands):
             return None
         self.new_harness_requested.emit(doc, self.folder)
         return doc
+
+    def _with_pins(self, ids: list[str], ends: list[EndChoice]) -> list[EndChoice]:
+        """`ends` with the pins of each connector to fill in that none names yet: one for each
+        line of the links (`end_pins`, V645-B-01), shown in New harness… to change."""
+        chosen = interfaces_of(self.diagram, ids)
+        return [
+            replace(e, pins=pins_text(end_pins(self.diagram, chosen, e.block)))
+            if e.device is None and not e.pins
+            else e
+            for e in ends
+        ]
 
     def batch_rows_for(self, ids: list[str] | None, model: str | None) -> list[BatchRow]:
         """The rows of New harnesses… for the interfaces `ids` (None: every link) and `model`

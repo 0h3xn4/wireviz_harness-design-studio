@@ -44,7 +44,7 @@ The exact version of each Python package of a release is in its SBOM (`sbom-*.cd
 
 | Work | Authors | Licence | Where it is |
 | --- | --- | --- | --- |
-| [Inter](https://github.com/rsms/inter) (font) | The Inter Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/` |
+| [Inter](https://github.com/rsms/inter) (font) | The Inter Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/`; Inter and Inter SemiBold are also embedded, with only the letters each document uses, in every PDF that Harness Design Studio writes (the harness sheet, the connection overview, the block diagram), which the licence allows. The embedded font keeps its copyright and licence notice. |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (font) | The JetBrains Mono Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/` |
 | [Lucide](https://lucide.dev) (icon shapes), with parts from [Feather](https://feathericons.com) | Lucide Contributors; Cole Bemis | ISC and MIT | `src/hds/gui/icons.py`, `src/hds/gui/resources/` |
 
