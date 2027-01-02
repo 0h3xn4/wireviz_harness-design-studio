@@ -230,6 +230,9 @@ def test_tab_brings_the_block_into_view(folder: Path, qtbot: object) -> None:
     window.canvas.centerOn(0, 0)
     _focus_canvas(window, qtbot)
     for _ in range(4):
+        # Tab is a shortcut of the window: on Windows another test process can take the
+        # activation between two presses (the selection stayed empty on a master run of 6.47.0)
+        make_active(qtbot, window.canvas)
         _press(window, Qt.Key.Key_Tab)
     assert window.canvas.selected == ["block:PSU"]
     view = window.canvas.mapToScene(window.canvas.viewport().rect()).boundingRect()
