@@ -32,7 +32,7 @@ def test_the_reference_tables_are_whole_and_self_consistent() -> None:
     q = _quick()
     table = q._reference_table_1()
     assert len(table) == 139  # every row of MIL-STD-681F Table I
-    assert table[:3] == ["BK", "BN", "RD"] and table[10] == "BNBK"
+    assert table[:3] == ["BK", "BN", "RD"] and table[10] == "WHBK"  # 90 follows 9
     note5 = q._reference_note_5()
     assert len(note5) == 100 and note5[10] == "BK" and note5[76] == "BU"
 
