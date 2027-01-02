@@ -109,9 +109,8 @@ class Pdf:
     def texts(self, page: int) -> list[str]:
         content = int(re.search(rb"/Contents (\d+) 0 R", self.objects[self.pages[page]]).group(1))  # type: ignore[union-attr]
         out = []
-        for m in re.finditer(rb"\(((?:\\.|[^\\)])*)\) Tj", self.stream(content)):
-            raw = re.sub(rb"\\(.)", rb"\1", m.group(1))
-            out.append(raw.decode("cp1252"))
+        for m in re.finditer(rb"<([0-9A-F]*)> Tj", self.stream(content)):
+            out.append(bytes.fromhex(m.group(1).decode()).decode("utf-16-be"))
         return out
 
     def text(self, page: int) -> str:
@@ -121,10 +120,10 @@ class Pdf:
         """(font size, text) of each text of the page, in their order."""
         content = int(re.search(rb"/Contents (\d+) 0 R", self.objects[self.pages[page]]).group(1))  # type: ignore[union-attr]
         out = []
-        pattern = rb"/F\d ([\d.]+) Tf [\d.-]+ [\d.-]+ Td \(((?:\\.|[^\\)])*)\) Tj"
+        pattern = rb"/F\d ([\d.]+) Tf [\d.-]+ [\d.-]+ Td <([0-9A-F]*)> Tj"
         for m in re.finditer(pattern, self.stream(content)):
-            raw = re.sub(rb"\\(.)", rb"\1", m.group(2))
-            out.append((float(m.group(1)), raw.decode("cp1252")))
+            text = bytes.fromhex(m.group(2).decode()).decode("utf-16-be")
+            out.append((float(m.group(1)), text))
         return out
 
     def content(self, page: int) -> bytes:
@@ -361,8 +360,9 @@ def test_the_smallest_text_follows_the_scale_of_the_picture() -> None:
 
 
 def test_a_character_the_fonts_do_not_hold_is_named() -> None:
-    _, _, missing = sheet_pdf(grey_png(), [["Id", "Value"], ["1", "10 kΩ"]], _frame())
-    assert missing == "Ω"
+    # Ω is in the embedded font (VAL2-04); a Chinese character is not
+    _, _, missing = sheet_pdf(grey_png(), [["Id", "Value"], ["1", "10 kΩ 中"]], _frame())
+    assert missing == "中"
 
 
 def test_the_same_input_gives_the_same_bytes() -> None:
@@ -634,10 +634,12 @@ def test_each_page_carries_the_disclaimer_line_under_the_title_frame() -> None:
     """R-CREDIT-06: every page of the print sheet, also a page of the BOM only, has the short
     disclaimer of DISCLAIMER.md in the margin under the frame."""
     from hds import OUTPUT_NOTICE
+    from hds.block_outputs import pdf_string
 
     rows = [["Id", "Description", "Qty"]] + [[str(n), f"EXAMPLE part {n}", "1"] for n in range(300)]
     pdf = Pdf(sheet_pdf(grey_png((400, 200)), rows, _frame(), "A4")[0])
     assert len(pdf.pages) > 1
     contents = [n for n, b in pdf.objects.items() if b.startswith(b"<<") and b"stream\n" in b]
-    found = sum(pdf.stream(n).count(b"(" + OUTPUT_NOTICE.encode() + b")") for n in contents)
+    notice = pdf_string(OUTPUT_NOTICE)
+    found = sum(pdf.stream(n).count(notice) for n in contents)
     assert found == len(pdf.pages)

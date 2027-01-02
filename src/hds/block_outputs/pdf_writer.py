@@ -34,7 +34,7 @@ from hds.block_outputs.render import png, raster, svg
 from hds.blocks import FILE_NAME, Diagram
 from hds.files import atomic_write, atomic_write_bytes
 from hds.git_show import git_revision
-from hds.pdf_fonts import text_width_pt
+from hds.pdf_fonts import font_objects, pdf_hex, text_width_pt, unprintable, used_chars
 
 # the PDF (roadmap R63): one landscape sheet, see `write_pdf`
 PAPERS: dict[str, tuple[float, float]] = {"A3": (420.0, 297.0), "A4": (297.0, 210.0)}  # mm
@@ -80,8 +80,8 @@ def write_drawing(
 # One landscape page for a review: the title line (project, file, Git revision, date) at the top,
 # under it the drawing, fitted to the sheet and painted by `raster` (Pillow) at 300 dpi. It is a
 # picture in a PDF (lossless, Flate), so nothing new is needed and nothing leaves the computer.
-# Over the picture lies an invisible text layer (text render mode 3, Helvetica): the title line
-# and every label of the drawing at its place, so that a reviewer can search the names, copy
+# Over the picture lies an invisible text layer (text render mode 3, Inter, embedded): the title
+# line and every label of the drawing at its place, so that a reviewer can search the names, copy
 # them and have them read aloud (HF7-28). The picture is the same with or without it.
 
 # the key of `Image.info` under which `drawing_page` gives the text of its page (`PageText`)
@@ -310,8 +310,9 @@ def _page_text(x: float, middle: float, text: str, size: float) -> PageText:
 
 def text_layer(image: Image.Image) -> bytes:
     """The PDF operators of the invisible text layer of a page painted by `drawing_page`
-    (text render mode 3: it is neither filled nor stroked), the font /F1 (Helvetica) stretched
-    to the width of each painted line; b"" for an image without text."""
+    (text render mode 3: it is neither filled nor stroked), the font /F1 (Inter, the font of the
+    picture, embedded) stretched to the width of each painted line; b"" for an image without
+    text."""
     texts: Sequence[PageText] = image.info.get(TEXT_LAYER, ())
     if not texts:
         return b""
@@ -320,8 +321,7 @@ def text_layer(image: Image.Image) -> bytes:
     out = [b"BT 3 Tr"]
     for t in texts:
         size = t.size * pt
-        # the separator of the title line, periodcentered, is as wide as a period in Helvetica
-        natural = text_width_pt(t.text.replace("\u00b7", "."), size)
+        natural = text_width_pt(t.text, size)
         stretch = 100 * t.width * pt / natural if natural > 0 else 100
         line = (
             f"/F1 {size:.2f} Tf {stretch:.1f} Tz 1 0 0 1 {t.x * pt:.2f} "
@@ -330,8 +330,9 @@ def text_layer(image: Image.Image) -> bytes:
             + b" Tj"
         )
         if unprintable(t.text):
-            # Helvetica holds no Č or Ω (they are written as `?`): the line carries its whole text
-            # as ActualText, which search, copy and reading aloud take instead (R217, PATHS-03)
+            # a character that the embedded font does not hold is written as `?`: the line carries
+            # its whole text as ActualText, which search, copy and reading aloud take instead (R217,
+            # PATHS-03)
             line = b"/Span << /ActualText " + _pdf_text(t.text) + b" >> BDC " + line + b" EMC"
         out.append(line)
     out.append(b"ET")
@@ -388,7 +389,8 @@ def _pdf_bytes(image: Image.Image, title: str) -> bytes:
     text layer (`text_layer`, HF7-28) and `title` in its document information."""
     w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
     data = zlib.compress(image.tobytes(), 6)
-    content = zlib.compress(_image_content(image, w_pt, h_pt), 6)
+    plain = _image_content(image, w_pt, h_pt)
+    content = zlib.compress(plain, 6)
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -400,7 +402,7 @@ def _pdf_bytes(image: Image.Image, title: str) -> bytes:
         + b"\nstream\n"
         + content
         + b"\nendstream",
-        _FONT,
+        *font_objects(b"/F1", used_chars([plain]).get(b"/F1", ()), 6),
         _info(title),
     ]
     return _assemble(objects)
@@ -422,9 +424,6 @@ def _image_object(image: Image.Image, data: bytes | None = None) -> bytes:
         f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>"
     )
     return head.encode() + b"\nstream\n" + data + b"\nendstream"
-
-
-_FONT = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
 
 
 def _info(title: str) -> bytes:
@@ -452,10 +451,10 @@ def _assemble(objects: list[bytes]) -> bytes:
 
 # ---- a PDF of several pages with text (the harness drawing for print, roadmap R91) --------------
 # Each page is a content stream of PDF operators that may show pictures (/Im0, /Im1, ... of its
-# `images`) and text in the two standard fonts of every PDF reader, Helvetica (/F1) and
-# Helvetica-Bold (/F2). The text stays text: it prints sharp at any size and can be searched. The
-# standard fonts hold the characters of Windows-1252 (WinAnsiEncoding); any other character is
-# written as `?` (`pdf_string`, `unprintable`).
+# `images`) and text in Inter (/F1) and Inter SemiBold (/F2), embedded in the PDF with only the
+# glyphs that its text uses (`hds.pdf_fonts`, VAL2-04). The text stays text: it prints sharp at
+# any size, the same on every computer, and can be searched. A character that the fonts do not
+# hold is written as `?` (`pdf_string`, `unprintable`).
 
 
 @dataclass(frozen=True)
@@ -469,25 +468,10 @@ class PdfSheet:
     images: tuple[Image.Image, ...] = ()
 
 
-def unprintable(text: str) -> str:
-    """The characters of `text` that the standard fonts do not hold (written as `?`)."""
-    out = []
-    for c in text:
-        try:
-            c.encode("cp1252")
-        except UnicodeEncodeError:
-            if c not in out:
-                out.append(c)
-    return "".join(out)
-
-
 def pdf_string(text: str) -> bytes:
-    """`text` as a PDF literal string in WinAnsiEncoding: `(`, `)` and `\\` escaped, line breaks
-    as spaces, a character that the standard fonts do not hold as `?`."""
-    one_line = " ".join(text.splitlines()) if "\n" in text or "\r" in text else text
-    data = one_line.encode("cp1252", errors="replace")
-    data = data.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
-    return b"(" + data + b")"
+    """`text` as a PDF string for the embedded fonts /F1 and /F2 (`hds.pdf_fonts.pdf_hex`):
+    line breaks as spaces, a character that the fonts do not hold as `?`."""
+    return pdf_hex(text)
 
 
 def image_sheet(image: Image.Image) -> PdfSheet:
@@ -505,11 +489,14 @@ def pdf_document(sheets: Sequence[PdfSheet], title: str) -> bytes:
     sheets always give the same bytes."""
     if not sheets:
         raise ValueError("a PDF needs at least one page")
-    fonts = [
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % name
-        for name in (b"Helvetica", b"Helvetica-Bold")
-    ]
-    objects: list[bytes] = [b"", b"", *fonts]  # 1 the catalog, 2 the pages, 3 and 4 the fonts
+    # 1 the catalog, 2 the pages, from 3 the fonts that the pages show text in (six objects each)
+    objects: list[bytes] = [b"", b""]
+    used = used_chars(sheet.content for sheet in sheets)
+    fonts = []
+    for resource in sorted(used):
+        fonts.append(f"{resource.decode()} {len(objects) + 1} 0 R")
+        objects += font_objects(resource, used[resource], len(objects) + 1)
+    font_dict = f"/Font << {' '.join(fonts)} >>" if fonts else ""
     stored: dict[int, int] = {}  # id of a picture -> its object number
     kids = []
     for sheet in sheets:
@@ -530,7 +517,7 @@ def pdf_document(sheets: Sequence[PdfSheet], title: str) -> bytes:
         xobjects = f" /XObject << {' '.join(names)} >>" if names else ""
         objects.append(
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {sheet.width_pt:.2f} "
-            f"{sheet.height_pt:.2f}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xobjects} >> "
+            f"{sheet.height_pt:.2f}] /Resources << {font_dict}{xobjects} >> "
             f"/Contents {content} 0 R >>".encode()
         )
         kids.append(f"{len(objects)} 0 R")

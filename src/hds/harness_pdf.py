@@ -57,9 +57,9 @@ from pathlib import Path
 from PIL import Image
 
 from hds import OUTPUT_NOTICE
-from hds.block_outputs import PdfSheet, pdf_document, pdf_string, unprintable
+from hds.block_outputs import PdfSheet, pdf_document, pdf_string
 from hds.files import atomic_write_bytes
-from hds.pdf_fonts import text_width_pt
+from hds.pdf_fonts import text_width_pt, unprintable
 from hds.print_sheet import (
     CAIRO_MAX_PX,
     CELL_MM,
@@ -137,7 +137,7 @@ class SheetResult:
     paper: str
     pages: int
     page_text_mm: tuple[float, ...]
-    unprintable: str = ""  # characters the standard fonts do not hold (written as `?`)
+    unprintable: str = ""  # characters the embedded fonts (Inter) do not hold (written as `?`)
     # the smallest text of the drawing (page 1, without the title frame) on each paper, in mm
     drawing_by_paper: tuple[tuple[str, float], ...] = ()
     orientation: str = "landscape"
@@ -822,7 +822,7 @@ def _split_pages(
                 True,
             ),
             (
-                f"Next to it: {', '.join(near)}. Put the edge of each part on the blue ticks of "
+                f"Next to it: {', '.join(near)}. Put each edge on the blue ticks of "
                 f"its neighbour ({OVERLAP_MM:g} mm overlap, tinted).",
                 False,
             ),
@@ -857,7 +857,7 @@ def sheet_pdf(
     smallest font of the picture (`smallest_font_pt`). `natural`: the size in pt of the SVG of
     the same drawing (`svg_size_pt`); it gives the natural size when Graphviz drew the PNG
     smaller than its resolution says (VAL2-02). Returns the bytes, the smallest text of each
-    page in mm and the characters that the standard fonts do not hold. The same input gives
+    page in mm and the characters that the embedded fonts (Inter) do not hold. The same input gives
     the same bytes."""
     built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads, natural)
     return built.data, built.texts, built.missing
