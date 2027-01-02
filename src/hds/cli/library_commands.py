@@ -101,11 +101,13 @@ def cmd_library(args: argparse.Namespace) -> int:
         entry = lib.find_any(args.entry)
         if isinstance(entry, CableEntry):
             cid = add_cable(doc, entry)
-            _out(f"added the cable {cid} from the library entry {entry.name}")
+            done = f"added the cable {cid} from the library entry {entry.name}"
         else:
             cid = add_entry(doc, entry)
-            _out(f"added {cid} from the library entry {entry.name}")
-        for p in [*doc.save(yml), *doc.copied]:
+            done = f"added {cid} from the library entry {entry.name}"
+        saved = [*doc.save(yml), *doc.copied]  # a refused save says so and adds nothing
+        _out(done)
+        for p in saved:
             if p is not None:
                 _out(f"wrote {p}")
         return OK

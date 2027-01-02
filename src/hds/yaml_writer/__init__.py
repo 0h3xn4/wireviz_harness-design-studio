@@ -137,6 +137,7 @@ class HarnessDoc(ConnectorEdits):
             copy_data(self.data), copy.deepcopy(self.meta), base=self.base, pictures=self.pictures
         )
         doc.header_yml, doc.header_meta = self.header_yml, self.header_meta
+        doc.held_texts = self.held_texts
         return doc
 
     # ---- the parts list lines of the harness (WireViz `additional_bom_items`, REC-12) -------
