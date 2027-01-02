@@ -30,6 +30,7 @@ The file [`traceability.csv`](traceability.csv) holds the requirements of this t
 - Each test of `tests` exists.
 - Each ID of `req_5_3` is a row of the map of 5.3.0.
 - Each of the eight rules of `CLAUDE.md` has a requirement.
+- Each `source` that is not a rule of `CLAUDE.md` is a file of the repository.
 
 ## The trace and the map of 5.3.0
 
@@ -57,6 +58,6 @@ To add the line coverage, make a coverage report with coverage.py (`coverage jso
 
 ## Change the trace
 
-1. Add or change the row in `docs/traceability.csv`. Parallel branches use separate blocks of row numbers.
+1. Add or change the row in `docs/traceability.csv`. Parallel branches use separate blocks of row numbers. Git merges the file with the union driver (`.gitattributes`), so a local merge keeps the new rows of both sides.
 2. Run the tests: `pytest tests/test_traceability.py`.
 3. The release PR types `python tools/components.py` to make the page *Components* again.

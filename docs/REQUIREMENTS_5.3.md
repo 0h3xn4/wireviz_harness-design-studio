@@ -148,6 +148,10 @@ connectors, pins or wires, and its own SVG and PNG drawing. A block diagram neve
 pins into a harness. Device-to-device connections at pin level, a second harness model and a
 harness generator stay not on core.
 
+A second exception to rule 1 came with roadmap R102 (6.32.0): the connection overview of a harness
+(`src/hds/overview.py`, `src/hds/overview_pdf.py`). It reads a harness and writes nothing into
+it, and it never draws single wires, the BOM or the WireViz drawing. No row of the map names it.
+
 **Met with the block diagram (roadmap R33, 6.17.0):** with the block diagram editor (R25), the
 harnesses tied to its interfaces (R26) and the box connectors at both ends (R30) merged and
 tested, six rows left this list. Each one moved only where a test shows it; the CSV names the
@@ -225,6 +229,13 @@ one undo step, after a window lists every name it renames (never merged), the li
 out and the requirement IDs it does not copy. The file is only read; there is no second library
 format, and the harnesses are made the usual way, one per link.
 
+**Met with the side of a library drift (roadmap R47, 6.28.0):** REQ-LIB-07 left this list and
+is `met-wireviz-way`. A connector added from the library records its entry and a short hash of it
+in the sidecar (`library`, `library_hash`). The warning `library-drift` says whether the library
+changed, the connector was changed here, or both, and `library update` asks first (`--force`)
+before it overwrites a change made here. Library devices stay groups of connectors, not a second
+device model (rule 1), and there are no release locks (rule 7).
+
 ### Rule 1: WireViz is the only model, generator and renderer (10)
 
 | Requirement | What it asks | Why it breaks the rule |
@@ -257,13 +268,12 @@ format, and the harnesses are made the usual way, one per link.
 | REQ-GUI-31 | A Review page per harness with checklist ticks, findings, open values and sources. | a review page with release ticks is a release journal and a further area. Findings are in the Check window; see REQ-OUT-16 for a Review sheet. |
 | REQ-OUT-16 | A Review sheet: release entry, checklist, findings, open values and sources. | the release entry and the checklist ticks are a release journal. The Review sheet of the plan has the findings, the open values and the sources. |
 
-### Rules 1 and 7 (3)
+### Rules 1 and 7 (2)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
 | REQ-CC-02 | Released harnesses, their interfaces and pins cannot be edited; a new revision unlocks. | the owner decided on no edit mode and no lock (2026-12-15); it also needs the release record (rule 7), and interfaces need rule 1. `drc --release --since TAG` shows what changed. |
 | REQ-CC-09 | Box pins reached by a released harness are frozen. | the owner decided on no lock (2026-12-15); also rule 7 (release) and rule 1 (box pins of devices). `wires --project` flags a box pin that two harnesses reach. |
-| REQ-LIB-07 | A project device follows its library device (state, diff, update). | partly met per connector (`library-drift`, `library update`); the device states need a record of each device as added, a second device model (rule 1); release locks are rule 7 and the owner's no-lock decision. |
 
 ## Not applicable
 

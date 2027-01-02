@@ -10,6 +10,7 @@ Start with the page that fits what you want to do.
 | Choose my way in: plan the system, or build a harness | [Quick start](QUICK_START.md) |
 | Learn the words of the tool (sidecar, block diagram, harness kind, waiver) | [Words used in this manual](QUICK_START.md#words-used-in-this-manual) |
 | Learn the Workbench and the command line step by step | [Getting started](GETTING_STARTED.md) |
+| Watch the Workbench at work | [Tutorial videos](videos/README.md) |
 | Look at a finished project | [Examples](EXAMPLES.md) |
 | Look up a command or an option | [Command line reference](CLI.md) |
 | Look up a key of a sidecar or a config file | [Sidecar and config format](META_FORMAT.md) |
