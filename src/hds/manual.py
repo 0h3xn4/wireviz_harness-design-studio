@@ -45,6 +45,7 @@ CHAPTERS: tuple[Chapter, ...] = (
     Chapter("FAMILY_GROUPS.md", "Family-group codes and part classes"),
     Chapter("CLI.md", "Command line reference"),
     Chapter("EXAMPLES.md", "Examples"),
+    Chapter("VALIDATION.md", "Validation"),
 )
 FIRST = CHAPTERS[0].file
 
