@@ -129,7 +129,7 @@ holds the fix; "-" means nothing had to be fixed.
 | Workbench settings file | Python configparser (strict) | 8 round trips + a damaged file | Round trips agree. 6.46.0 names a damaged file in the status bar (VAL3-15) | 6.46.0 |
 | Types, standards and library commands | The published schemas; upstream WireViz render | 21 commands | All files valid, all harnesses render | - |
 | Drawings with two Graphviz versions | Graphviz 2.43 (Ubuntu) and 16.1.2 (built from the release's source archive) | 45 harnesses | Identical BOM, .gv and texts | - |
-| Screen reader use | Orca 46.1 (Linux) and NVDA 2026.1 (Windows) | the changed windows | Earlier findings closed. In 6.45.0 one button was announced with the wrong name (VAL3-11); in 6.46.0 its accessible name is its text (read through Qt's accessibility interface, not heard again with Orca) | 6.46.0 |
+| Screen reader use | Orca 46.1 (Linux) and NVDA 2026.1 (Windows) | the changed windows | Earlier findings closed. In 6.45.0 one button was announced with the wrong name (VAL3-11); in 6.46.0 its accessible name is its text (read through Qt's accessibility interface), and on the published 6.47.0 Orca says "Create diagram push button" | 6.46.0 |
 
 ### Packages and licences
 
