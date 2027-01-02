@@ -57,9 +57,9 @@ from pathlib import Path
 from PIL import Image
 
 from hds import OUTPUT_NOTICE
-from hds.block_outputs import PdfSheet, pdf_document, pdf_string, unprintable
+from hds.block_outputs import PdfSheet, pdf_document, pdf_string
 from hds.files import atomic_write_bytes
-from hds.pdf_fonts import text_width_pt
+from hds.pdf_fonts import text_width_pt, unprintable
 from hds.print_sheet import (
     CAIRO_MAX_PX,
     CELL_MM,
@@ -822,7 +822,7 @@ def _split_pages(
                 True,
             ),
             (
-                f"Next to it: {', '.join(near)}. Put the edge of each part on the blue ticks of "
+                f"Next to it: {', '.join(near)}. Put each edge on the blue ticks of "
                 f"its neighbour ({OVERLAP_MM:g} mm overlap, tinted).",
                 False,
             ),

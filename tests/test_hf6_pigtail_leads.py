@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zlib
 from pathlib import Path
 
@@ -133,8 +134,7 @@ def test_the_pdf_for_print_has_a_table_of_the_spliced_leads() -> None:
     data, texts, _m = sheet_pdf(buf.getvalue(), bom, frame, leads=leads)
     assert len(texts) == 1  # the picture with its short BOM and the leads under it (VIS5-04)
     words = _pdf_words(data)
-    # a PDF string escapes its brackets: Brown \(BN\)
-    assert LEADS_HEAD[0].split()[0] in words and r"Brown \(BN\)" in words
+    assert LEADS_HEAD[0].split()[0] in words and "Brown (BN)" in words
     assert "Brown" not in _pdf_words(plain)
 
 
@@ -144,9 +144,13 @@ def _pdf_words(data: bytes) -> str:
     for part in data.split(b"stream")[1::2]:
         body = part.strip(b"\r\n").removesuffix(b"end")
         try:
-            out.append(zlib.decompress(body).decode("latin-1"))
+            content = zlib.decompress(body).decode("latin-1")
         except zlib.error:
-            out.append(body.decode("latin-1"))
+            content = body.decode("latin-1")
+        # the text that `Tj` shows: code points in hex for the embedded fonts (VAL2-04)
+        out += [
+            bytes.fromhex(t).decode("utf-16-be") for t in re.findall(r"<([0-9A-F]*)> Tj", content)
+        ]
     return " ".join(out)
 
 

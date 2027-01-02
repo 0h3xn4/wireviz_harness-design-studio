@@ -34,8 +34,7 @@ from hds.block_outputs.render import png, raster, svg
 from hds.blocks import FILE_NAME, Diagram
 from hds.files import atomic_write, atomic_write_bytes
 from hds.git_show import git_revision
-from hds.pdf_fonts import font_objects, pdf_hex, text_width_pt, used_chars
-from hds.pdf_fonts import unprintable as unprintable
+from hds.pdf_fonts import font_objects, pdf_hex, text_width_pt, unprintable, used_chars
 
 # the PDF (roadmap R63): one landscape sheet, see `write_pdf`
 PAPERS: dict[str, tuple[float, float]] = {"A3": (420.0, 297.0), "A4": (297.0, 210.0)}  # mm

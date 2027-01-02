@@ -284,6 +284,24 @@ class Checker:
                 f"export twice: bench{suffix} has the same bytes",
                 a.is_file() and b.is_file() and _sha(a) == _sha(b),
             )
+        # the PDFs embed their fonts (VAL2-04): the package holds the fonts and the subset
+        # works in the installed program too; the same input gives the same PDF
+        pdfs = [yml.parent / "pdf1", yml.parent / "pdf2"]
+        for folder in pdfs:
+            r = self.run(self.hds, "export", str(yml), "--pdf", "--overview-pdf", "-o", str(folder))
+        for name in ("bench.pdf", "bench.overview.pdf"):
+            data = (pdfs[0] / name).read_bytes() if (pdfs[0] / name).is_file() else b""
+            self.check(
+                f"export --pdf: {name} embeds its fonts (no standard font)",
+                b"/FontFile2" in data and b"/Subtype /Type1" not in data,
+                f"rc={r.returncode} err={r.stderr[-300:]}",
+            )
+            self.check(
+                f"export --pdf twice: {name} has the same bytes",
+                bool(data)
+                and (pdfs[1] / name).is_file()
+                and _sha(pdfs[0] / name) == _sha(pdfs[1] / name),
+            )
 
     def drc_and_plan(self) -> None:
         yml = self.copy_bench("drc")
