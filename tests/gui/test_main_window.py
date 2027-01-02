@@ -96,6 +96,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Rename signal…",
             "Next connector",
             "Previous connector",
+            "Preferences…",
         ],
         "Insert": [
             "Add connector",

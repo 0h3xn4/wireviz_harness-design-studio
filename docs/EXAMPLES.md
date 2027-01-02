@@ -204,6 +204,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Rename signal…** | `rename-signal OLD NEW --project DIR` (**List places** is `rename-signal OLD NEW --project DIR --dry-run`) |
 | **Edit > Next connector** | No command: Tab on the Harness canvas selects the next connector, splice or joint (near end, splices and joints, far end); the arrow keys move the selection (saved in the sidecar `layout`, as a drag does). |
 | **Edit > Previous connector** | No command: Shift+Tab on the Harness canvas selects the block before. |
+| **Edit > Preferences…** | No command: the preferences belong to the Workbench on this computer (colour scheme, text size, your name, folders); a project and its exported files never depend on them. |
 | **Insert > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Insert > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
 | **Insert > Add solder joint…** | No command: the command line does not edit a harness. |
