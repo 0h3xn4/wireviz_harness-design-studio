@@ -79,10 +79,9 @@ def init_config(directory: Path) -> list[Path]:
     `CONFIG_FILES` that is missing, but not for `OPTIONAL_FILES`. An existing file is never
     touched. Returns the files written.
 
-    A kind folder (`kinds/<KIND>/`) gets nothing: a file there replaces the base file of the
-    same name for the harnesses of the kind, so a placeholder would hide the reviewed base
-    values (`config config/kinds/Bench --set ...` wrote six of them before 6.47.0, and the
-    rules of flatsat W201 went from 8 to 30 not checked). `empty_kind_files` finds them."""
+    A kind folder (`kinds/<KIND>/`) gets nothing: a change of one key writes that key only
+    (`config config/kinds/Bench --set ...` wrote six placeholders there before 6.47.0, and
+    before 6.48.0 each hid the reviewed base file of its name for the kind)."""
     directory = Path(directory)
     if is_kind_folder(directory):
         return []
@@ -213,12 +212,16 @@ def profile_lines(
 
 @dataclass(frozen=True)
 class ConfigEdit:
-    """The change of one key: `old` and `new` are None when the key is not set."""
+    """The change of one key: `old` and `new` are None when the key is not set. `null`: the key
+    is set to `null` in a file of a kind (no value for the kind, the base value does not count,
+    6.48.0); `was_in`: the key was in the file before (with `null` when `old` is None)."""
 
     file: str
     key: str
     old: Any
     new: Any
+    null: bool = False
+    was_in: bool = False
 
     @property
     def target(self) -> str:
@@ -226,10 +229,20 @@ class ConfigEdit:
 
     @property
     def changed(self) -> bool:
+        if self.null:
+            return self.old is not None or not self.was_in
+        if self.new is None and self.old is None:
+            return self.was_in  # an unset of a key that was null
         return bool(self.old != self.new)
 
     def text(self) -> str:
         was = "not set" if self.old is None else show(self.old)
+        if self.old is None and self.was_in:
+            was = "null"
+        if self.null:
+            if not self.changed:
+                return f"{self.target} is already null (no value for this kind)"
+            return f"set {self.target} = null (no value for this kind, was {was})"
         if not self.changed:
             return (
                 f"{self.target} is not set"
@@ -256,8 +269,8 @@ class ConfigPlan:
 
     def notes(self) -> list[str]:
         """A line for each changed file that stays a placeholder: the rules do not use it. Not
-        for a kind file that `write` removes. In a kind folder the line also says that the file
-        replaces the base file whole, so a key that it does not hold has no value for the kind."""
+        for a kind file that `write` removes. In a kind folder the line also says that the base
+        file counts until then, and that the kind file changes only the keys that it holds."""
         found = kind_of_folder(self.directory)
         out = []
         for name in dict.fromkeys(e.file for e in self.edits if e.changed):
@@ -268,7 +281,7 @@ class ConfigPlan:
                 f"reviews it and sets {name}.placeholder false."
             )
             if found is not None:
-                line = f"{KINDS_DIR}/{found[1]}/{line} " + _KIND_FILE_WHOLE.format(
+                line = f"{KINDS_DIR}/{found[1]}/{line} " + _KIND_FILE_OVER.format(
                     file=f"{name}.json", kind=found[1]
                 )
             out.append(line)
@@ -304,6 +317,8 @@ class ConfigPlan:
     def _emptied_kind_file(self, name: str) -> bool:
         if not is_kind_folder(self.directory) or _carries_values(self.data[name]):
             return False
+        if any(k != "placeholder" and not k.startswith("_") for k in self.data[name]):
+            return False  # a key set to null: no value for the kind (6.48.0)
         return all(e.new is None for e in self.edits if e.file == name and e.changed)
 
     def _remove_empty_kind_folder(self) -> None:
@@ -403,70 +418,12 @@ def is_kind_folder(directory: Path) -> bool:
     return Path(directory).parent.name == KINDS_DIR
 
 
-#: After the placeholder line of a kind file, and in the warning on a kind file without a value
-_KIND_FILE_WHOLE = (
-    "It replaces {file} whole for harness kind {kind}: a key that it does not hold has no value "
-    "for the harnesses of that kind."
+#: After the placeholder line of a kind file (6.48.0: a kind file changes the keys it holds)
+_KIND_FILE_OVER = (
+    "Until then the harnesses of kind {kind} use {file} of the config folder; then this file "
+    "changes only the keys that it holds, and the others still come from {file} of the config "
+    "folder."
 )
-
-
-def empty_kind_files(directory: Path) -> list[Path]:
-    """The files of the kind folders of the config folder `directory` (of the kind folder
-    `directory` alone when it is one) that hold no value: a placeholder with no key set, as
-    `config --set` into a kind folder wrote them before 6.47.0 next to the one file that it
-    changed. Each replaces the base file of its name for the harnesses of its kind, so none of
-    the base values counts for them. A file that a person marked as reviewed
-    (`"placeholder": false`) is left out: an empty reviewed file can be meant. Nothing is removed
-    here; `config KIND_FOLDER --unset FILE.placeholder` removes one (`ConfigPlan.write`)."""
-    directory = Path(directory)
-    if is_kind_folder(directory):
-        folders = [directory]
-    elif (directory / KINDS_DIR).is_dir():
-        top = directory / KINDS_DIR
-        folders = sorted(p for p in top.iterdir() if p.is_dir() and not p.name.startswith("."))
-    else:
-        folders = []
-    out: list[Path] = []
-    for folder in folders:
-        for name in CONFIG_FILES:
-            path = folder / f"{name}.json"
-            try:
-                data = _json(path) if path.is_file() else None
-            except (ConfigError, OSError):
-                continue  # the loader names a file that cannot be read
-            if isinstance(data, dict) and data.get("placeholder") is True:
-                if not _carries_values(data):
-                    out.append(path)
-    return out
-
-
-def empty_kind_lines(directory: Path, command: str) -> list[str]:
-    """One warning for each kind folder with files of `empty_kind_files`, with the one command
-    that removes them; `command` is the start of that command (`harness-design-studio config`)."""
-    folders: dict[Path, list[Path]] = {}
-    for path in empty_kind_files(directory):
-        folders.setdefault(path.parent, []).append(path)
-    out = []
-    for folder, paths in folders.items():
-        kind, names = folder.name, [p.name for p in paths]
-        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-        one = len(names) == 1
-        unsets = " ".join(f"--unset {p.stem}.placeholder" for p in paths)
-        out.append(
-            f"{KINDS_DIR}/{kind}: {listed} {'holds' if one else 'hold'} no value, and "
-            f"{'it replaces the base file' if one else 'each replaces the base file of its name'}"
-            f" whole for harness kind {kind}, so none of the base values counts for those "
-            "harnesses. If nobody put "
-            f"{'it' if one else 'them'} there on purpose (config --set into a kind folder wrote "
-            f"such files before 6.47.0), remove {'it' if one else 'them'} so that the base "
-            f"{'file counts' if one else 'files count'} again: "
-            f"{command} {_quoted(str(folder))} {unsets}"
-        )
-    return out
-
-
-def _quoted(text: str) -> str:
-    return f'"{text}"' if any(ch.isspace() for ch in text) else text
 
 
 def kind_of_folder(directory: Path) -> tuple[Path, str] | None:
@@ -671,8 +628,11 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
             except ConfigError as exc:
                 raise ConfigError(f"{exc} Correct the file first.") from None
             data[name] = copy.deepcopy(current)
-        new = None if text is None else parse_value(text, check)
-        if text is not None and (new is None or not check.check(new)):
+        # in a kind folder `null` is a value: the base value does not count for the kind
+        null = text is not None and text.strip() == "null" and "." not in key
+        null = null and is_kind_folder(directory)
+        new = None if text is None or null else parse_value(text, check)
+        if text is not None and not null and (new is None or not check.check(new)):
             shown = "null" if new is None else show(new)
             raise ConfigError(
                 f"{name}.{key}: give {check.what}, not {shown}.{check.wrong(new)}"
@@ -681,17 +641,30 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
         if name == "parts" and key == "families" and new is not None:
             known = (*RATING_KEYS, *_own_ratings(directory, data[name].get("families")))
             _check_rating_names(new, known)
-        old = _put(data[name], key, new)
+        was_in = _holds(data[name], key)
+        old = _put(data[name], key, new, keep_null=null)
         # a misspelt release blocker is refused where it is typed, and only there: another
         # key of plan.json can still be set (the file warns about it, review entry 1 of 6.38.0)
         check_file(name, data[name], reading=key != "release_blockers")
-        edits.append(ConfigEdit(name, key, old, new))
+        edits.append(ConfigEdit(name, key, old, new, null, was_in))
     return ConfigPlan(directory, edits, data)
 
 
-def _put(data: dict[str, Any], key: str, value: Any) -> Any:
+def _holds(data: dict[str, Any], key: str) -> bool:
+    """True when `data` holds `key` (`_library.name`: `name` in `_library`), also as null."""
+    head, dot, sub = key.partition(".")
+    inner = data.get(head) if dot else None
+    return sub in inner if dot and isinstance(inner, dict) else not dot and key in data
+
+
+def _put(data: dict[str, Any], key: str, value: Any, keep_null: bool = False) -> Any:
     """Set (or with None remove) `key` of `data`; `_library.name` is `name` in `_library`.
-    Returns the old value."""
+    `keep_null`: None is written as `null` (a top-level key of a kind file). Returns the old
+    value."""
+    if keep_null:
+        old = data.get(key)
+        data[key] = None
+        return old
     head, dot, sub = key.partition(".")
     if dot:
         inner = data.get(head)

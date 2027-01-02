@@ -82,7 +82,7 @@ class VersionPattern:
 
 def version_pattern(load: Callable[[], Config]) -> VersionPattern:
     """The version pattern of the config that `load` gives (`plan.json` `change_version`), with
-    the line that says where it comes from: the kind folder that replaces the base `plan.json`,
+    the line that says where it comes from: the `plan.json` of the kind folder (over the base file),
     the base file, or the default; when `load` raises (an invalid pattern, a config that cannot
     be read), the default and the error. Shared by Design > Change register… and `changes`."""
     try:
@@ -96,18 +96,21 @@ def version_pattern(load: Callable[[], Config]) -> VersionPattern:
         return VersionPattern(CHANGE_VERSION_DEFAULT, note, error)
     pattern = change_version(config)
     f = config.file("plan")
-    folder = config.directory
-    replaces = bool(f.kind) and folder is not None and (folder / "plan.json").is_file()
-    own = f"plan.json of config/kinds/{f.kind}/" if replaces else f.label
+    # 6.48.0: a plan.json of a kind changes only the keys that it holds; change_version comes
+    # from it when it holds one, else from the base file
+    own = f"plan.json of config/kinds/{f.kind}/" if f.kind else f.label
+    if f.from_kind("change_version") or f.under is None or not f.under.usable:
+        origin = own
+    else:
+        origin = f"config/plan.json; plan.json of config/kinds/{f.kind}/ holds none"
     if not f.present:
         where = "the default; plan.json change_version of the config folder gives another"
     elif f.placeholder:
         where = f"the default: {f.label} is not reviewed yet"
     elif f.values().get("change_version") != pattern:
-        gives = "replaces config/plan.json and gives" if replaces else "gives"
-        where = f"the default: {own} {gives} no change_version"
+        where = f"the default: {f.label} gives no change_version"
     else:
-        where = f"{own}, which replaces config/plan.json" if replaces else own
+        where = origin
     return VersionPattern(pattern, f"New versions: {pattern} ({where}).")
 
 

@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The kind of a harness (sidecar `harness.kind`: FM, EM, QM, Flatsat or TVAC) and the config
-files of each kind (`config/kinds/<KIND>/`): a file there replaces the base file of the same
-name as a whole. The adapter chooses the files by the kind; the rule report, the plan and the
-command line say which files were used. The new strict sidecar fields `interface`, `description`
-and `shared`.
+files of each kind (`config/kinds/<KIND>/`): a reviewed file there changes the keys that it
+holds, and the other keys come from the base file of the same name (6.48.0; before, it replaced
+the base file as a whole). The adapter chooses the files by the kind; the rule report, the plan
+and the command line say which files were used. The new strict sidecar fields `interface`,
+`description` and `shared`.
 
 The config values here are EXAMPLE values for the tests; the tool ships no values for a kind."""
 
@@ -115,15 +116,18 @@ def test_the_diff_lists_the_new_fields(bench: Path) -> None:
 # ---- the config files of a kind -----------------------------------------------------------------
 
 
-def test_a_kind_file_replaces_the_base_file_as_a_whole(cfg: Path) -> None:
+def test_a_kind_file_changes_the_keys_it_holds_over_the_base_file(cfg: Path) -> None:
     base = load_config(cfg)
     assert base.kind is None and base.file("derating").values()["contact_current_factor"] == 0.5
     assert base.file("derating").source == "derating.json" and base.file("derating").kind is None
     fm = load_config(cfg, "FM")
     d = fm.file("derating")
     assert fm.kind == "FM" and d.kind == "FM" and d.path == cfg / "kinds" / "FM" / "derating.json"
-    assert d.values() == {"contact_current_factor": 0.4}  # nothing is merged key by key
-    assert d.source == "kinds/FM/derating.json" and d.label == "config/kinds/FM/derating.json"
+    # 6.48.0: key by key, the kind value over the base value (it replaced the file as a whole)
+    assert d.values() == {"contact_current_factor": 0.4, "wire_voltage_factor": 0.5}
+    assert d.source == "kinds/FM/derating.json"
+    assert d.label == "config/kinds/FM/derating.json over config/derating.json"
+    assert d.from_kind("contact_current_factor") and not d.from_kind("wire_voltage_factor")
     assert fm.file("emc").kind is None and fm.file("emc").placeholder  # no FM file: the base
 
 
@@ -181,7 +185,8 @@ def test_the_adapter_chooses_the_files_of_the_sidecar_kind(bench: Path, cfg: Pat
     assert view.config.kind == "FM" and view.config.file("derating").kind == "FM"
     assert config_for(cfg, view.meta) == view.config
     labels = [i.file for i in input_files(bench, None, view.config)]
-    assert "config/kinds/FM/derating.json" in labels and "config/derating.json" not in labels
+    # both files make the values (6.48.0): a change of the base file is a change too
+    assert "config/kinds/FM/derating.json" in labels and "config/derating.json" in labels
 
 
 def test_the_rule_report_says_which_config_files_were_used(bench: Path, cfg: Path) -> None:
@@ -198,13 +203,14 @@ def test_the_rule_report_says_which_config_files_were_used(bench: Path, cfg: Pat
             "naming.json": None,
             "colours.json": None,
         },
+        "over": {"derating.json": "derating.json"},
     }
     text = report.to_text()
-    assert "Config files (harness kind FM: a file of kinds/FM/ replaces the base file" in text
-    assert "  derating.json: kinds/FM/derating.json (kind FM)\n" in text
+    assert "Config files (harness kind FM: a file of kinds/FM/ changes the keys that it" in text
+    assert "  derating.json: kinds/FM/derating.json (kind FM) over derating.json (base)\n" in text
     assert "  emc.json: emc.json (base)\n" in text and "  plan.json: none\n" in text
-    # a rule reads the value of the FM file, and a reason names that file
-    assert "config/kinds/FM/derating.json: wire_voltage_factor is not set" in text
+    # a value left out of the FM file comes from the base file, it is no longer "not set"
+    assert "wire_voltage_factor is not set" not in text
     assert "config" not in run_drc(load_harness(bench)).to_dict()  # no config folder
 
 
@@ -219,9 +225,10 @@ def test_the_plan_shows_the_kind_and_the_config_set(bench: Path, cfg: Path, tmp_
     assert sheets["Labels"][4] == ["bench", "harness kind", "", "", "FM (flight model harness)"]
     prov = sheets["Provenance"]
     assert ["Config file", "config/kinds/FM/derating.json"] == prov[7][:2]
+    assert ["Config file", "config/derating.json"] == prov[8][:2]  # the base file under it
     assert prov[-1] == [
         "Config set",
-        "harness kind FM: kinds/FM/derating.json replace the base files",
+        "harness kind FM: kinds/FM/derating.json over the base files (the keys they hold)",
     ]
     out = write_plan(view, tmp_path / "bench.ods")
     assert verify_plan(out, view) == []
@@ -240,14 +247,14 @@ def test_the_command_line_names_the_config_files(
 ) -> None:
     set_kind(bench, "FM")
     main(["drc", str(bench), "--config", str(cfg)])
-    assert "  derating.json: kinds/FM/derating.json (kind FM)" in capsys.readouterr().out
+    assert "  derating.json: kinds/FM/derating.json (kind FM) over" in capsys.readouterr().out
     assert main(["plan", str(bench), "--config", str(cfg)]) == 0
     out = capsys.readouterr().out
     assert "Config files (harness kind FM:" in out
-    assert "  derating.json: kinds/FM/derating.json (kind FM)" in out
+    assert "  derating.json: kinds/FM/derating.json (kind FM) over derating.json (base)" in out
     assert main(["config", str(cfg)]) == 0
     out = capsys.readouterr().out
-    assert "checked kinds/FM/derating.json: replaces derating.json for harness kind FM" in out
+    assert "checked kinds/FM/derating.json: its keys replace those of derating.json" in out
     write(cfg / "kinds" / "TVAC" / "emc.json", {"shield_endA": "x"})
     assert main(["config", str(cfg)]) == 1
     assert "kinds/TVAC/emc.json: shield_endA: unknown key" in capsys.readouterr().err

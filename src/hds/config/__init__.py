@@ -18,9 +18,11 @@ planner of an edit of a single key (`config --set` and the Config window of the 
 
 The kinds of harness (`KINDS`, the sidecar `harness.kind`): the optional folder
 `config/kinds/<KIND>/` holds config files with the names of `CONFIG_FILES`. For a harness of that
-kind, such a file replaces the base file of the same name as a whole (nothing is merged key by
-key). Without a kind, or without the file in the kind folder, the base file is used. The tool
-ships no values for a kind.
+kind, a reviewed file there changes the keys that it holds (each top-level key whole; `null`:
+no value for the kind), and the other keys come from the base file of the same name (6.48.0;
+before, it replaced the base file whole). A kind file that is a placeholder is not used. Without
+a kind, or without the file in the kind folder, the base file is used. The tool ships no values
+for a kind.
 
 The package (roadmap R108): `base` (file names, `ConfigError`, `Config`, profiles, value
 readers), `labels` (connector label, cover fields, colour codes), `value_checks` (`CHECKS`,
@@ -88,8 +90,6 @@ from hds.config.edits import (
     ConfigEdit,
     ConfigPlan,
     current_value,
-    empty_kind_files,
-    empty_kind_lines,
     init_config,
     is_kind_folder,
     json_problem,
@@ -283,8 +283,6 @@ __all__ = [
     "file_keys",
     "format_label",
     "gauge_table",
-    "empty_kind_files",
-    "empty_kind_lines",
     "init_config",
     "is_kind_folder",
     "json_problem",

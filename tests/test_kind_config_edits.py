@@ -18,14 +18,7 @@ from pathlib import Path
 import pytest
 
 from hds.cli import main
-from hds.config import (
-    ConfigError,
-    empty_kind_files,
-    empty_kind_lines,
-    init_config,
-    load_config,
-    plan_edits,
-)
+from hds.config import ConfigError, init_config, load_config, plan_edits
 from hds.export import plan_carried_note
 
 FLATSAT = Path(__file__).resolve().parents[1] / "src" / "hds" / "examples" / "flatsat"
@@ -64,10 +57,12 @@ def test_set_in_a_kind_folder_writes_only_the_file_of_the_key(
     loaded = load_config(config, "Bench")
     for name in OLD_PLACEHOLDERS:  # the reviewed base files still count for Bench
         assert loaded.file(name).source == f"{name}.json"
-    assert loaded.file("derating").source == "kinds/Bench/derating.json"
-    # the note says that the kind file replaces the base file whole
+    # a kind file that is a placeholder is not used (6.48.0): the base file counts
+    assert loaded.file("derating").source == "derating.json"
+    assert loaded.file("derating").unused is not None
+    # the note says that the base file counts until the kind file is reviewed (6.48.0)
     assert "kinds/Bench/derating.json is a placeholder" in out
-    assert "replaces derating.json whole for harness kind Bench" in out
+    assert "Until then the harnesses of kind Bench use derating.json" in out
 
 
 def test_init_config_writes_no_placeholder_into_a_kind_folder(config: Path) -> None:
@@ -106,61 +101,18 @@ def test_an_unset_that_removes_the_kind_file_says_so_and_no_placeholder_line(
     assert _names(kind) == ["plan.json"]
 
 
-# ---- files that earlier versions wrote: named, not removed -------------------------------------
-def test_placeholders_without_a_value_in_a_kind_folder_are_found(config: Path) -> None:
-    kind = config / "kinds" / "Bench"
-    assert empty_kind_files(config) == []
-    _old_placeholders(kind)
-    (kind / "derating.json").write_text(
-        '{"placeholder": true, "contact_current_factor": 0.5}', encoding="utf-8"
-    )
-    found = [p.stem for p in empty_kind_files(config)]
-    assert sorted(found) == sorted(OLD_PLACEHOLDERS)  # not derating (a value), not plan
-    assert [p.stem for p in empty_kind_files(kind)] == found
-    # a file that a person marked as reviewed is left alone, even without a value
-    (kind / "emc.json").write_text('{"placeholder": false}', encoding="utf-8")
-    assert "emc" not in [p.stem for p in empty_kind_files(config)]
-    # the base placeholders are no concern here: they hide nothing
-    (config / "colours.json").write_text('{"placeholder": true}', encoding="utf-8")
-    assert all(p.parent == kind for p in empty_kind_files(config))
-
-
-def test_config_warns_with_the_command_and_removes_nothing(
-    config: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+# ---- files that earlier versions wrote: harmless from 6.48.0 ------------------------------------
+def test_placeholders_that_earlier_versions_wrote_no_longer_hide_the_base(config: Path) -> None:
+    """6.47.0 named these files (they hid the base files); from 6.48.0 a kind file that is a
+    placeholder is not used, so they change nothing, and `config` keeps them as they are."""
     kind = config / "kinds" / "Bench"
     _old_placeholders(kind)
+    loaded = load_config(config, "Bench")
+    for name in OLD_PLACEHOLDERS:
+        assert loaded.file(name).source == f"{name}.json" and loaded.file(name).usable
+        assert loaded.file(name).unused is not None
     assert main(["config", str(config)]) == 0
-    out = capsys.readouterr().out
-    warning = [line for line in out.splitlines() if line.startswith("warning: kinds/Bench")]
-    assert len(warning) == 1
-    assert "emc.json, segregation.json, parts.json, naming.json and colours.json" in warning[0]
-    unsets = " ".join(f"--unset {n}.placeholder" for n in OLD_PLACEHOLDERS)
-    assert warning[0].endswith(f"harness-design-studio config {kind} {unsets}")
-    assert len(_names(kind)) == 6  # nothing was removed
-    # the command of the warning removes them, and the base files count again
-    assert main(["config", str(kind), *unsets.split()]) == 0
-    out = capsys.readouterr().out
-    assert _names(kind) == ["plan.json"]
-    assert out.count("removed ") == 5 and "warning:" not in out
-    assert load_config(config, "Bench").file("emc").source == "emc.json"
-
-
-def test_a_set_in_the_kind_folder_names_the_placeholders_left_there(
-    config: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    kind = config / "kinds" / "Bench"
-    _old_placeholders(kind)
-    main(["config", str(kind), "--set", "derating.contact_current_factor", "0.5"])
-    assert "warning: kinds/Bench: emc.json," in capsys.readouterr().out
-
-
-def test_one_file_reads_as_one_file(config: Path) -> None:
-    kind = config / "kinds" / "Bench"
-    (kind / "emc.json").write_text('{"placeholder": true}', encoding="utf-8")
-    (line,) = empty_kind_lines(config, "hds config")
-    assert line.startswith("kinds/Bench: emc.json holds no value, and it replaces the base file")
-    assert line.endswith("--unset emc.placeholder")
+    assert len(_names(kind)) == 6
 
 
 # ---- the refusal of an unknown kind names a real command --------------------------------------

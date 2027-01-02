@@ -158,8 +158,9 @@ def config_set(view: HarnessView) -> str | None:
         return "the base files (no harness kind)"
     own = [view.config.file(n).source for n in OUTPUT_FILES if view.config.file(n).kind == kind]
     if not own:
-        return f"harness kind {kind}: no file in {KINDS_DIR}/{kind}/, the base files"
-    return f"harness kind {kind}: {', '.join(own)} replace the base files"
+        return f"harness kind {kind}: no file in {KINDS_DIR}/{kind}/ used, the base files"
+    # 6.48.0: a file of a kind changes the keys that it holds, the base file gives the others
+    return f"harness kind {kind}: {', '.join(own)} over the base files (the keys they hold)"
 
 
 def _length_to(c: ConnectorView | None) -> Value:

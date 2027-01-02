@@ -63,6 +63,8 @@ def test_a_kind_folder_and_the_config_folder_may_still_be_written(tmp_path: Path
     assert kinds_folder_problem(config / "kinds" / "Flatsat") == ""
     plan_edits(config / "kinds" / "Flatsat", [("plan.cover_title", "FLATSAT")]).write()
     plan_edits(config, [("plan.cover_title", "ALL")]).write()
+    # the kind file counts once a person reviewed it (6.48.0: a placeholder is not used)
+    plan_edits(config / "kinds" / "Flatsat", [("plan.placeholder", "false")]).write()
     assert load_config(config, "Flatsat").file("plan").data["cover_title"] == "FLATSAT"
 
 

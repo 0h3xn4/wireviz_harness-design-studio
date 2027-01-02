@@ -284,16 +284,18 @@ def input_files(
         out.append(InputFile(file_label(meta_path, base), "sidecar", sha256_file(meta_path)))
     if config is not None and config.directory is not None:
         for name in OUTPUT_FILES:
-            f = config.file(name)
-            path = f.path or config.directory / f"{name}.json"  # a file of a kind folder too
-            if f.present and path.is_file():
-                label = file_label(path, base)
-                out.append(InputFile(label, "config", sha256_file(path), f.placeholder))
+            # a file of a kind folder, and the base file under it or beside it (6.48.0: a kind
+            # file changes only the keys that it holds; a placeholder kind file is not used)
+            for f in config.file(name).read:
+                if f.path is not None and f.path.is_file():
+                    label = file_label(f.path, base)
+                    out.append(InputFile(label, "config", sha256_file(f.path), f.placeholder))
         naming = config.file("naming")  # the rules read it only for how names pair
-        path = naming.path or config.directory / "naming.json"
-        if pairs_names(naming) and path.is_file():
-            label = file_label(path, base)
-            out.append(InputFile(label, "config", sha256_file(path), naming.placeholder))
+        if pairs_names(naming):
+            for f in naming.read:
+                if f.path is not None and f.path.is_file():
+                    label = file_label(f.path, base)
+                    out.append(InputFile(label, "config", sha256_file(f.path), f.placeholder))
     directory = config.directory if config is not None else None
     known = requirements_path(directory)  # the rule req-unknown reads it
     if known is not None:

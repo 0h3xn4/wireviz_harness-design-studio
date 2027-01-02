@@ -99,8 +99,7 @@ def test_the_window_names_the_pattern_and_its_file(window: MainWindow, flatsat: 
     # the version a new row gets comes first since VIS6-12
     assert dialog.pattern_label.text() == (
         "A new row gets SV003 (then SV004, …). "
-        "New versions: SV{n:03} (the default: plan.json of config/kinds/Bench/ replaces "
-        "config/plan.json and gives no change_version)."
+        "New versions: SV{n:03} (config/plan.json; plan.json of config/kinds/Bench/ holds none)."
     )
 
 

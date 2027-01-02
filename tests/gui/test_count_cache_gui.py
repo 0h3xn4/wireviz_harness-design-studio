@@ -78,7 +78,7 @@ def test_a_project_opened_again_takes_the_kept_counts(
     plan = folder / "config" / "kinds" / "Bench" / "plan.json"
     data = json.loads(plan.read_text("utf-8"))
     for key in [k for k in data if k.startswith("cover_")]:
-        data.pop(key)
+        data[key] = None  # no value for Bench (6.48.0: a left-out key takes the base value)
     plan.write_text(json.dumps(data, indent=2), "utf-8")
     st = plan.stat()
     os.utime(plan, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
