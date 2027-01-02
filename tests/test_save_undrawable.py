@@ -79,3 +79,23 @@ def test_library_save_refuses_an_entry_that_cannot_be_drawn(tmp_path: Path) -> N
     assert main(["library", "save", "--dir", str(tmp_path / "lib"), str(yml), "X1"]) == 1
     assert not (tmp_path / "lib" / "X1.yml").exists()
     assert yml.read_text(encoding="utf-8") == HELD
+
+
+def test_library_add_device_refuses_a_device_that_cannot_be_drawn(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from hds.library import import_device
+
+    lib = tmp_path / "lib"
+    import_device(Path(__file__).parent / "fixtures" / "devices" / "obc_example.csv", lib, "OBC")
+    entry = lib / "OBC.yml"  # a device entry edited by hand
+    entry.write_text(
+        entry.read_text(encoding="utf-8").replace("Board-to-board", "Board & board"),
+        encoding="utf-8",
+    )
+    yml = _write(tmp_path / "h.yml", CLEAN)
+    assert main(["library", "add-device", "--dir", str(lib), str(yml), "OBC", "--all"]) == 1
+    err = capsys.readouterr()
+    assert "Board & board" in err.err and "Nothing was written" in err.err
+    assert "added" not in err.out
+    assert yml.read_text(encoding="utf-8") == CLEAN
