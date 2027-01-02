@@ -25,7 +25,9 @@ def test_the_about_text_is_a_text_field_with_the_focus_and_a_caret(
     QApplication.processEvents()
     assert isinstance(about, TextDialog)
     view = about.text
-    qtbot.waitUntil(lambda: QApplication.focusWidget() is view, timeout=3000)
+    # the focus widget of About itself: QApplication.focusWidget() is None while another test
+    # process has the foreground on Windows (the parallel processes take it from one another)
+    qtbot.waitUntil(lambda: about.focusWidget() is view, timeout=3000)
     assert view.accessibleName() == about.windowTitle()
     assert view.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByKeyboard
     face = QAccessible.queryAccessibleInterface(view)
