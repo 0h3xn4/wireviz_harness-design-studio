@@ -77,8 +77,15 @@ def _carries_values(data: dict[str, Any]) -> bool:
 def init_config(directory: Path) -> list[Path]:
     """Create `directory` and an empty placeholder file (`{"placeholder": true}`) for each of
     `CONFIG_FILES` that is missing, but not for `OPTIONAL_FILES`. An existing file is never
-    touched. Returns the files written."""
+    touched. Returns the files written.
+
+    A kind folder (`kinds/<KIND>/`) gets nothing: a file there replaces the base file of the
+    same name for the harnesses of the kind, so a placeholder would hide the reviewed base
+    values (`config config/kinds/Bench --set ...` wrote six of them before 6.47.0, and the
+    rules of flatsat W201 went from 8 to 30 not checked). `empty_kind_files` finds them."""
     directory = Path(directory)
+    if is_kind_folder(directory):
+        return []
     directory.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for name in CONFIG_FILES:
@@ -248,14 +255,23 @@ class ConfigPlan:
     data: dict[str, dict[str, Any]]
 
     def notes(self) -> list[str]:
-        """A line for each changed file that stays a placeholder: the rules do not use it."""
+        """A line for each changed file that stays a placeholder: the rules do not use it. Not
+        for a kind file that `write` removes. In a kind folder the line also says that the file
+        replaces the base file whole, so a key that it does not hold has no value for the kind."""
+        found = kind_of_folder(self.directory)
         out = []
         for name in dict.fromkeys(e.file for e in self.edits if e.changed):
-            if self.data[name].get("placeholder") is True:
-                out.append(
-                    f"{name}.json is a placeholder: the tools do not use it until a person "
-                    f"reviews it and sets {name}.placeholder false."
+            if self.data[name].get("placeholder") is not True or self._emptied_kind_file(name):
+                continue
+            line = (
+                f"{name}.json is a placeholder: the tools do not use it until a person "
+                f"reviews it and sets {name}.placeholder false."
+            )
+            if found is not None:
+                line = f"{KINDS_DIR}/{found[1]}/{line} " + KIND_FILE_WHOLE.format(
+                    file=f"{name}.json", kind=found[1]
                 )
+            out.append(line)
         return out
 
     def write(self) -> list[Path]:
@@ -387,6 +403,72 @@ def is_kind_folder(directory: Path) -> bool:
     return Path(directory).parent.name == KINDS_DIR
 
 
+#: After the placeholder line of a kind file, and in the warning on a kind file without a value
+KIND_FILE_WHOLE = (
+    "It replaces {file} whole for harness kind {kind}: a key that it does not hold has no value "
+    "for the harnesses of that kind."
+)
+
+
+def empty_kind_files(directory: Path) -> list[Path]:
+    """The files of the kind folders of the config folder `directory` (of the kind folder
+    `directory` alone when it is one) that hold no value: a placeholder with no key set, as
+    `config --set` into a kind folder wrote them before 6.47.0 next to the one file that it
+    changed. Each replaces the base file of its name for the harnesses of its kind, so none of
+    the base values counts for them. A file that a person marked as reviewed
+    (`"placeholder": false`) is left out: an empty reviewed file can be meant. Nothing is removed
+    here; `config KIND_FOLDER --unset FILE.placeholder` removes one (`ConfigPlan.write`)."""
+    directory = Path(directory)
+    if is_kind_folder(directory):
+        folders = [directory]
+    elif (directory / KINDS_DIR).is_dir():
+        top = directory / KINDS_DIR
+        folders = sorted(p for p in top.iterdir() if p.is_dir() and not p.name.startswith("."))
+    else:
+        folders = []
+    out: list[Path] = []
+    for folder in folders:
+        for name in CONFIG_FILES:
+            path = folder / f"{name}.json"
+            try:
+                data = _json(path) if path.is_file() else None
+            except (ConfigError, OSError):
+                continue  # the loader names a file that cannot be read
+            if isinstance(data, dict) and data.get("placeholder") is True:
+                if not _carries_values(data):
+                    out.append(path)
+    return out
+
+
+def empty_kind_lines(directory: Path, command: str) -> list[str]:
+    """One warning for each kind folder with files of `empty_kind_files`, with the one command
+    that removes them; `command` is the start of that command (`harness-design-studio config`)."""
+    folders: dict[Path, list[Path]] = {}
+    for path in empty_kind_files(directory):
+        folders.setdefault(path.parent, []).append(path)
+    out = []
+    for folder, paths in folders.items():
+        kind, names = folder.name, [p.name for p in paths]
+        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        one = len(names) == 1
+        unsets = " ".join(f"--unset {p.stem}.placeholder" for p in paths)
+        out.append(
+            f"{KINDS_DIR}/{kind}: {listed} {'holds' if one else 'hold'} no value, and "
+            f"{'it replaces the base file' if one else 'each replaces the base file of its name'}"
+            f" whole for harness kind {kind}, so none of the base values counts for those "
+            "harnesses. If nobody put "
+            f"{'it' if one else 'them'} there on purpose (config --set into a kind folder wrote "
+            f"such files before 6.47.0), remove {'it' if one else 'them'} so that the base "
+            f"{'file counts' if one else 'files count'} again: "
+            f"{command} {_quoted(str(folder))} {unsets}"
+        )
+    return out
+
+
+def _quoted(text: str) -> str:
+    return f'"{text}"' if any(ch.isspace() for ch in text) else text
+
+
 def kind_of_folder(directory: Path) -> tuple[Path, str] | None:
     """(the config folder, the kind) of a kind folder `<config>/kinds/<KIND>`, else None."""
     directory = Path(directory)
@@ -497,7 +579,7 @@ def kind_folder_problem(directory: Path) -> str:
         f"{KINDS_DIR}/{name}: {name} is no harness kind of the project, and a folder of another "
         f"name in {KINDS_DIR} stops the config of every harness from loading.{hint} The kinds "
         f"are {', '.join(kinds)}; a new kind is made in Design > Types of the project… (or "
-        "types add-kind) first."
+        f"types add harness_kinds {name}) first."
     )
 
 

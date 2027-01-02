@@ -701,7 +701,8 @@ PLAN_CARRIED_CELLS = (
 PLAN_CARRIED_ONLY_CELLS = "plan rewritten for the change register; {k} typed cell{ks} carried over"
 # the head of those lines when another version of HDS wrote the filled plan (V645-U-01)
 PLAN_REWRITTEN = "plan rewritten for the change register"
-PLAN_REWRITTEN_VERSION = "plan rewritten by {now} (the filled plan was written by {old})"
+# (no brackets: the line stands in the brackets of `wrote out/W101.ods (...)`)
+PLAN_REWRITTEN_VERSION = "plan rewritten by {now}; the filled plan was written by {old}"
 # the warning when typed cells of the filled plan are not in the new plan (HF8-08)
 NOT_CARRIED = (
     "{plan}: {k} typed cell{ks} of the filled plan {verb} not carried into the new plan "
@@ -717,8 +718,8 @@ NOT_CARRIED_VERSION = (
 def plan_carried_note(n: int, cells: int = 0, old: str = "") -> str:
     """`plan rewritten for the change register; 2 written results carried over` (HF7-04), with
     the other typed cells carried over (`... and 3 other typed cells carried over`, HF8-08);
-    `plan rewritten by Harness Design Studio 6.47.0 (the filled plan was written by Harness
-    Design Studio 6.43.1); ...` when `old` names the programs that wrote it (V645-U-01)."""
+    `plan rewritten by Harness Design Studio 6.47.0; the filled plan was written by Harness
+    Design Studio 6.43.1; ...` when `old` names the programs that wrote it (V645-U-01)."""
     s, ks = "" if n == 1 else "s", "" if cells == 1 else "s"
     if not cells:
         text = PLAN_CARRIED_NOTE.format(n=n, s=s)
