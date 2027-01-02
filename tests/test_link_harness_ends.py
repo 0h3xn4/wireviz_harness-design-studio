@@ -125,3 +125,44 @@ def test_room_below_moves_the_block_under_a_grown_block() -> None:
     both = room_below(rects, {"CAM": 20.0, "DREC": 20.0})
     assert both == {"DREC": 150.0, "LOW": 300.0}
     assert room_below(rects, {"CAM": 0.0}) == {} and ROW_GAP == 30.0
+
+
+def test_the_pins_to_fill_in_are_named_after_the_lines(diagram) -> None:  # type: ignore[no-untyped-def]
+    """Burki's yes (2027-01-02): the pins of a connector to fill in get the line names as
+    signals (WireViz pinlabels), link after link at a block with several links."""
+    doc = new_harness(diagram, ["IF-8"], "FM")
+    lines = {"1": "TX+", "2": "TX-", "3": "RX+", "4": "RX-", "5": "GND"}
+    assert doc.signals("OBC") == lines and doc.signals("TRX") == lines
+    assert doc.connectors["OBC"]["pinlabels"] == ["TX+", "TX-", "RX+", "RX-", "GND"]
+    doc = new_harness(diagram, ["IF-6", "IF-8"], "FM")
+    assert list(doc.signals("OBC").values()) == [
+        "CAN_H", "CAN_L", "GND", "TX+", "TX-", "RX+", "RX-", "GND"
+    ]  # fmt: skip
+    assert new_harness(diagram, ["IF-10"], "FM").signals("OBC") == {}  # no lines, no names
+
+
+def test_typed_pins_get_the_lines_that_match(diagram) -> None:  # type: ignore[no-untyped-def]
+    """More pins than lines: the rest stay unnamed; fewer: the first lines; a pin typed as a
+    line keeps that line and the others go in order."""
+    ends = [EndChoice("OBC", pins="1-8"), EndChoice("TRX", pins="1-3")]
+    doc = new_harness(diagram, ["IF-8"], "FM", ends)
+    assert doc.signals("OBC") == {"1": "TX+", "2": "TX-", "3": "RX+", "4": "RX-", "5": "GND"}
+    assert doc.signals("TRX") == {"1": "TX+", "2": "TX-", "3": "RX+"}
+    ends = [EndChoice("OBC", pins="GND, A, B"), EndChoice("TRX")]
+    doc = new_harness(diagram, ["IF-8"], "FM", ends)
+    assert doc.signals("OBC") == {"GND": "GND", "A": "TX+", "B": "TX-"}
+
+
+def test_a_library_device_keeps_its_own_pin_names(diagram) -> None:  # type: ignore[no-untyped-def]
+    """The names of a library device win: its connectors get the same signals as with types
+    that list no lines."""
+    from hds.block_harness import default_ends, project_library
+
+    library = project_library(FLATSAT, FLATSAT / "config")
+    plain = load_blocks(blocks_path(FLATSAT), project_types(None))  # the shipped types: no lines
+    doc = new_harness(diagram, ["IF-8"], "FM", default_ends(diagram, ["IF-8"], library), library)
+    same = new_harness(plain, ["IF-8"], "FM", default_ends(plain, ["IF-8"], library), library)
+    from_library = [c for c, m in doc.meta.connectors.items() if m.mates_connector]
+    assert from_library
+    for cid in from_library:
+        assert doc.connectors[cid].get("pinlabels") == same.connectors[cid].get("pinlabels")

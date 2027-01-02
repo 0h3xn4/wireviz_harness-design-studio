@@ -22,7 +22,11 @@ connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
                      is no output and a net with one is never "only inputs" (R104 TPL-14). The
                      pins of one box connector with the same signal name are one output (two
                      contacts of a supply in parallel), and a net with a pin of role return,
-                     ground or signal_ground is not judged for two outputs (HF6-02)
+                     ground or signal_ground is not judged for two outputs (HF6-02). A net
+                     whose pins all carry the name of one line of a link the harness builds
+                     (`diagram_rules.link_line_pins`: New harness… names the pins after the
+                     lines), with no direction stated, is not checked: the name is the line's,
+                     not the pin's direction
   wire-signal-mismatch  a wire whose two end pins both have a signal name, and the names are
                      neither the same nor the two ends of one line (UART_TX and UART_RX): a
                      crossed pair or a row shifted by one; and a net through a splice or a
@@ -72,6 +76,7 @@ from .context import (
     pin_ref,
     signal_relation,
 )
+from .diagram_rules import link_line_pins
 
 # ---- pair-untwisted ------------------------------------------------------------------------------
 
@@ -438,14 +443,36 @@ def _return_net(ctx: Ctx, net: Net) -> bool:
     return any(_role(ctx, e) in SHORT_ROLES for e in net.ends)
 
 
+def _one_link_line(ctx: Ctx, net: Net) -> tuple[str, str] | None:
+    """(line, link id) when every pin at the ends of `net` carries the name of one line of a
+    link that the harness builds and the pins are at both blocks of the link
+    (`link_line_pins`): the name says which line of the link the wire is, not which way a pin
+    drives."""
+    lines = link_line_pins(ctx)
+    found = [lines.get(e) for e in net.ends]
+    if any(f is None for f in found):
+        return None
+    if len({(f[0], f[1]) for f in found if f}) != 1 or len({f[2] for f in found if f}) != 2:
+        return None
+    first = found[0]
+    return (first[0], first[1]) if first else None
+
+
 def _wire_direction(ctx: Ctx, out: Out) -> None:
     unknown: list[str] = []
     skipped: list[Net] = []
+    line_named: list[tuple[str, tuple[str, str]]] = []  # (first wire, (line, link id))
     for net in ctx.nets():
         if net.loose or len(net.ends) < 2:
             skipped.append(net)
             continue
         dirs = [(e, ctx.direction(e)) for e in net.ends]
+        judged = any(d.value for _e, d in dirs)  # a name that says no direction: as before
+        if judged and not any(d.stated for _e, d in dirs) and (of_link := _one_link_line(ctx, net)):
+            # both ends carry the name of one line of the link (New harness… names the pins
+            # after the lines): the name gives no direction, so nothing is judged
+            line_named.append((net.wires[0], of_link))
+            continue
         values = [d.value for _e, d in dirs]
         outs = [(e, d) for e, d in dirs if d.value == "out"]
         if len(outs) >= 2 and (
@@ -475,6 +502,15 @@ def _wire_direction(ctx: Ctx, out: Out) -> None:
         out.skip(
             f"Directions were not checked for {len(unknown)} net(s) (first: wire {unknown[0]}): "
             "a pin at an end has no stated direction and its signal name says none"
+        )
+    if line_named:
+        wire, (line, link) = line_named[0]
+        out.skip(
+            f"Directions were not checked for {len(line_named)} net(s) (first: wire {wire}, "
+            f"line {line} of {link}): direction not stated. Both ends carry the name of the "
+            "same line of the link, which names the line, not which way a pin drives. Set "
+            "Direction of the pins in the Inspector (sidecar pins.<connector>.<pin>.direction) "
+            "to check them"
         )
     skip_open_nets(out, skipped, "Directions were")
 
