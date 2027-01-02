@@ -571,22 +571,20 @@ def _provenance(view: HarnessView) -> Rows:
     own: list[str] = []
     for name in PLAN_INPUTS:
         f = view.config.files.get(name)
-        path = None
-        if directory is not None:
-            path = directory / f"{name}.json"
-            if kind and f is not None and f.kind == kind:  # the file of the kind folder
-                path = directory / "kinds" / kind / f"{name}.json"
-                own.append(f"kinds/{kind}/{name}.json")
-        if f is None or not f.present or path is None or not path.is_file():
+        if directory is None or f is None:
             continue
-        flag = " (placeholder)" if f.placeholder else ""
-        rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+        if kind and f.kind == kind:  # a reviewed file of the kind folder (over the base file)
+            own.append(f"kinds/{kind}/{name}.json")
+        for r in f.read:  # the kind file, the base file under it, a kind file not used
+            if r.path is not None and r.path.is_file():
+                flag = " (placeholder)" if r.placeholder else ""
+                rows.append(("Config file", _name(r.path, folder) + flag, _sha256(r.path)))
     naming = view.config.files.get("naming")  # read by the rules only for how names pair
     if directory is not None and naming is not None and pairs_names(naming):
-        path = naming.path or directory / "naming.json"
-        if path.is_file():
-            flag = " (placeholder)" if naming.placeholder else ""
-            rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+        for r in naming.read:
+            if r.path is not None and r.path.is_file():
+                flag = " (placeholder)" if r.placeholder else ""
+                rows.append(("Config file", _name(r.path, folder) + flag, _sha256(r.path)))
     known = directory / "requirements.csv" if directory is not None else None
     if known is not None and known.is_file():  # the known requirement IDs (rule req-unknown)
         rows.append(("Config file", _name(known, folder), _sha256(known)))
@@ -595,8 +593,8 @@ def _provenance(view: HarnessView) -> Rows:
         if not kind:
             text = "the base files (no harness kind)"
         elif not own:
-            text = f"harness kind {kind}: no file in kinds/{kind}/, the base files"
+            text = f"harness kind {kind}: no file in kinds/{kind}/ used, the base files"
         else:
-            text = f"harness kind {kind}: {', '.join(own)} replace the base files"
+            text = f"harness kind {kind}: {', '.join(own)} over the base files (the keys they hold)"
         rows.append(("Config set", text, ""))
     return rows

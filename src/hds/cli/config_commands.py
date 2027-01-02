@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from hds.cli.base import FAIL, OK, PROG, UsageError, _err, _input, _out
+from hds.cli.base import FAIL, OK, UsageError, _err, _input, _out
 
 
 class _Edit(argparse.Action):
@@ -64,11 +64,11 @@ def cmd_config(args: argparse.Namespace) -> int:
     for p in config.check_config(directory):  # every file, of the kind folders too
         kind = p.parent.name
         _out(
-            f"checked {config.KINDS_DIR}/{kind}/{p.name}: replaces {p.name} for harness kind {kind}"
+            f"checked {config.KINDS_DIR}/{kind}/{p.name}: its keys replace those of {p.name} "
+            f"for harness kind {kind}"
         )
     for line in config.config_warnings(directory):  # stops nothing (review entry 1, 6.38.0)
         _out(f"warning: {line}")
-    empty_kind_warnings(directory)
     if (directory / config.LIBRARY_FILE).is_file():
         config.library_kicad(directory)  # the whole file is strict: folder, exclude and kicad
         _out(f"checked {config.LIBRARY_FILE}")
@@ -149,18 +149,7 @@ def config_edit(args: argparse.Namespace) -> int:
         _out(f"wrote {p}")
     for note in plan.notes():
         _out(note)
-    empty_kind_warnings(directory)
     return OK
-
-
-def empty_kind_warnings(directory: Path) -> None:
-    """A warning for each file of a kind folder that holds no value and hides the base file
-    (`config --set` into a kind folder wrote them before 6.47.0), with the command that removes
-    it. The command removes nothing by itself."""
-    from hds import config
-
-    for line in config.empty_kind_lines(directory, f"{PROG} config"):
-        _out(f"warning: {line}")
 
 
 def cmd_import_parts(args: argparse.Namespace) -> int:

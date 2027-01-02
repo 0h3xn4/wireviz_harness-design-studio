@@ -72,23 +72,20 @@ def test_the_suggestion_keeps_what_changed() -> None:
 
 
 # ---- HF7-06: the version pattern and where it comes from ----------------------------------------
-def test_a_kind_folder_says_that_it_replaces_the_base_plan(flatsat: Path) -> None:
-    """The flatsat kind Bench has its own plan.json without change_version: the base pattern
-    does not hold for W201, and the line says why."""
+def test_a_kind_folder_takes_the_pattern_of_the_base_plan(flatsat: Path) -> None:
+    """The flatsat kind Bench has its own plan.json without change_version. Before 6.48.0 it
+    replaced the base file whole, so the base pattern did not hold for W201; now the keys that
+    it does not hold come from the base file, and the line says so."""
     got = version_pattern(lambda: load_config(flatsat / "config", "Bench"))
     assert got.pattern == "SV{n:03}"
     assert got.note == (
-        "New versions: SV{n:03} (the default: plan.json of config/kinds/Bench/ replaces "
-        "config/plan.json and gives no change_version)."
+        "New versions: SV{n:03} (config/plan.json; plan.json of config/kinds/Bench/ holds none)."
     )
     bench = flatsat / "config" / "kinds" / "Bench" / "plan.json"
     data = json.loads(bench.read_text(encoding="utf-8"))
     bench.write_text(json.dumps({**data, "change_version": "B-{n:02}"}), encoding="utf-8")
     got = version_pattern(lambda: load_config(flatsat / "config", "Bench"))
-    assert got.note == (
-        "New versions: B-{n:02} (plan.json of config/kinds/Bench/, which replaces "
-        "config/plan.json)."
-    )
+    assert got.note == "New versions: B-{n:02} (plan.json of config/kinds/Bench/)."
     base = version_pattern(lambda: load_config(flatsat / "config", "Flatsat"))
     assert base.note == "New versions: SV{n:03} (config/plan.json)."
 
@@ -136,7 +133,7 @@ def test_the_changes_command_names_the_pattern_and_an_off_pattern_version(
     yml = flatsat / "W201.yml"
     assert cli.main(["changes", str(yml)]) == 0
     out = capsys.readouterr().out
-    assert "New versions: SV{n:03} (the default: plan.json of config/kinds/Bench/" in out
+    assert "New versions: SV{n:03} (config/plan.json; plan.json of config/kinds/Bench/" in out
     assert cli.main(["changes", str(yml), "--add", "SV-3", "--text", "Pin moved (EXAMPLE)"]) == 0
     got = capsys.readouterr()
     assert "added SV-3" in got.out

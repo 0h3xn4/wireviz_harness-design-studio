@@ -509,7 +509,7 @@ class ConfigDialog(Dialog):
             text = f"{text} {S.FOLDER_NONE_IN_USE}"
         elif current.resolve() != folder.resolve():
             text = f"{text} {S.FOLDER_NOT_IN_USE.format(folder=current)}"
-        self.outcome.setText(" ".join(t for t in (text, views.empty_kinds(folder)) if t))
+        self.outcome.setText(text)
         self._fill_kinds()  # a kind may have its own files now, or none any more
         self.show_value()
 

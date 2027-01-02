@@ -1959,14 +1959,6 @@ CONFIG_KINDS_ALL: Final = (
 CONFIG_UNREAD: Final = (
     "The config folder {folder} cannot be read, so the rules use none of its values: {error}"
 )
-# a file of a kind folder that holds no value hides its base file (config --set before 6.47.0)
-CONFIG_EMPTY_KIND: Final = (
-    "Each of {files} in kinds/{kind} holds no value and replaces the base file of its name whole "
-    "for harness kind {kind}, so none of the base values counts for those harnesses. If nobody "
-    "put it there on purpose (config --set into a kind folder wrote such files before 6.47.0), "
-    "remove it: choose {kind} under For harness kind, the key FILE.placeholder of the file, "
-    "and Unset."
-)
 CONFIG_PROJECT_CHANGED: Final = "The open harness is in {project} now: the window shows its config."
 CONFIG_NO_PROJECT: Final = "no project folder yet"
 TYPES_PROJECT_CHANGED: Final = (

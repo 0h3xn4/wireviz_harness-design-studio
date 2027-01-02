@@ -88,7 +88,7 @@ def project(tmp_path: Path) -> Path:
     config.mkdir()
     (config / "types.json").write_text(json.dumps(TYPES), encoding="utf-8")
     (config / "kinds" / "PFM").mkdir(parents=True)
-    (config / "kinds" / "PFM" / "emc.json").write_text('{"placeholder": true}', "utf-8")
+    (config / "kinds" / "PFM" / "emc.json").write_text('{"placeholder": false}', "utf-8")
     return folder
 
 

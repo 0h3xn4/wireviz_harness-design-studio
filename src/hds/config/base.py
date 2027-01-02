@@ -164,7 +164,13 @@ def _json(path: Path) -> Any:
 @dataclass(frozen=True)
 class ConfigFile:
     """One config file as it was read. `path` is the file that was read (None when there is no
-    file); `kind` is the kind whose folder it came from (None for the base file)."""
+    file); `kind` is the kind whose folder it came from (None for the base file).
+
+    A reviewed file of a kind changes only the keys that it holds (6.48.0): `data` is then the
+    values of the base file (when a person reviewed it) with those of the kind file over them,
+    key by key, and `under` is the base file. A key that the kind file sets to `null` has no
+    value for the kind. A kind file that is still a placeholder is not used: the base file is,
+    with the kind file in `unused`. Before 6.48.0 a kind file replaced the base file whole."""
 
     name: str
     data: dict[str, Any] = field(default_factory=dict)
@@ -172,6 +178,14 @@ class ConfigFile:
     placeholder: bool = False
     path: Path | None = None
     kind: str | None = None
+    under: ConfigFile | None = None  # the base file under a reviewed file of a kind
+    unused: ConfigFile | None = None  # a placeholder file of the kind that is not used
+    own_keys: frozenset[str] = frozenset()  # the keys that a file of a kind holds itself
+
+    def from_kind(self, key: str) -> bool:
+        """True when the value of `key` comes from the file of the kind (not from the base file
+        under it)."""
+        return bool(self.kind) and (self.under is None or key in self.own_keys)
 
     @property
     def source(self) -> str:
@@ -181,8 +195,20 @@ class ConfigFile:
 
     @property
     def label(self) -> str:
-        """The file as a message names it: `config/derating.json`, `config/kinds/FM/...`."""
+        """The file as a message names it: `config/derating.json`, `config/kinds/FM/...`, and
+        for a file of a kind over a reviewed base file `config/kinds/FM/derating.json over
+        config/derating.json` (a key that neither holds is not set in either)."""
+        if self.under is not None and self.under.usable:
+            return f"config/{self.source} over config/{self.under.source}"
         return f"config/{self.source}"
+
+    @property
+    def read(self) -> tuple[ConfigFile, ...]:
+        """Each file behind these values that exists: the file itself, the base file under a
+        file of a kind, the placeholder file of a kind that is not used. A change of any of them
+        can change a result (provenance, `check_config`)."""
+        files = (self, self.under, self.unused)
+        return tuple(f for f in files if f is not None and f.present and f.path is not None)
 
     @property
     def usable(self) -> bool:

@@ -1262,7 +1262,8 @@ def load_harness_text(
 def config_for(config_dir: str | Path | None, meta: Meta) -> Config:
     """The config files of the folder `config_dir` for a harness with the sidecar `meta`: the
     base files, and the files of `config/kinds/<KIND>/` for the kind of the harness (sidecar
-    `harness.kind`), each of which replaces the base file of the same name."""
+    `harness.kind`), each of which changes the keys that it holds of the base file of the same
+    name (6.48.0)."""
     return load_config(Path(config_dir) if config_dir is not None else None, meta.harness.kind)
 
 

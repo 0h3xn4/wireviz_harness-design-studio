@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from hds.config.base import (
     OPTIONAL_FILES,
     RESULT_WORD_KINDS,
     RULE_IDS,
+    SOURCES_KEY,
     STRICT_FILES,
     Config,
     ConfigError,
@@ -64,8 +66,9 @@ from hds.vocabulary import TYPES_LABEL
 
 def load_config(directory: Path | None, kind: str | None = None) -> Config:
     """The config files of `directory`; an empty `Config` when there is no folder. With `kind`
-    (a kind of the project: `project_kinds`), a file of `directory/kinds/<kind>/` replaces the
-    base file of the same name. The folder `kinds` is checked (`kind_folders`) whenever it
+    (a kind of the project: `project_kinds`), a reviewed file of `directory/kinds/<kind>/`
+    changes the keys that it holds, and the other keys come from the base file of the same name
+    (`_over_base`). The folder `kinds` is checked (`kind_folders`) whenever it
     exists. Without a folder there is no project to know the kinds from (its own kinds are in
     `config/types.json`), so the kind is taken as it is; a folder refuses a kind that it does not
     know, so that a typing mistake shows."""
@@ -79,8 +82,37 @@ def load_config(directory: Path | None, kind: str | None = None) -> Config:
     for name in CONFIG_FILES:
         files[name] = _load_file(directory, name, None)
         if kind is not None and kind in folders and (folders[kind] / f"{name}.json").is_file():
-            files[name] = _load_file(directory, name, kind)
+            files[name] = _over_base(files[name], _load_file(directory, name, kind))
     return Config(directory, files, kind, types)
+
+
+def _over_base(base: ConfigFile, own: ConfigFile) -> ConfigFile:
+    """The file of a kind `own` over the base file `base`, key by key: a reviewed kind file
+    changes the keys that it holds (`null` included: no value for the kind), and the other keys
+    come from the base file when a person reviewed it. `_sources` is merged in the same way, so
+    each value keeps its source. A kind file that is a placeholder is not used: the base file
+    is, and names it (`unused`). Each top-level key is taken whole: a kind file that holds
+    `parts` or `ampacity_a_by_awg` gives the whole table of that key.
+
+    Before 6.48.0 a kind file replaced the base file whole, so a value that it left out had no
+    value for the kind: the base `release_blockers` of flatsat did not hold for its Bench
+    harnesses, without a word."""
+    if own.placeholder:
+        return replace(base, unused=own)
+    inherited = dict(base.data) if base.usable else {}
+    data = {k: v for k, v in inherited.items() if k != "placeholder"}
+    data.update(own.values())
+    sources = {**_dict(inherited.get(SOURCES_KEY)), **_dict(own.data.get(SOURCES_KEY))}
+    if sources:
+        data[SOURCES_KEY] = sources
+    data["placeholder"] = False
+    under = base if base.present else None
+    keys = frozenset(own.data) - {"placeholder"}
+    return ConfigFile(own.name, data, True, False, own.path, own.kind, under=under, own_keys=keys)
+
+
+def _dict(value: object) -> dict[str, Any]:
+    return dict(value) if isinstance(value, dict) else {}
 
 
 def _load_file(directory: Path, name: str, kind: str | None) -> ConfigFile:
@@ -151,7 +183,7 @@ def check_config(directory: Path) -> list[Path]:
     out: list[Path] = []
     for kind in kind_folders(directory):
         cfg = load_config(directory, kind)
-        out += [f.path for f in cfg.files.values() if f.kind == kind and f.path is not None]
+        out += [r.path for f in cfg.files.values() for r in f.read if r.kind == kind and r.path]
     return out
 
 
@@ -170,16 +202,29 @@ def config_record(config: Config) -> dict[str, Any] | None:
     """Which config files a harness used: the kind and, for each file of `CONFIG_FILES`, the file
     in the config folder (`derating.json`, `kinds/FM/derating.json`), or None when there is no
     such file (an optional file that is not there is left out). None when there is no config
-    folder."""
+    folder. With a kind: `over` names the base file under each reviewed file of the kind (the
+    keys that the kind file does not hold come from it), `unused` each file of the kind that is
+    a placeholder and not used (6.48.0); each only when it has an entry."""
     if config.directory is None:
         return None
     files: dict[str, str | None] = {}
+    over: dict[str, str] = {}
+    unused: dict[str, str] = {}
     for name in CONFIG_FILES:
         f = config.file(name)
+        if f.unused is not None:
+            unused[f"{name}.json"] = f.unused.source
         if name in OPTIONAL_FILES and not f.present:
             continue  # a missing optional file changes no report (R97)
         files[f"{name}.json"] = f.source if f.present else None
-    return {"kind": config.kind, "files": files}
+        if f.under is not None and f.under.usable:
+            over[f"{name}.json"] = f.under.source
+    record: dict[str, Any] = {"kind": config.kind, "files": files}
+    if over:
+        record["over"] = over
+    if unused:
+        record["unused"] = unused
+    return record
 
 
 def config_lines(record: dict[str, Any] | None) -> list[str]:
@@ -189,19 +234,25 @@ def config_lines(record: dict[str, Any] | None) -> list[str]:
     kind = record.get("kind")
     if kind:
         head = (
-            f"Config files (harness kind {kind}: a file of {KINDS_DIR}/{kind}/ replaces the "
-            "base file of the same name):"
+            f"Config files (harness kind {kind}: a file of {KINDS_DIR}/{kind}/ changes the keys "
+            "that it holds; the other keys come from the base file of the same name):"
         )
     else:
         head = "Config files (no harness kind: the base files):"
     lines = [head]
+    over, unused = record.get("over") or {}, record.get("unused") or {}
     for name, used in (record.get("files") or {}).items():
         if used is None:
-            lines.append(f"  {name}: none")
+            line = f"  {name}: none"
         elif used == name:
-            lines.append(f"  {name}: {used} (base)")
+            line = f"  {name}: {used} (base)"
+        elif name in over:
+            line = f"  {name}: {used} (kind {kind}) over {over[name]} (base)"
         else:
-            lines.append(f"  {name}: {used} (kind {kind})")
+            line = f"  {name}: {used} (kind {kind})"
+        if name in unused:
+            line += f"; {unused[name]} is a placeholder and not used"
+        lines.append(line)
     return lines
 
 
