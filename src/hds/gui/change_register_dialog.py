@@ -84,6 +84,7 @@ from hds.gui.dialogs import (
     note_label,
     widen,
 )
+from hds.gui.preferences import your_name
 from hds.gui.theme import mark
 from hds.meta import Change, MetaError
 from hds.yaml_writer import HarnessDoc
@@ -409,6 +410,7 @@ class ChangeRegisterDialog(Dialog):
                 return False
             new = [""] * WIDTH
             new[VERSION] = next_version(self.changes, self._pattern())
+            new[BY] = your_name()  # "" without one: the cell stays empty, as before
             new[column] = text
             done = self._apply([*rows, new], S.CHG_UNDO_ADD.format(version=new[VERSION]))
             if done:
@@ -610,14 +612,16 @@ class ChangeRegisterDialog(Dialog):
 
     # ---- the buttons ------------------------------------------------------------------------
     def add_change(self, text: str = "") -> str | None:
-        """Add a row with the next version, today's date, the name of the row before and `text`,
-        in one undo step; the edit of its text starts. The version, or None (refused)."""
+        """Add a row with the next version, today's date, the name of Edit > Preferences (else
+        the name of the row before) and `text`, in one undo step; the edit of its text starts.
+        The version, or None (refused). A row that copied the name of the row before named
+        the colleague who wrote that row when another person added it."""
         rows = self.rows()
         version = next_version(self.changes, self._pattern())
         new = [""] * WIDTH
         new[VERSION] = version
         new[DATE] = self.today().isoformat()
-        new[BY] = rows[-1][BY] if rows else ""
+        new[BY] = your_name() or (rows[-1][BY] if rows else "")
         new[TEXT] = text
         new[REVISION] = latest_revision(self.store.doc.data)  # HF7-05: offered, can be changed
         if not self._apply([*rows, new], S.CHG_UNDO_ADD.format(version=version)):

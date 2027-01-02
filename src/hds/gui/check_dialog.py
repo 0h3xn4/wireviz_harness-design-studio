@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import getpass
 import time
 from collections.abc import Callable
 from datetime import date
@@ -43,6 +42,7 @@ from hds.gui.dialogs import (
     undo_keys,
 )
 from hds.gui.icons import icon
+from hds.gui.preferences import signer
 from hds.gui.theme import current_theme, mark
 from hds.meta import Waiver
 from hds.yaml_writer import HarnessDoc
@@ -198,11 +198,9 @@ class WaiveDialog(Dialog):
 
 
 def _login() -> str:
-    """The login name of the person, as a first value of "Waived by" (they can change it)."""
-    try:
-        return getpass.getuser()
-    except (OSError, KeyError, ImportError):
-        return ""
+    """The first value of "Waived by" (they can change it): the name of Edit > Preferences,
+    else the login name of the person."""
+    return signer()
 
 
 def _fix_text(fix: str) -> str:

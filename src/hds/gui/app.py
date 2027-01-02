@@ -94,12 +94,13 @@ def install_error_handler(shown: Callable[[QMessageBox], object] | None = None) 
 
 def application() -> QApplication:
     """The running QApplication, or a new one, with the theme (light or dark, as the system
-    asks), the bundled fonts and the application icon."""
+    asks or as Edit > Preferences chose, at its text size), the bundled fonts and the
+    application icon."""
     from PySide6.QtWidgets import QApplication
 
     from hds.gui.appicon import app_icon
+    from hds.gui.preferences import apply_saved
     from hds.gui.strings import APP_NAME
-    from hds.gui.theme import apply_theme
 
     app = QApplication.instance()
     if isinstance(app, QApplication):
@@ -109,7 +110,7 @@ def application() -> QApplication:
     app.setOrganizationName("harness-design-studio")
     app.setDesktopFileName("harness-design-studio")  # the .desktop file of the .deb
     app.setWindowIcon(app_icon())
-    apply_theme(app)
+    apply_saved(app)
     return app
 
 

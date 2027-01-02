@@ -29,7 +29,7 @@ The program can be wrong. A drawing, a BOM, a wire list, a harness plan, a repor
 
 ## Not endorsed by the sources
 
-Harness Design Studio uses the work of others ([Credits and sources](CREDITS.md)). None of them made, checked, approved or endorsed Harness Design Studio. That includes the WireViz project, the Graphviz project, The Qt Company and the Qt Project, the Python Software Foundation, the authors of the other libraries, fonts and icons, and the bodies that publish the standards that the program refers to (ECSS, ESA, ESCC, NASA, the U.S. Department of Defense, IEC and DIN). This project is not affiliated with any of them, and no company or agency has sponsored it.
+Harness Design Studio uses the work of others ([Credits and sources](CREDITS.md)). None of them made, checked, approved or endorsed Harness Design Studio. That includes the WireViz project, the Graphviz project, The Qt Company and the Qt Project, the Python Software Foundation, the authors of the other libraries, fonts and icons, the bodies that publish the standards that the program refers to (ECSS, ESA, ESCC, NASA, the U.S. Department of Defense, IEC and DIN), the makers whose catalogues the program cites (Glenair, Inc.), and the makers of the tools that made the tutorial videos. This project is not affiliated with any of them, and no company or agency has sponsored it.
 
 ## Names and trademarks
 
@@ -45,7 +45,7 @@ The [tutorial videos](README.md#tutorial-videos) show Harness Design Studio 6.43
 
 ## Standards and documents of others
 
-Harness Design Studio does not hold the text of the standards that it names. Where a rule, a profile or a manual names a clause or holds a value of a standard, a person copied it, and it can be out of date or wrong. Read the current issue of each standard from its publisher, and check each value against it.
+Harness Design Studio does not hold the text of the standards that it names. Where a rule, a profile or a manual names a clause or holds a value of a standard or of a maker's catalogue, a person copied it, and it can be out of date or wrong. A maker's rating holds only for the parts of that maker. Read the current issue of each standard from its publisher, and check each value against it.
 
 ## Support
 

@@ -67,7 +67,7 @@ not hold it.
 - `src/hds/yaml_writer/`: edits a harness as a pure WireViz dict and writes `.yml` and
   `.meta.yaml`.
 - `src/hds/blocks/`, `src/hds/block_outputs/`: the block diagram of a project (the first rule
-  1 exception) and its drawing (SVG, PNG) and list. They read no harness.
+  1 exception) and its drawing (SVG, PNG, PDF) and list. They read no harness.
 - `src/hds/overview.py`, `src/hds/overview_pdf.py`, `src/hds/gui/overview_view.py`: the
   connection overview of a harness (the second rule 1 exception): its model and places, its PDF
   (with the PDF writer of `block_outputs`) and its view on the Harness tab.
@@ -200,8 +200,9 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   `src/hds/__init__.py` (the only version file; `pyproject.toml` reads it) and add a section
   `## <version>` at the top of `CHANGELOG.md` (below the introduction), in the style of the
   sections below it: one summary line, then one bullet per change with a bold lead-in. Type
-  `python tools/components.py` to make the generated pages again (`docs/COMPONENTS.md` and the
-  counts table of `docs/REQUIREMENTS_5.3.md`) and commit them. Merge it when CI passes.
+  `python tools/components.py` to make the generated pages again (`docs/COMPONENTS.md`, the
+  counts table of `docs/REQUIREMENTS_5.3.md` and the manual pages in `src/hds/help/`) and commit
+  them. Merge it when CI passes.
 - The proxy rejects tag pushes. Never run `git push` with a tag. Start the release workflow on
   `master` after the release PR is merged:
   - `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/workflows/release.yml/dispatches -X POST -f ref=master -f inputs[version]=<version>`

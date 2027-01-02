@@ -165,9 +165,10 @@ def catalogue(version: str) -> tuple[Document, ...]:
             "HDS-RUL",
             "Design Rules Reference",
             "Every design rule with its requirement IDs, the checks that are never done, the "
-            "opt-in profile of values, and the worksheet of family-group codes.",
+            "opt-in profile of values, the worksheet of family-group codes, and how the tool "
+            "was validated against established tools and standards.",
             "Electrical engineers, reviewers",
-            ("docs/ECSS_RULES.md", "docs/FAMILY_GROUPS.md"),
+            ("docs/ECSS_RULES.md", "docs/FAMILY_GROUPS.md", "docs/VALIDATION.md"),
         ),
         Document(
             "HDS-WVZ",

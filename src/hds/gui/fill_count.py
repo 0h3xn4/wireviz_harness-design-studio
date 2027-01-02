@@ -118,18 +118,30 @@ YIELD_S = 0.05
 BUSY_CAP_S = 0.3
 _used_at = [0.0]  # time.monotonic() of the last `window_in_use`
 _busy = [0, 0.0]  # the events of the main window in hand now (nested), the start of the first
+# Only the window thread counts its events, under a lock. If `event()` of the window runs in
+# another thread (for example while a worker deletes a widget of the window), a `+= 1` there
+# beside the `- 1` of the window thread can lose one, so that the count stays at 1 and every
+# drawing waits BUSY_CAP_S at each line. An event in another thread does not paint the window,
+# so no drawing needs to wait for it.
+_busy_lock = threading.Lock()
 
 
 def window_busy() -> None:
     """The main window starts to handle an event (`window_free` when it is done)."""
-    if not _busy[0]:
-        _busy[1] = time.monotonic()
-    _busy[0] += 1
+    if threading.current_thread() is not threading.main_thread():
+        return
+    with _busy_lock:
+        if not _busy[0]:
+            _busy[1] = time.monotonic()
+        _busy[0] += 1
 
 
 def window_free() -> None:
     """The main window has handled an event (`window_busy`)."""
-    _busy[0] = max(_busy[0] - 1, 0)
+    if threading.current_thread() is not threading.main_thread():
+        return
+    with _busy_lock:
+        _busy[0] = max(_busy[0] - 1, 0)
 
 
 # The window thread is awake (it handles events: of the main window, and those that Qt sends to

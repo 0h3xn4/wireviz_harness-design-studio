@@ -350,9 +350,9 @@ jobs:
           pattern: dist-*
           merge-multiple: true
           path: dist
-      # The tutorial videos are kept on the branch tutorial-videos, outside the history of master,
-      # so that a clone stays small. A release attaches them only when "videos" is ticked; the
-      # README links to the release that holds them.
+      # The tutorial videos are in docs/videos/ of master (PR 934) and on the branch
+      # tutorial-videos (the two copies are the same). A release attaches them only when
+      # "videos" is ticked, and takes them from the branch tutorial-videos.
       - name: The tutorial videos (only when "videos" is ticked)
         if: github.event_name == 'workflow_dispatch' && inputs.videos
         run: |

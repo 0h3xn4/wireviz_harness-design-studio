@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
-EXPECTED = ("ci.yml", "real-platform.yml", "offline-audit.yml", "release.yml")
+EXPECTED = ("ci.yml", "real-platform.yml", "offline-audit.yml", "release.yml", "validation.yml")
 ALL = sorted(WORKFLOWS.glob("*.yml")) + sorted(WORKFLOWS.glob("*.yaml"))
 
 

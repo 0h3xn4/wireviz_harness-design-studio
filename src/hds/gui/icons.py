@@ -353,6 +353,11 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M3.721 6.391a10 10 0 0 1 2.7-2.69",
         "M6.391 20.279a10 10 0 0 1-2.69-2.7",
     ),
+    # settings (Edit > Preferences…)
+    "preferences": (
+        "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",
+        "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    ),
     # ---- drawn for HDS (own geometry, GPL-3.0 like the code; not from Lucide): one icon per
     # meaning, so that no two menu entries share an icon (visual audit VIS-25) ----
     # a tray with an arrow going in

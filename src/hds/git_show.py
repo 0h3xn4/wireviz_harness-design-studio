@@ -8,8 +8,9 @@ the tags of the repository (`git_tags`, the revisions offered by Highlight > Cha
 tell whether a folder is in a Git work tree at all (`git_work_tree`, Design > Change register…
 > Suggest from Git…).
 
-This module holds these five functions and nothing else. It is the second hds module that starts a
-process (the first is `hds.gui.graphviz_check`, `dot -V`); `tests/test_offline.py` checks both.
+This module holds these five functions and nothing else. It is one of the two hds modules that
+start a process (the other is `hds.dot_limit`: Graphviz `dot`, for the drawings and the check of
+`hds.gui.graphviz_check`); `tests/test_offline.py` checks both.
 The call is local: `git show REV:PATH` (and `ls-tree`, `cat-file`) reads the object store of
 the repository on disk. It
 cannot reach a remote: the protocol of every transport is off (`protocol.allow=never`), and a
