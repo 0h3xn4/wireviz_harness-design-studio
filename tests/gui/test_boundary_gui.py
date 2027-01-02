@@ -42,7 +42,11 @@ def _editor(window: MainWindow, folder: Path) -> BlockEditor:
 
 
 def _frame_pen(editor: BlockEditor, name: str) -> float:
-    """The pen width of the frame of the subsystem `name` on the canvas."""
+    """The pen width of the frame of the subsystem `name` on the canvas, once the drawing is
+    shown: on a slow runner the first drawing of the flatsat takes longer than
+    BACKGROUND_AFTER_S, so the canvas draws the next state in its worker and the frame of the
+    highlight came after the assert (seen on the system Python 3.12 job)."""
+    editor.canvas.finish_drawing()
     frame = editor.canvas._items[item_key("subsystem", name)][0]
     return float(frame.pen().widthF())  # type: ignore[attr-defined]
 
