@@ -171,12 +171,12 @@ def check_voltage_drop(out: Path, cases: int = 24, seed: int = 20270101) -> tupl
     factors = (Fraction(99, 100), Fraction(1), Fraction(101, 100), Fraction(1, 2), Fraction(2))
     for i in range(cases):
         unit = units[i % len(units)]
-        amps = Fraction(rnd.randint(1, 2000), 100)
-        ohm_km = Fraction(rnd.randint(50, 200000), 1000)
-        length = Fraction(rnd.randint(1, 5000), 100)
-        exact = amps * ohm_km / 1000 * length * UNIT_M[unit]
-        limit = exact * factors[i % len(factors)]
-        specs.append((unit, float(amps), float(ohm_km), float(length), float(limit)))
+        amps_fr = Fraction(rnd.randint(1, 2000), 100)
+        ohm_fr = Fraction(rnd.randint(50, 200000), 1000)
+        length_fr = Fraction(rnd.randint(1, 5000), 100)
+        drop_fr = amps_fr * ohm_fr / 1000 * length_fr * UNIT_M[unit]
+        limit_fr = drop_fr * factors[i % len(factors)]
+        specs.append((unit, float(amps_fr), float(ohm_fr), float(length_fr), float(limit_fr)))
     ohms = [float(Fraction(r) / 1000 * Fraction(ln) * UNIT_M[u]) for u, _, r, ln, _ in specs]
     spice = ngspice_drops([s[1] for s in specs], ohms)
     rows: list[dict[str, object]] = []
@@ -308,7 +308,7 @@ def check_pigtail(out: Path) -> tuple[int, int]:
             },
             "connections": [[{"J1": [pin]}, {"W1": [1]}, {"J2": [pin]}]],
         }
-        meta = {"connectors": {"J1": {"pigtail": "MIL-DTL-83513/3"}}}
+        meta: dict[str, object] = {"connectors": {"J1": {"pigtail": "MIL-DTL-83513/3"}}}
         path = write_case(out / "cases" / f"pin{pin}-{colour}", yml, meta, {})
         status = rule_status(drc(path), "pigtail-colour")
         rows.append(
